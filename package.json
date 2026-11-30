@@ -1,0 +1,23 @@
+{
+  "name": "mco-export",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local receipt archive for the Russian Federal Tax Service's My Receipts Online",
+  "bin": {
+    "mco-export": "./cli.mjs"
+  },
+  "scripts": {
+    "start": "node cli.mjs"
+  },
+  "files": [
+    "cli.mjs",
+    "mco-export.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "playwright": "^1.65.1"
+  }
+}
