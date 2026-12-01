@@ -210,3 +210,48 @@ async fn a_partial_read_keeps_unseen_receipts_and_exposes_the_archived_provider_
     );
     server.abort();
 }
+
+#[tokio::test]
+async fn reconnecting_a_confirmed_fns_account_reuses_its_history_and_cached_details() {
+    let fixture = Arc::new(Mutex::new(Fixture::default()));
+    let (origin, server) = start_fixture(fixture.clone()).await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_fns(
+            Arc::new(Account),
+            Arc::new(FnsHttpReader::new(&origin).unwrap()),
+        );
+    let initial = app
+        .add_live_fns("Первое подключение", "9000000001")
+        .await
+        .unwrap();
+    app.set_selected_connections(std::slice::from_ref(&initial))
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let history = app.get_expense_report(None, None).await.unwrap();
+    app.remove_connection(&initial).await.unwrap();
+
+    let replacement = app
+        .add_live_fns("Повторное подключение", "9000000001")
+        .await
+        .unwrap();
+    assert_ne!(replacement, initial);
+    app.set_selected_connections(&[replacement]).await.unwrap();
+    fixture.lock().unwrap().details.clear();
+    let run = app.sync_run().await.unwrap();
+    assert_eq!(run.state, "succeeded");
+    assert_eq!(run.connections[0].connection_id, initial);
+    let list = app.list_connections().await.unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].connection_id, initial);
+    assert!(list[0].selected);
+    assert_eq!(
+        app.get_expense_report(None, None).await.unwrap().expenses[0].id,
+        history.expenses[0].id
+    );
+    assert_eq!(fixture.lock().unwrap().details, ["b"]);
+    server.abort();
+}

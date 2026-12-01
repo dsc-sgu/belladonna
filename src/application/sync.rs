@@ -168,10 +168,11 @@ impl Application {
                 .set_read_result(id, &source.id, "running", None)
                 .await?;
             self.publish_sync_status(id, updates).await?;
+            let mut resolved_id = source.id.clone();
             let result = if source.provider_key == "anytype" {
                 self.read_anytype(source, cancel).await
             } else {
-                self.read_fns(source, cancel).await
+                self.read_fns(source, id, &mut resolved_id, cancel).await
             };
             let (status, error) = match &result {
                 Ok(()) => ("succeeded", None),
@@ -182,7 +183,7 @@ impl Application {
                 Err(failure) => ("failed", Some(&failure.error)),
             };
             self.store
-                .set_read_result(id, &source.id, status, error)
+                .set_read_result(id, &resolved_id, status, error)
                 .await?;
             self.publish_sync_status(id, updates).await?;
         }

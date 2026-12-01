@@ -176,45 +176,64 @@ impl Application {
     pub(crate) async fn read_fns(
         &self,
         source: &SelectedConnection,
+        run: &str,
+        resolved_id: &mut String,
         cancel: &CancellationToken,
     ) -> std::result::Result<(), SourceFailure> {
+        let phone = source.settings_json["phone"]
+            .as_str()
+            .ok_or_else(|| SourceFailure {
+                error: Error::Invalid("Для архивного подключения используйте import fns-archive"),
+                applied: false,
+            })?;
+        let fns = self.fns.as_ref().ok_or_else(|| SourceFailure {
+            error: Error::Invalid("Живой драйвер ФНС недоступен"),
+            applied: false,
+        })?;
+        let mut session = fns
+            .auth
+            .sign_in(phone, cancel)
+            .await
+            .map_err(|error| SourceFailure {
+                error,
+                applied: false,
+            })?;
+        if session.account_id().trim().is_empty() {
+            return Err(SourceFailure {
+                error: Error::Invalid("ФНС не подтвердила ID аккаунта"),
+                applied: false,
+            });
+        }
+        *resolved_id = self
+            .store
+            .confirm_fns_scope(source, session.account_id(), run)
+            .await
+            .map_err(|error| SourceFailure {
+                error,
+                applied: false,
+            })?;
         let mut applied = false;
-        self.read_fns_pages(source, cancel, &mut applied)
+        self.read_fns_pages(fns, &mut session, resolved_id, cancel, &mut applied)
             .await
             .map_err(|error| SourceFailure { error, applied })
     }
 
     async fn read_fns_pages(
         &self,
-        source: &SelectedConnection,
+        fns: &FnsPorts,
+        session: &mut FnsSession,
+        source_id: &str,
         cancel: &CancellationToken,
         applied: &mut bool,
     ) -> Result<()> {
-        let phone = source.settings_json["phone"]
-            .as_str()
-            .ok_or(Error::Invalid(
-                "Для архивного подключения используйте import fns-archive",
-            ))?;
-        let fns = self
-            .fns
-            .as_ref()
-            .ok_or(Error::Invalid("Живой драйвер ФНС недоступен"))?;
-        let mut session = fns.auth.sign_in(phone, cancel).await?;
-        if session.account_id().trim().is_empty() {
-            return Err(Error::Invalid("ФНС не подтвердила ID аккаунта"));
-        }
-        self.store
-            .confirm_fns_scope(source, session.account_id())
-            .await?;
-
-        let known_details = self.store.known_fns_details(&source.id).await?;
+        let known_details = self.store.known_fns_details(source_id).await?;
         let mut offset = 0usize;
         let mut seen = HashSet::new();
         loop {
             let page = tokio::select! {
                 biased;
                 () = cancel.cancelled() => return Err(Error::Cancelled),
-                page = fns.reader.list_page(&mut session, offset) => page?,
+                page = fns.reader.list_page(session, offset) => page?,
             };
             let count = page.receipts.len();
             if page.has_more && count == 0 {
@@ -235,7 +254,7 @@ impl Application {
                     let result = tokio::select! {
                         biased;
                         () = cancel.cancelled() => return Err(Error::Cancelled),
-                        result = fns.reader.get_detail(&mut session, key) => result,
+                        result = fns.reader.get_detail(session, key) => result,
                     };
                     match result {
                         Ok(Some(detail)) => {
@@ -250,7 +269,7 @@ impl Application {
                 }
                 let archive = Archive::from_page(rows, details);
                 self.store
-                    .apply_fns_archive(&source.id, &archive, &page.metadata)
+                    .apply_fns_archive(source_id, &archive, &page.metadata)
                     .await?;
                 *applied = true;
                 if let Some(error) = reading_error {
@@ -264,10 +283,10 @@ impl Application {
                 .checked_add(count)
                 .ok_or(Error::Invalid("Превышен размер истории ФНС"))?;
         }
-        let additional = fns.reader.read_auxiliary(&mut session, cancel).await;
+        let additional = fns.reader.read_auxiliary(session, cancel).await;
         if !additional.records.is_empty() {
             self.store
-                .save_fns_metadata(&source.id, &additional.records)
+                .save_fns_metadata(source_id, &additional.records)
                 .await?;
             *applied = true;
         }

@@ -20,7 +20,8 @@ impl SqliteStore {
         &self,
         source: &SelectedConnection,
         account: &str,
-    ) -> Result<()> {
+        run: &str,
+    ) -> Result<String> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let current: (Option<String>, i64) = sqlx::query_as(
             "SELECT external_scope_id, config_revision FROM connections WHERE id = ? AND removed_at IS NULL"
@@ -31,7 +32,7 @@ impl SqliteStore {
                 return Err(Error::AccountMismatch);
             }
             tx.commit().await?;
-            return Ok(());
+            return Ok(source.id.clone());
         }
         if current.1 != source.config_revision {
             return Err(Error::Invalid("Настройки изменились во время входа в ФНС"));
@@ -42,13 +43,35 @@ impl SqliteStore {
         if let Some(id) = active {
             return Err(Error::DuplicateAccount(id));
         }
-        sqlx::query("UPDATE connections SET external_scope_id = ? WHERE id = ?")
-            .bind(account)
-            .bind(&source.id)
-            .execute(&mut *tx)
-            .await?;
+        let archived: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM connections WHERE provider_key = 'fns' AND external_scope_id = ? AND removed_at IS NOT NULL
+             ORDER BY removed_at DESC, id LIMIT 1",
+        ).bind(account).fetch_optional(&mut *tx).await?;
+        let id = if let Some(id) = archived {
+            sqlx::query(
+                "UPDATE connections AS previous
+                 SET (name, selected, settings_json) = (SELECT name, selected, settings_json FROM connections WHERE id = ?1),
+                     removed_at = NULL, config_revision = config_revision + 1
+                 WHERE previous.id = ?2",
+            ).bind(&source.id).bind(&id).execute(&mut *tx).await?;
+            sqlx::query("UPDATE connections SET removed_at = ?, selected = 0 WHERE id = ?")
+                .bind(super::timestamp())
+                .bind(&source.id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("UPDATE sync_run_connections SET connection_id = ? WHERE run_id = ? AND connection_id = ?")
+                .bind(&id).bind(run).bind(&source.id).execute(&mut *tx).await?;
+            id
+        } else {
+            sqlx::query("UPDATE connections SET external_scope_id = ? WHERE id = ?")
+                .bind(account)
+                .bind(&source.id)
+                .execute(&mut *tx)
+                .await?;
+            source.id.clone()
+        };
         tx.commit().await?;
-        Ok(())
+        Ok(id)
     }
 
     pub(crate) async fn known_fns_details(&self, connection: &str) -> Result<HashSet<String>> {
