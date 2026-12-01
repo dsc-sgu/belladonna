@@ -6,7 +6,7 @@ use crate::domain::{
 use crate::{Error, Result};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
-use serde_json::{Value, value::RawValue};
+use serde_json::{Number, Value, value::RawValue};
 use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
@@ -34,10 +34,30 @@ pub(crate) struct Archive {
 }
 
 #[derive(Deserialize)]
+#[serde(untagged)]
+enum ProviderReceiptKey {
+    Text(String),
+    Number(Number),
+}
+
+impl ProviderReceiptKey {
+    fn into_string(self) -> String {
+        match self {
+            Self::Text(key) => key,
+            Self::Number(key) => key.to_string(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct ReceiptKey {
+    key: Option<ProviderReceiptKey>,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Header {
-    #[serde(default)]
-    key: Option<String>,
+    key: Option<ProviderReceiptKey>,
     created_date: String,
     total_sum: String,
     kkt_owner: Option<String>,
@@ -152,9 +172,9 @@ impl Archive {
     }
 
     pub(crate) fn receipt_key(raw: &RawValue) -> Result<String> {
-        let header: Header = serde_json::from_str(raw.get())?;
-        header
-            .key
+        let key: ReceiptKey = decode(raw, "ключ чека")?;
+        key.key
+            .map(ProviderReceiptKey::into_string)
             .filter(|key| !key.is_empty())
             .ok_or(Error::Invalid("ФНС вернула чек без ключа"))
     }
@@ -169,13 +189,18 @@ impl Archive {
 
     pub(crate) fn receipts(&self) -> impl Iterator<Item = Result<IncomingReceipt<'_>>> {
         self.receipts.iter().map(|(key, raw)| {
-            let header: Header = serde_json::from_str(raw.get())?;
-            if key.is_empty() || header.key.as_ref().is_some_and(|value| value != key) {
+            let header: Header = decode(raw, "заголовок чека")?;
+            if key.is_empty()
+                || header
+                    .key
+                    .map(ProviderReceiptKey::into_string)
+                    .is_some_and(|value| &value != key)
+            {
                 return Err(Error::Invalid("Ключ записи не совпадает с ключом чека ФНС"));
             }
             let raw_detail = self.fiscal_data.get(key).map(Box::as_ref);
             let detail: Option<Detail> = raw_detail
-                .map(|value| serde_json::from_str(value.get()))
+                .map(|value| decode(value, "детализация чека"))
                 .transpose()?;
             let operation = match detail.as_ref().and_then(|value| value.operation_type) {
                 Some(1) => Some(FiscalOperation::Sale),
@@ -258,6 +283,10 @@ impl Archive {
             })
         })
     }
+}
+
+fn decode<T: serde::de::DeserializeOwned>(raw: &RawValue, record: &'static str) -> Result<T> {
+    serde_json::from_str(raw.get()).map_err(|source| Error::FnsPayload { record, source })
 }
 
 fn parse_date_time(text: &str) -> Result<time::PrimitiveDateTime> {

@@ -117,7 +117,7 @@ impl FnsHttpReader {
                 .await
                 .map_err(http_error)?;
             let images = if key == "partners" {
-                Some(serde_json::from_str::<Partners>(raw.get())?)
+                Some(super::decode::<Partners>(&raw, "список партнёров")?)
             } else {
                 None
             };
@@ -310,7 +310,7 @@ impl FnsReader for FnsHttpReader {
         }
         let value: Value = serde_json::from_str(raw.get())?;
         if !value.is_object()
-            || (value.get("items").is_none()
+            || (value.get("items").and_then(Value::as_array).is_none()
                 && value.get("fiscalDriveNumber").is_none()
                 && value.get("fiscalDocumentNumber").is_none())
         {

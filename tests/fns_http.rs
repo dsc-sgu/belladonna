@@ -42,12 +42,17 @@ async fn receipts(
         return (StatusCode::SERVICE_UNAVAILABLE, Json(Value::Null));
     }
     let list: &[&str] = if fixture.second_pass {
-        &["c", "a", "b"]
+        &["c", "17", "b"]
     } else {
-        &["a", "b"]
+        &["17", "b"]
     };
     let index = usize::try_from(offset).unwrap();
     let key = list[index];
+    let key = if key == "17" && !fixture.second_pass {
+        json!(17)
+    } else {
+        json!(key)
+    };
     (
         StatusCode::OK,
         Json(json!({
@@ -141,7 +146,7 @@ async fn each_run_reads_the_first_page_and_fetches_only_missing_receipt_details(
     {
         let mut fixture = fixture.lock().unwrap();
         assert_eq!(fixture.offsets, [0, 1]);
-        assert_eq!(fixture.details, ["a", "b"]);
+        assert_eq!(fixture.details, ["17", "b"]);
         fixture.second_pass = true;
         fixture.offsets.clear();
         fixture.details.clear();

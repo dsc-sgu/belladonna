@@ -34,6 +34,12 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("Некорректный JSON или неподдерживаемый формат записи")]
     Json(#[from] serde_json::Error),
+    #[error("Неподдерживаемый формат ответа ФНС ({record})")]
+    FnsPayload {
+        record: &'static str,
+        #[source]
+        source: serde_json::Error,
+    },
     #[error("Этот процесс не управляет указанным запуском")]
     NotRunOwner,
     #[error("Синхронизация остановлена")]
@@ -58,7 +64,10 @@ impl Error {
     #[must_use]
     pub fn exit_code(&self) -> u8 {
         match self {
-            Self::Invalid(_) | Self::Json(_) | Self::DuplicateAccount(_) => 2,
+            Self::Invalid(_)
+            | Self::Json(_)
+            | Self::FnsPayload { .. }
+            | Self::DuplicateAccount(_) => 2,
             Self::SyncBusy(_) => 4,
             _ => 1,
         }
@@ -72,7 +81,7 @@ impl Error {
             Self::Browser(_) => "browser_authentication_error",
             Self::AccountMismatch => "account_mismatch",
             Self::DuplicateAccount(_) => "account_already_connected",
-            Self::Json(_) => "invalid_json",
+            Self::Json(_) | Self::FnsPayload { .. } => "invalid_json",
             Self::Io(_) => "file_error",
             Self::Database(_) | Self::Migration(_) => "database_error",
             Self::Task(_) => "task_error",
