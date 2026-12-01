@@ -5,7 +5,8 @@ pub use crate::platform::desktop::{DesktopNotifier, open_window};
 pub use crate::platform::desktop_windows::activate as activate_notification;
 mod bank;
 pub use bank::{
-    AccountHistoryExtension, AccountHistoryPreview, BankEntryView, ExtendAccountHistoryDraft,
+    AccountHistoryExtension, AccountHistoryPreview, BankEntryView, BankPostingSource,
+    ExtendAccountHistoryDraft,
 };
 mod evidence;
 pub use evidence::{

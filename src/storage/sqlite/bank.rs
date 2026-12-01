@@ -3,7 +3,7 @@ use super::{
     ledger::{check_book, post_transaction},
     new_id, timestamp, upsert_source,
 };
-use crate::application::{BankEntryView, PostingDraft, PostingSide};
+use crate::application::{BankEntryView, BankPostingSource, PostingDraft, PostingSide};
 use crate::drivers::ofx::{Entry, Statement};
 use crate::{Error, Result};
 use serde_json::{json, value::to_raw_value};
@@ -71,6 +71,61 @@ impl SqliteStore {
         }
         tx.commit().await?;
         Ok(ids)
+    }
+
+    pub(crate) async fn transaction_bank_sources(
+        &self,
+        book: &str,
+        transaction: &str,
+    ) -> Result<Vec<BankPostingSource>> {
+        let mut tx = self.pool.begin().await?;
+        let found: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM ledger_transactions WHERE book_id = ? AND id = ?)",
+        )
+        .bind(book)
+        .bind(transaction)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !found {
+            return Err(Error::Invalid("Транзакция не найдена в книге"));
+        }
+        let sources = sqlx::query_as(
+            "SELECT l.posting_id, l.reconciled_at, e.id, e.bank_account_id, e.external_key,
+                    e.accounting_date, e.currency_code, e.signed_amount_minor, e.counterparty_name
+             FROM postings p
+             JOIN bank_posting_links l ON l.posting_id = p.id
+             JOIN bank_entries e ON e.id = l.bank_entry_id
+             WHERE p.book_id = ? AND p.transaction_id = ? ORDER BY p.line_no",
+        )
+        .bind(book)
+        .bind(transaction)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(sources)
+    }
+
+    pub(crate) async fn reconcile_bank_posting(
+        &self,
+        book: &str,
+        posting: &str,
+        entry: &str,
+    ) -> Result<i64> {
+        sqlx::query_scalar(
+            "UPDATE bank_posting_links AS l SET reconciled_at = COALESCE(reconciled_at, ?)
+             WHERE l.book_id = ? AND l.posting_id = ? AND l.bank_entry_id = ?
+               AND EXISTS (
+                 SELECT 1 FROM postings p
+                 JOIN ledger_transactions t ON t.id = p.transaction_id
+                 JOIN bank_entries e ON e.id = l.bank_entry_id
+                 WHERE p.id = l.posting_id AND e.currency_code = p.currency_code
+                   AND e.accounting_date = t.accounting_date
+                   AND e.signed_amount_minor = CASE p.side WHEN 'debit' THEN p.amount_minor ELSE -p.amount_minor END
+               )
+             RETURNING reconciled_at",
+        ).bind(timestamp()).bind(book).bind(posting).bind(entry)
+            .fetch_optional(&self.pool).await?
+            .ok_or(Error::Invalid("Строка выписки не соответствует денежной проводке"))
     }
 
     pub(crate) async fn save_ofx(

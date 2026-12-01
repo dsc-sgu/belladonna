@@ -15,6 +15,14 @@ pub struct BankEntryView {
     pub counterparty_name: Option<String>,
 }
 
+#[derive(Debug, Eq, PartialEq, Serialize, sqlx::FromRow)]
+pub struct BankPostingSource {
+    pub posting_id: String,
+    #[sqlx(flatten)]
+    pub entry: BankEntryView,
+    pub reconciled_at: Option<i64>,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExtendAccountHistoryDraft {
@@ -107,6 +115,33 @@ impl Application {
         entries: &[String],
     ) -> Result<Vec<String>> {
         self.store.post_saved_bank_entries(book, entries).await
+    }
+
+    /// Reads the bank evidence and reconciliation state attached to a book transaction.
+    ///
+    /// # Errors
+    /// Returns an error when the transaction is absent from the book or storage fails.
+    pub async fn get_transaction_sources(
+        &self,
+        book: &str,
+        transaction: &str,
+    ) -> Result<Vec<BankPostingSource>> {
+        self.store.transaction_bank_sources(book, transaction).await
+    }
+
+    /// Records reconciliation against the linked statement entry and returns its timestamp.
+    ///
+    /// # Errors
+    /// Returns an error when the source does not match the posting or storage fails.
+    pub async fn reconcile_bank_posting(
+        &self,
+        book: &str,
+        posting: &str,
+        entry: &str,
+    ) -> Result<i64> {
+        self.store
+            .reconcile_bank_posting(book, posting, entry)
+            .await
     }
 
     /// Computes the opening balance after including the selected early statement entries.

@@ -219,3 +219,97 @@ async fn extending_accounting_history_preserves_the_balance_at_the_old_boundary(
             .any(|row| Some(&row.id) == account.opening_transaction_id.as_ref())
     );
 }
+
+#[tokio::test]
+async fn reconciliation_retains_its_posting_and_source_after_reopening_and_resyncing() {
+    use belladonna::application::{AccountDraft, AccountType};
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let path = statement_file(dir.path());
+    let source = app.add_ofx_connection("Выписка", &path).await.unwrap();
+    app.set_selected_connections(&[source]).await.unwrap();
+    app.sync_run().await.unwrap();
+    let entry = app.list_bank_entries().await.unwrap().pop().unwrap();
+
+    let other_statement = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("<ACCTID>42", "<ACCTID>43")
+        .replace("<TRNAMT>-250.00", "<TRNAMT>-260.00");
+    std::fs::write(&path, other_statement).unwrap();
+    app.sync_run().await.unwrap();
+    let other = app
+        .list_bank_entries()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.bank_account_id != entry.bank_account_id)
+        .unwrap();
+
+    let book = app.create_book("Дом").await.unwrap();
+    let account = app
+        .configure_account(AccountDraft {
+            book_id: book.id.clone(),
+            name: "Банк".into(),
+            account_type: AccountType::Asset,
+            starts_on: "2026-03-01".into(),
+            opening_minor: Some(0),
+        })
+        .await
+        .unwrap();
+    assert!(account.opening_transaction_id.is_none());
+    assert!(app.book_journal(&book.id).await.unwrap().is_empty());
+    app.map_bank_account(&book.id, &entry.bank_account_id, &account.id)
+        .await
+        .unwrap();
+    let tx = app
+        .post_saved_bank_entries(&book.id, std::slice::from_ref(&entry.id))
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    let sources = app.get_transaction_sources(&book.id, &tx).await.unwrap();
+    let posting = &sources[0].posting_id;
+    assert_eq!(sources[0].entry, entry);
+    assert_eq!(sources[0].reconciled_at, None);
+    assert!(
+        app.reconcile_bank_posting(&book.id, posting, &other.id)
+            .await
+            .is_err()
+    );
+    let at = app
+        .reconcile_bank_posting(&book.id, posting, &entry.id)
+        .await
+        .unwrap();
+    drop(app);
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    reopened.sync_run().await.unwrap();
+    assert!(
+        reopened
+            .reconcile_bank_posting(&book.id, posting, &other.id)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        reopened
+            .reconcile_bank_posting(&book.id, posting, &entry.id)
+            .await
+            .unwrap(),
+        at
+    );
+    let after = reopened
+        .get_transaction_sources(&book.id, &tx)
+        .await
+        .unwrap();
+    assert_eq!(&after[0].posting_id, posting);
+    assert_eq!(after[0].reconciled_at, Some(at));
+    assert_eq!(after[0].entry, entry);
+    assert_eq!(
+        reopened
+            .account_balance(&account.id, "2026-03-28")
+            .await
+            .unwrap(),
+        -25_000
+    );
+    assert_eq!(reopened.book_journal(&book.id).await.unwrap().len(), 1);
+}
