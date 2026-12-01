@@ -1,14 +1,18 @@
 use axum::{
     Json, Router,
     extract::State,
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use belladonna::Result;
 use belladonna::application::{Application, FnsAuthenticator, FnsHttpReader, FnsSession};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
+
+mod common;
+use common::MemorySecrets;
 
 struct Account;
 
@@ -26,15 +30,39 @@ impl FnsAuthenticator for Account {
 struct Fixture {
     second_pass: bool,
     fail_second_page: bool,
+    auth_status: AuthStatus,
+    refreshes: usize,
+    malformed_detail: bool,
     offsets: Vec<u64>,
     details: Vec<String>,
 }
 
+#[derive(Default, PartialEq, Eq)]
+enum AuthStatus {
+    #[default]
+    Valid,
+    RefreshUnavailable,
+    NeedsRefresh,
+    RefreshRejected,
+}
+
 async fn receipts(
     State(fixture): State<Arc<Mutex<Fixture>>>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> (StatusCode, Json<Value>) {
     let mut fixture = fixture.lock().unwrap();
+    let token = &headers["authorization"];
+    let rejected = match fixture.auth_status {
+        AuthStatus::Valid => false,
+        AuthStatus::RefreshUnavailable | AuthStatus::NeedsRefresh => {
+            token == "Bearer fixture-authorization"
+        }
+        AuthStatus::RefreshRejected => token != "Bearer signed-in-again",
+    };
+    if rejected {
+        return (StatusCode::UNAUTHORIZED, Json(Value::Null));
+    }
     let offset = body["offset"].as_u64().unwrap();
     assert!(body["dateFrom"].is_null() && body["dateTo"].is_null());
     fixture.offsets.push(offset);
@@ -69,12 +97,44 @@ async fn detail(
     let mut fixture = fixture.lock().unwrap();
     let key = body["key"].as_str().unwrap();
     fixture.details.push(key.to_owned());
+    if fixture.malformed_detail && key == "17" {
+        return (
+            StatusCode::OK,
+            Json(json!({"items": [{"name": "bad", "sum": {"amount": 125}}]})),
+        );
+    }
     if !fixture.second_pass && key == "b" {
         return (StatusCode::NOT_FOUND, Json(Value::Null));
     }
     (
         StatusCode::OK,
-        Json(json!({"totalSum": 125, "operationType": 1, "items": [{"name": key, "sum": 125}]})),
+        Json(
+            json!({"totalSum": "125", "operationType": "1", "items": [{"name": key, "sum": "125", "price": "125"}]}),
+        ),
+    )
+}
+
+async fn refresh(
+    State(fixture): State<Arc<Mutex<Fixture>>>,
+    Json(body): Json<Value>,
+) -> (StatusCode, Json<Value>) {
+    let mut fixture = fixture.lock().unwrap();
+    fixture.refreshes += 1;
+    assert_eq!(body["deviceInfo"]["sourceDeviceId"], "device-fixture");
+    if fixture.auth_status == AuthStatus::RefreshRejected {
+        assert_eq!(body["refreshToken"], "rotated-fixture");
+        return (StatusCode::UNAUTHORIZED, Json(Value::Null));
+    }
+    assert_eq!(body["refreshToken"], "refresh-fixture");
+    if fixture.auth_status == AuthStatus::RefreshUnavailable {
+        return (StatusCode::SERVICE_UNAVAILABLE, Json(Value::Null));
+    }
+    let payload = URL_SAFE_NO_PAD.encode(br#"{"sub":{"id":"fixture-account"}}"#);
+    (
+        StatusCode::OK,
+        Json(
+            json!({"token": format!("header.{payload}.signature"), "refreshToken": "rotated-fixture"}),
+        ),
     )
 }
 
@@ -84,6 +144,7 @@ async fn start_fixture(fixture: Arc<Mutex<Fixture>>) -> (String, tokio::task::Jo
     let routes = Router::new()
         .route("/api/v1/receipt", post(receipts))
         .route("/api/v1/receipt/fiscal_data", post(detail))
+        .route("/api/v1/auth/token", post(refresh))
         .route(
             "/api/v1/user/profile",
             get(|| async { Json(json!({"name":"fixture"})) }),
@@ -121,6 +182,108 @@ async fn start_fixture(fixture: Arc<Mutex<Fixture>>) -> (String, tokio::task::Jo
     (origin, server)
 }
 
+#[derive(Default)]
+struct RefreshableAccount(std::sync::atomic::AtomicUsize);
+
+#[async_trait::async_trait]
+impl FnsAuthenticator for RefreshableAccount {
+    async fn sign_in(&self, _: &str, _: &CancellationToken) -> Result<FnsSession> {
+        let token = if self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 {
+            "fixture-authorization"
+        } else {
+            "signed-in-again"
+        };
+        Ok(
+            FnsSession::new("fixture-account".into(), token.into()).with_device(
+                Some("refresh-fixture".into()),
+                json!({"sourceDeviceId": "device-fixture"}),
+            ),
+        )
+    }
+}
+
+#[tokio::test]
+async fn fns_reuses_and_refreshes_the_saved_session_after_reopening_the_application() {
+    let fixture = Arc::new(Mutex::new(Fixture::default()));
+    let (origin, server) = start_fixture(fixture.clone()).await;
+    let directory = tempfile::tempdir().unwrap();
+    let secrets = Arc::new(MemorySecrets::default());
+    let auth = Arc::new(RefreshableAccount::default());
+    for attempt in 0..6 {
+        {
+            let mut fixture = fixture.lock().unwrap();
+            fixture.auth_status = match attempt {
+                0 => AuthStatus::Valid,
+                1 => AuthStatus::RefreshUnavailable,
+                2 | 3 => AuthStatus::NeedsRefresh,
+                _ => AuthStatus::RefreshRejected,
+            };
+        }
+        let app = Application::open(directory.path(), attempt == 0)
+            .await
+            .unwrap()
+            .with_secret_store(secrets.clone())
+            .with_fns(auth.clone(), Arc::new(FnsHttpReader::new(&origin).unwrap()));
+        if attempt == 0 {
+            let id = app.add_live_fns("Тест", "9000000001").await.unwrap();
+            app.set_selected_connections(&[id]).await.unwrap();
+        }
+        let expected = if attempt == 1 { "failed" } else { "succeeded" };
+        assert_eq!(app.sync_run().await.unwrap().state, expected);
+        assert_eq!(
+            auth.0.load(std::sync::atomic::Ordering::Relaxed),
+            if attempt < 4 { 1 } else { 2 }
+        );
+    }
+    assert_eq!(fixture.lock().unwrap().refreshes, 3);
+    server.abort();
+}
+
+#[tokio::test]
+async fn a_malformed_detail_does_not_block_other_receipts_and_is_retried() {
+    let fixture = Arc::new(Mutex::new(Fixture {
+        second_pass: true,
+        malformed_detail: true,
+        ..Fixture::default()
+    }));
+    let (origin, server) = start_fixture(fixture.clone()).await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()))
+        .with_fns(
+            Arc::new(Account),
+            Arc::new(FnsHttpReader::new(&origin).unwrap()),
+        );
+    let id = app.add_live_fns("Тест", "9000000001").await.unwrap();
+    app.set_selected_connections(&[id]).await.unwrap();
+    let run = app.sync_run().await.unwrap();
+    assert_eq!(run.state, "partial");
+    assert_eq!(
+        run.connections[0].error.as_ref().unwrap()["code"],
+        "invalid_json"
+    );
+    let report = app.get_expense_report(None, None).await.unwrap();
+    assert_eq!(report.expenses.len(), 2);
+    assert_eq!(report.unallocated_receipts.len(), 1);
+    {
+        let mut fixture = fixture.lock().unwrap();
+        fixture.malformed_detail = false;
+        fixture.details.clear();
+    }
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    assert_eq!(fixture.lock().unwrap().details, ["17"]);
+    assert_eq!(
+        app.get_expense_report(None, None)
+            .await
+            .unwrap()
+            .total_cents,
+        375
+    );
+    server.abort();
+}
+
 #[tokio::test]
 async fn each_run_reads_the_first_page_and_fetches_only_missing_receipt_details() {
     let fixture = Arc::new(Mutex::new(Fixture::default()));
@@ -129,6 +292,7 @@ async fn each_run_reads_the_first_page_and_fetches_only_missing_receipt_details(
     let app = Application::open(directory.path(), true)
         .await
         .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()))
         .with_fns(
             Arc::new(Account),
             Arc::new(FnsHttpReader::new(&origin).unwrap()),
@@ -177,6 +341,7 @@ async fn a_partial_read_keeps_unseen_receipts_and_exposes_the_archived_provider_
     let app = Application::open(directory.path(), true)
         .await
         .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()))
         .with_fns(
             Arc::new(Account),
             Arc::new(FnsHttpReader::new(&origin).unwrap()),
@@ -224,6 +389,7 @@ async fn reconnecting_a_confirmed_fns_account_reuses_its_history_and_cached_deta
     let app = Application::open(directory.path(), true)
         .await
         .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()))
         .with_fns(
             Arc::new(Account),
             Arc::new(FnsHttpReader::new(&origin).unwrap()),

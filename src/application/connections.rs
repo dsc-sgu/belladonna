@@ -10,6 +10,9 @@ use std::sync::Arc;
 pub trait SecretStore: Send + Sync {
     async fn put(&self, value: &str) -> Result<String>;
     async fn get(&self, reference: &str) -> Result<String>;
+    async fn find(&self, reference: &str) -> Result<Option<String>> {
+        self.get(reference).await.map(Some)
+    }
     async fn remove(&self, reference: &str) -> Result<()>;
 }
 

@@ -21,11 +21,15 @@ impl SecretStore for SystemSecrets {
     }
 
     async fn get(&self, reference: &str) -> Result<String> {
+        self.find(reference).await?.ok_or(Error::SecretUnavailable)
+    }
+
+    async fn find(&self, reference: &str) -> Result<Option<String>> {
         let reference = reference.to_owned();
-        tokio::task::spawn_blocking(move || {
-            entry(&reference)?
-                .get_password()
-                .map_err(|_| Error::SecretUnavailable)
+        tokio::task::spawn_blocking(move || match entry(&reference)?.get_password() {
+            Ok(password) => Ok(Some(password)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(_) => Err(Error::SecretUnavailable),
         })
         .await?
     }

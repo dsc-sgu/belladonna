@@ -24,6 +24,8 @@ pub enum Error {
     Browser(#[source] Box<playwright_rs::Error>),
     #[error("Вход в ФНС подтвердил другой аккаунт")]
     AccountMismatch,
+    #[error("Сессия ФНС истекла или отозвана")]
+    FnsSessionExpired,
     #[error("Аккаунт ФНС уже подключён")]
     DuplicateAccount(String),
     #[error("Не удалось выполнить операцию с данными")]
@@ -38,7 +40,7 @@ pub enum Error {
     FnsPayload {
         record: &'static str,
         #[source]
-        source: serde_json::Error,
+        source: Option<serde_json::Error>,
     },
     #[error("Этот процесс не управляет указанным запуском")]
     NotRunOwner,
@@ -80,6 +82,7 @@ impl Error {
             Self::ProviderStatus { .. } | Self::Http { .. } => "provider_error",
             Self::Browser(_) => "browser_authentication_error",
             Self::AccountMismatch => "account_mismatch",
+            Self::FnsSessionExpired => "fns_session_expired",
             Self::DuplicateAccount(_) => "account_already_connected",
             Self::Json(_) | Self::FnsPayload { .. } => "invalid_json",
             Self::Io(_) => "file_error",

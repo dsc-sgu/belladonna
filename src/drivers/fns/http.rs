@@ -51,18 +51,28 @@ impl FnsHttpReader {
             return Ok(response);
         }
         let Some(refresh) = session.refresh_token() else {
-            return Ok(response);
+            return Err(Error::FnsSessionExpired);
         };
         let request = json!({"refreshToken": refresh, "deviceInfo": session.device()});
         let updated = self
             .send(session, "/api/v1/auth/token", Some(&request), false)
             .await?;
+        if matches!(
+            updated.status(),
+            StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+        ) {
+            return Err(Error::FnsSessionExpired);
+        }
         let updated: RefreshedToken = require_success(updated)?.json().await.map_err(http_error)?;
         if super::account_id(&updated.token)? != session.account_id() {
             return Err(Error::AccountMismatch);
         }
         session.replace_token(updated.token, updated.refresh_token);
-        self.send(session, path, body, true).await
+        let response = self.send(session, path, body, true).await?;
+        if response.status() == StatusCode::UNAUTHORIZED {
+            return Err(Error::FnsSessionExpired);
+        }
+        Ok(response)
     }
 
     async fn send(
@@ -314,8 +324,12 @@ impl FnsReader for FnsHttpReader {
                 && value.get("fiscalDriveNumber").is_none()
                 && value.get("fiscalDocumentNumber").is_none())
         {
-            return Err(Error::Invalid("ФНС вернула неожиданный формат детализации"));
+            return Err(Error::FnsPayload {
+                record: "детализация чека",
+                source: None,
+            });
         }
+        super::decode::<super::Detail>(&raw, "детализация чека")?;
         Ok(Some(raw))
     }
     async fn read_auxiliary(

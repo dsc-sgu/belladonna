@@ -7,6 +7,33 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 impl SqliteStore {
+    pub(crate) async fn replace_fns_session(
+        &self,
+        id: &str,
+        phone: &str,
+        reference: Option<&str>,
+    ) -> Result<Option<String>> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let previous: Option<String> = sqlx::query_scalar(
+            "SELECT credential_ref FROM connections WHERE id = ? AND provider_key = 'fns'
+             AND removed_at IS NULL AND json_extract(settings_json, '$.phone') = ?",
+        )
+        .bind(id)
+        .bind(phone)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::Invalid(
+            "Подключение ФНС изменилось во время синхронизации",
+        ))?;
+        sqlx::query("UPDATE connections SET credential_ref = ? WHERE id = ?")
+            .bind(reference)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(previous)
+    }
+
     pub(crate) async fn insert_live_fns(&self, name: &str, phone: &str) -> Result<String> {
         let id = new_id();
         sqlx::query("INSERT INTO connections(id, provider_key, name, read_enabled, write_enabled, settings_json)

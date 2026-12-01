@@ -5,11 +5,15 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
 
+mod common;
+use common::MemorySecrets;
+
 #[derive(Default)]
 struct FnsStand {
     accounts: Mutex<BTreeMap<String, String>>,
     opened: Mutex<Vec<String>>,
     read: Mutex<Vec<String>>,
+    expired: Mutex<bool>,
 }
 
 #[async_trait::async_trait]
@@ -28,6 +32,9 @@ impl FnsAuthenticator for FnsStand {
 impl FnsReader for FnsStand {
     async fn list_page(&self, session: &mut FnsSession, offset: usize) -> Result<FnsPage> {
         assert_eq!(offset, 0);
+        if std::mem::take(&mut *self.expired.lock().unwrap()) {
+            return Err(belladonna::Error::FnsSessionExpired);
+        }
         self.read
             .lock()
             .unwrap()
@@ -54,6 +61,7 @@ async fn the_confirmed_account_is_checked_before_reading(
     let app = Application::open(dir.path(), true)
         .await
         .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()))
         .with_fns(fns.clone(), fns.clone());
     let first = app
         .add_live_fns("Первый", "+7 900 000 00 01")
@@ -70,6 +78,7 @@ async fn the_confirmed_account_is_checked_before_reading(
 
     fns.opened.lock().unwrap().clear();
     fns.read.lock().unwrap().clear();
+    *fns.expired.lock().unwrap() = true;
     fns.accounts
         .lock()
         .unwrap()
@@ -97,6 +106,7 @@ async fn a_new_connection_for_a_known_account_recommends_the_existing_one() {
     let app = Application::open(dir.path(), true)
         .await
         .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()))
         .with_fns(fns.clone(), fns.clone());
     let first = app.add_live_fns("Первый", "9000000001").await.unwrap();
     let duplicate = app.add_live_fns("Повтор", "9000000002").await.unwrap();

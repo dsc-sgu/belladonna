@@ -68,8 +68,10 @@ struct Header {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Detail {
+pub(super) struct Detail {
+    #[serde(default, deserialize_with = "optional_integer")]
     total_sum: Option<i64>,
+    #[serde(default, deserialize_with = "optional_integer")]
     operation_type: Option<u8>,
     date_time: Option<String>,
     user: Option<String>,
@@ -122,9 +124,47 @@ impl FiscalFields {
 #[derive(Deserialize)]
 struct Item {
     name: String,
+    #[serde(deserialize_with = "integer")]
     sum: i64,
     quantity: Option<Value>,
+    #[serde(default, deserialize_with = "optional_integer")]
     price: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum WireInteger<T> {
+    Integer(T),
+    Text(String),
+}
+
+impl<T: std::str::FromStr> WireInteger<T> {
+    fn parse<E: serde::de::Error>(self) -> std::result::Result<T, E> {
+        match self {
+            Self::Integer(value) => Ok(value),
+            Self::Text(value) => value
+                .parse()
+                .map_err(|_| E::custom("ожидалось целое число")),
+        }
+    }
+}
+
+fn integer<'de, D, T>(input: D) -> std::result::Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de> + std::str::FromStr,
+{
+    WireInteger::deserialize(input)?.parse()
+}
+
+fn optional_integer<'de, D, T>(input: D) -> std::result::Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de> + std::str::FromStr,
+{
+    Option::<WireInteger<T>>::deserialize(input)?
+        .map(WireInteger::parse)
+        .transpose()
 }
 
 pub(crate) struct IncomingReceipt<'a> {
@@ -286,7 +326,10 @@ impl Archive {
 }
 
 fn decode<T: serde::de::DeserializeOwned>(raw: &RawValue, record: &'static str) -> Result<T> {
-    serde_json::from_str(raw.get()).map_err(|source| Error::FnsPayload { record, source })
+    serde_json::from_str(raw.get()).map_err(|source| Error::FnsPayload {
+        record,
+        source: Some(source),
+    })
 }
 
 fn parse_date_time(text: &str) -> Result<time::PrimitiveDateTime> {

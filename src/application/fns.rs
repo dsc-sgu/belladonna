@@ -2,6 +2,7 @@ use super::Application;
 use super::sync::SelectedConnection;
 use crate::drivers::fns::Archive;
 use crate::{Error, Result};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -10,12 +11,16 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 /// A confirmed account and the credentials for one isolated reading session.
+#[derive(Serialize, Deserialize)]
 pub struct FnsSession {
     account_id: String,
     token: String,
     refresh_token: Option<String>,
     device: Value,
+    #[serde(skip)]
     next_request: Option<Instant>,
+    #[serde(skip)]
+    refreshed: bool,
 }
 
 impl FnsSession {
@@ -27,6 +32,7 @@ impl FnsSession {
             refresh_token: None,
             device: Value::Null,
             next_request: None,
+            refreshed: false,
         }
     }
 
@@ -39,7 +45,9 @@ impl FnsSession {
     pub fn token(&self) -> &str {
         &self.token
     }
-    pub(crate) fn with_device(mut self, refresh: Option<String>, device: Value) -> Self {
+    /// Attaches refresh credentials and the device information issued at sign-in.
+    #[must_use]
+    pub fn with_device(mut self, refresh: Option<String>, device: Value) -> Self {
         self.refresh_token = refresh;
         self.device = device;
         self
@@ -47,6 +55,7 @@ impl FnsSession {
 
     pub(crate) fn replace_token(&mut self, token: String, refresh: Option<String>) {
         self.token = token;
+        self.refreshed = true;
         if let Some(refresh) = refresh {
             self.refresh_token = Some(refresh);
         }
@@ -186,36 +195,106 @@ impl Application {
                 error: Error::Invalid("Для архивного подключения используйте import fns-archive"),
                 applied: false,
             })?;
-        let fns = self.fns.as_ref().ok_or_else(|| SourceFailure {
-            error: Error::Invalid("Живой драйвер ФНС недоступен"),
-            applied: false,
-        })?;
-        let mut session = fns
-            .auth
-            .sign_in(phone, cancel)
+        let mut applied = false;
+        self.read_fns_with_session(source, run, phone, resolved_id, cancel, &mut applied)
             .await
-            .map_err(|error| SourceFailure {
-                error,
-                applied: false,
-            })?;
+            .map_err(|error| SourceFailure { error, applied })
+    }
+
+    async fn read_fns_with_session(
+        &self,
+        source: &SelectedConnection,
+        run: &str,
+        phone: &str,
+        resolved_id: &mut String,
+        cancel: &CancellationToken,
+        applied: &mut bool,
+    ) -> Result<()> {
+        let fns = self
+            .fns
+            .as_ref()
+            .ok_or(Error::Invalid("Живой драйвер ФНС недоступен"))?;
+        if let Some(mut session) = self.load_fns_session(source, phone).await? {
+            let result = self
+                .read_fns_pages(fns, &mut session, resolved_id, cancel, applied)
+                .await;
+            if !matches!(result, Err(Error::FnsSessionExpired)) {
+                if session.refreshed {
+                    self.save_fns_session(resolved_id, phone, &session).await?;
+                }
+                return result;
+            }
+            self.forget_fns_session(resolved_id, phone).await?;
+        }
+
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        let mut session = fns.auth.sign_in(phone, cancel).await?;
         if session.account_id().trim().is_empty() {
-            return Err(SourceFailure {
-                error: Error::Invalid("ФНС не подтвердила ID аккаунта"),
-                applied: false,
-            });
+            return Err(Error::Invalid("ФНС не подтвердила ID аккаунта"));
         }
         *resolved_id = self
             .store
             .confirm_fns_scope(source, session.account_id(), run)
+            .await?;
+        self.save_fns_session(resolved_id, phone, &session).await?;
+        let result = self
+            .read_fns_pages(fns, &mut session, resolved_id, cancel, applied)
+            .await;
+        if matches!(result, Err(Error::FnsSessionExpired)) {
+            self.forget_fns_session(resolved_id, phone).await?;
+        } else if session.refreshed {
+            self.save_fns_session(resolved_id, phone, &session).await?;
+        }
+        result
+    }
+
+    async fn load_fns_session(
+        &self,
+        source: &SelectedConnection,
+        phone: &str,
+    ) -> Result<Option<FnsSession>> {
+        let Some(reference) = &source.credential_ref else {
+            return Ok(None);
+        };
+        let Some(value) = self.secrets.find(reference).await? else {
+            return Ok(None);
+        };
+        let Ok((saved_phone, session)) = serde_json::from_str::<(String, FnsSession)>(&value)
+        else {
+            return Ok(None);
+        };
+        Ok((saved_phone == phone
+            && !session.token().is_empty()
+            && source.external_scope_id.as_deref() == Some(session.account_id()))
+        .then_some(session))
+    }
+
+    async fn save_fns_session(&self, id: &str, phone: &str, session: &FnsSession) -> Result<()> {
+        let reference = self
+            .secrets
+            .put(&serde_json::to_string(&(phone, session))?)
+            .await?;
+        match self
+            .store
+            .replace_fns_session(id, phone, Some(&reference))
             .await
-            .map_err(|error| SourceFailure {
-                error,
-                applied: false,
-            })?;
-        let mut applied = false;
-        self.read_fns_pages(fns, &mut session, resolved_id, cancel, &mut applied)
-            .await
-            .map_err(|error| SourceFailure { error, applied })
+        {
+            Ok(Some(previous)) => self.secrets.remove(&previous).await,
+            Ok(None) => Ok(()),
+            Err(error) => {
+                self.secrets.remove(&reference).await?;
+                Err(error)
+            }
+        }
+    }
+
+    async fn forget_fns_session(&self, id: &str, phone: &str) -> Result<()> {
+        if let Some(previous) = self.store.replace_fns_session(id, phone, None).await? {
+            self.secrets.remove(&previous).await?;
+        }
+        Ok(())
     }
 
     async fn read_fns_pages(
@@ -227,6 +306,7 @@ impl Application {
         applied: &mut bool,
     ) -> Result<()> {
         let known_details = self.store.known_fns_details(source_id).await?;
+        let mut detail_error = None;
         let mut offset = 0usize;
         let mut seen = HashSet::new();
         loop {
@@ -261,6 +341,9 @@ impl Application {
                             details.insert(key.clone(), detail);
                         }
                         Ok(None) => {}
+                        Err(error @ Error::FnsPayload { .. }) => {
+                            detail_error.get_or_insert(error);
+                        }
                         Err(error) => {
                             reading_error = Some(error);
                             break;
@@ -290,7 +373,7 @@ impl Application {
                 .await?;
             *applied = true;
         }
-        additional.error.map_or(Ok(()), Err)
+        additional.error.or(detail_error).map_or(Ok(()), Err)
     }
 }
 
