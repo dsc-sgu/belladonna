@@ -106,6 +106,12 @@ impl SqliteStore {
         Ok(())
     }
 
+    pub(crate) async fn read_succeeded(&self, run: &str, connection: &str) -> Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT read_status = 'succeeded' FROM sync_run_connections WHERE run_id = ? AND connection_id = ?"
+        ).bind(run).bind(connection).fetch_one(&self.pool).await?)
+    }
+
     pub(crate) async fn set_write_result(
         &self,
         run: &str,

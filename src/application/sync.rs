@@ -168,7 +168,11 @@ impl Application {
                 .set_read_result(id, &source.id, "running", None)
                 .await?;
             self.publish_sync_status(id, updates).await?;
-            let result = self.read_fns(source, cancel).await;
+            let result = if source.provider_key == "anytype" {
+                self.read_anytype(source, cancel).await
+            } else {
+                self.read_fns(source, cancel).await
+            };
             let (status, error) = match &result {
                 Ok(()) => ("succeeded", None),
                 Err(failure) if matches!(failure.error, Error::Cancelled) => {
@@ -210,6 +214,16 @@ impl Application {
         {
             if cancel.is_cancelled() {
                 break;
+            }
+            if destination.read_enabled
+                && destination.provider_key == "anytype"
+                && !self.store.read_succeeded(id, &destination.id).await?
+            {
+                self.store
+                    .set_write_result(id, &destination.id, "skipped", None)
+                    .await?;
+                self.publish_sync_status(id, updates).await?;
+                continue;
             }
             self.store
                 .set_write_result(id, &destination.id, "running", None)

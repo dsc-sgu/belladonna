@@ -159,7 +159,11 @@ async fn object_type() -> Json<Value> {
         "type_settings": {"property_definitions": [
             {"property":"total", "name":"Итог", "format":"number"},
             {"property":"parent", "name":"Чек", "format":"objects"},
-            {"property":"amount", "name":"Сумма", "format":"number"}
+            {"property":"amount", "name":"Сумма", "format":"number"},
+            {"property":"day", "name":"Дата", "format":"date"},
+            {"property":"from", "name":"Начало", "format":"date"},
+            {"property":"to", "name":"Конец", "format":"date"},
+            {"property":"note", "name":"Заметка", "format":"text"}
         ]}, "icon":{"format":"emoji", "emoji":"🧾"}
     }))
 }
@@ -339,5 +343,148 @@ async fn an_unconfirmed_create_is_not_replayed_when_anytype_cannot_identify_the_
         "delivery_unknown"
     );
     assert_eq!(remote.rows.lock().unwrap().len(), 1);
+    server.abort();
+}
+
+async fn search_objects(
+    axum::extract::State(remote): axum::extract::State<Arc<RemoteObjects>>,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    let objects = remote.rows.lock().unwrap();
+    let data: Vec<_> = objects.iter().filter(|(_, row)| row["type"] == body["type"])
+        .map(|(id, row)| json!({
+            "id":id, "name":row["name"], "type":row["type"], "properties":row["properties"], "space_id":"s1",
+        })).collect();
+    Json(json!({"data": data, "has_more": false}))
+}
+
+fn mapped_expenses(base: String) -> AnytypeDraft {
+    use belladona::application::{AnytypeMapping, FieldDirection};
+
+    let mut draft = draft(base);
+    let mut fields = vec![
+        field("title", "name"),
+        field("amount_cents", "amount"),
+        field("expense_date", "day"),
+        field("billing_from", "from"),
+        field("billing_to", "to"),
+        field("note", "note"),
+    ];
+    for field in &mut fields {
+        field.direction = FieldDirection::Both;
+    }
+    draft.mappings = vec![AnytypeMapping {
+        local_type: "expense".into(),
+        external_type: "spending".into(),
+        fields,
+    }];
+    draft
+}
+
+#[tokio::test]
+async fn an_anytype_expense_without_a_receipt_reaches_the_local_report_and_json() {
+    let remote = Arc::new(RemoteObjects::default());
+    remote.rows.lock().unwrap().insert(
+        "internet".into(),
+        json!({
+            "name":"Интернет", "type":"spending", "properties":{
+                "amount":125_000, "day":"2026-11-28", "from":"2026-11-01", "to":"2026-11-30"
+            }
+        }),
+    );
+    let (base, server) = serve(
+        Router::new()
+            .route("/v2/spaces", get(spaces))
+            .route("/v2/spaces/s1/types/{key}", get(object_type))
+            .route("/v2/spaces/s1/search", axum::routing::post(search_objects))
+            .route(
+                "/v2/spaces/s1/objects/{id}",
+                axum::routing::patch(patch_object),
+            )
+            .with_state(remote.clone()),
+    )
+    .await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()));
+    let output = directory.path().join("export.json");
+    let json_connection = app.add_json("Выгрузка", &output).await.unwrap();
+    let anytype = app
+        .save_anytype(
+            &mapped_expenses(base),
+            AnytypeCredential::Input("fixture-token"),
+        )
+        .await
+        .unwrap();
+    app.set_selected_connections(&[json_connection, anytype.connection_id])
+        .await
+        .unwrap();
+
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let report = app.get_expense_report(None, None).await.unwrap();
+    assert_eq!(report.total_cents, 125_000);
+    assert_eq!(report.expenses[0].title, "Интернет");
+    assert_eq!(report.expenses[0].receipt_id, None);
+    let snapshot: Value = serde_json::from_slice(&std::fs::read(output).unwrap()).unwrap();
+    assert_eq!(snapshot["expenses"][0]["expense_date"], "2026-11-28");
+    assert_eq!(snapshot["expenses"][0]["billing_from"], "2026-11-01");
+    assert_eq!(snapshot["expenses"][0]["billing_to"], "2026-11-30");
+    assert_eq!(remote.rows.lock().unwrap().len(), 1);
+    server.abort();
+}
+
+#[tokio::test]
+async fn reading_back_an_anytype_export_does_not_create_new_history_or_delivery() {
+    let remote = Arc::new(RemoteObjects::default());
+    let (base, server) = serve(
+        Router::new()
+            .route("/v2/spaces", get(spaces))
+            .route("/v2/spaces/s1/types/{key}", get(object_type))
+            .route("/v2/spaces/s1/search", axum::routing::post(search_objects))
+            .route("/v2/spaces/s1/objects", axum::routing::post(create_object))
+            .route(
+                "/v2/spaces/s1/objects/{id}",
+                axum::routing::patch(patch_object),
+            )
+            .with_state(remote.clone()),
+    )
+    .await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()));
+    import_test_receipt(&app, directory.path()).await;
+    let output = directory.path().join("export.json");
+    let json_connection = app.add_json("Выгрузка", &output).await.unwrap();
+    let anytype = app
+        .save_anytype(
+            &mapped_expenses(base),
+            AnytypeCredential::Input("fixture-token"),
+        )
+        .await
+        .unwrap();
+    app.set_selected_connections(&[json_connection, anytype.connection_id])
+        .await
+        .unwrap();
+
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let first = std::fs::metadata(&output).unwrap().modified().unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    assert_eq!(
+        std::fs::metadata(&output).unwrap().modified().unwrap(),
+        first
+    );
+    assert_eq!(
+        app.get_expense_report(None, None)
+            .await
+            .unwrap()
+            .expenses
+            .len(),
+        2
+    );
+    assert_eq!(remote.rows.lock().unwrap().len(), 2);
     server.abort();
 }

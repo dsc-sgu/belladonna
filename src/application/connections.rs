@@ -56,6 +56,10 @@ pub enum FieldDirection {
 }
 
 impl FieldDirection {
+    pub(crate) fn imports(self) -> bool {
+        matches!(self, Self::Import | Self::Both)
+    }
+
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Import => "import",

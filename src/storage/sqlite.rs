@@ -1,4 +1,5 @@
 mod anytype;
+mod anytype_import;
 mod connections;
 mod delivery;
 mod fns;
@@ -106,7 +107,8 @@ impl SqliteStore {
         .await?;
         let expenses: Vec<ExpenseView> = sqlx::query_as(
             "SELECT ex.id, ex.receipt_id, ex.amount_cents, ex.title, ex.expense_date, ex.quantity_decimal,
-                    ex.unit_price_cents, COALESCE(r.store_id, ex.store_id) AS store_id, ex.category_id, ex.note
+                    ex.unit_price_cents, COALESCE(r.store_id, ex.store_id) AS store_id, ex.category_id, ex.note,
+                    ex.billing_from, ex.billing_to, ex.counterparty_id
              FROM expenses ex JOIN entities e USING(id) LEFT JOIN receipts r ON r.id = ex.receipt_id
              WHERE e.archived_at IS NULL
              ORDER BY ex.expense_date, ex.receipt_id, ex.receipt_position, ex.id",

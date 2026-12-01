@@ -1,3 +1,4 @@
+pub(crate) mod reader;
 pub(crate) mod writer;
 
 use crate::application::{AnytypeField, AnytypeSpace, AnytypeType};

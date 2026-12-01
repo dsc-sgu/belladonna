@@ -28,3 +28,85 @@ impl Application {
         })
     }
 }
+
+impl Application {
+    pub(crate) async fn read_anytype(
+        &self,
+        source: &SelectedConnection,
+        cancel: &tokio_util::sync::CancellationToken,
+    ) -> std::result::Result<(), super::fns::SourceFailure> {
+        let mut applied = false;
+        self.read_anytype_objects(source, cancel, &mut applied)
+            .await
+            .map_err(|error| super::fns::SourceFailure { error, applied })
+    }
+
+    async fn read_anytype_objects(
+        &self,
+        source: &SelectedConnection,
+        cancel: &tokio_util::sync::CancellationToken,
+        applied: &mut bool,
+    ) -> Result<()> {
+        let writer = self.anytype_writer(source).await?;
+        for kind in [
+            "store",
+            "counterparty",
+            "expense_category",
+            "receipt",
+            "expense",
+        ] {
+            let Some(rule) = writer.mappings.iter().find(|rule| rule.local_type == kind) else {
+                continue;
+            };
+            let fields: Vec<&str> = rule
+                .fields
+                .iter()
+                .filter(|field| field.direction.imports())
+                .map(|field| field.external_field.as_str())
+                .collect();
+            let mut offset = 0usize;
+            let mut seen = std::collections::HashSet::new();
+            loop {
+                let page = tokio::select! {
+                    biased;
+                    () = cancel.cancelled() => return Err(Error::Cancelled),
+                    page = writer.client.search_page(&writer.space, &rule.external_type, &fields, offset) => page?,
+                };
+                let parsed = page
+                    .data
+                    .iter()
+                    .map(|raw| {
+                        let object: crate::drivers::anytype::reader::RemoteObject =
+                            serde_json::from_str(raw.get())?;
+                        if object.kind != rule.external_type
+                            || object.id.is_empty()
+                            || object
+                                .space_id
+                                .as_ref()
+                                .is_some_and(|id| id != &writer.space)
+                            || !seen.insert(object.id.clone())
+                        {
+                            return Err(Error::Invalid(
+                                "Anytype вернул объект вне запрошенной порции",
+                            ));
+                        }
+                        Ok((object, raw.as_ref()))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                if !parsed.is_empty() {
+                    self.store
+                        .import_anytype_page(&source.id, rule, &parsed)
+                        .await?;
+                    *applied = true;
+                }
+                if !page.has_more {
+                    break;
+                }
+                offset = offset
+                    .checked_add(parsed.len())
+                    .ok_or(Error::Invalid("Превышен размер истории Anytype"))?;
+            }
+        }
+        Ok(())
+    }
+}

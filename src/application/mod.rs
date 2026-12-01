@@ -83,6 +83,9 @@ pub(crate) struct ExpenseView {
     store_id: Option<String>,
     category_id: Option<String>,
     note: Option<String>,
+    billing_from: Option<String>,
+    billing_to: Option<String>,
+    counterparty_id: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
