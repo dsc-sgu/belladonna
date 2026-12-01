@@ -25,6 +25,29 @@ struct ObjectOperation {
 }
 
 impl AnytypeWriter {
+    pub(crate) async fn refresh_mappings(&mut self) -> crate::Result<()> {
+        let mut active = Vec::new();
+        for mut mapping in std::mem::take(&mut self.mappings) {
+            let fields = match self
+                .client
+                .fields(&self.space, &mapping.external_type)
+                .await
+            {
+                Ok(fields) => fields,
+                Err(crate::Error::ProviderStatus {
+                    status: 404 | 410, ..
+                }) => continue,
+                Err(error) => return Err(error),
+            };
+            mapping
+                .fields
+                .retain(|rule| fields.iter().any(|field| field.key == rule.external_field));
+            active.push(mapping);
+        }
+        self.mappings = active;
+        Ok(())
+    }
+
     fn plan(&self, current: &Value) -> Vec<Value> {
         let bindings: Vec<Binding> =
             serde_json::from_value(current["bindings"].clone()).unwrap_or_default();

@@ -152,6 +152,7 @@ async fn stale_anytype_settings_discard_the_prepared_secret() {
 struct RemoteObjects {
     rows: Mutex<BTreeMap<String, Value>>,
     lose_next_create: std::sync::atomic::AtomicBool,
+    hide_note_schema: std::sync::atomic::AtomicBool,
 }
 
 async fn object_type() -> Json<Value> {
@@ -486,5 +487,110 @@ async fn reading_back_an_anytype_export_does_not_create_new_history_or_delivery(
         2
     );
     assert_eq!(remote.rows.lock().unwrap().len(), 2);
+    server.abort();
+}
+
+async fn dynamic_type(
+    axum::extract::State(remote): axum::extract::State<Arc<RemoteObjects>>,
+) -> Json<Value> {
+    let Json(mut document) = object_type().await;
+    if remote
+        .hide_note_schema
+        .load(std::sync::atomic::Ordering::SeqCst)
+    {
+        document["type_settings"]["property_definitions"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|field| field["property"] != "note");
+    }
+    Json(document)
+}
+
+#[rstest::rstest]
+#[case::absent(None, false, Some("Обед"))]
+#[case::explicit_clear(Some(Value::Null), false, None)]
+#[case::removed_schema(Some(json!("Подменённая заметка")), true, Some("Обед"))]
+#[tokio::test]
+async fn a_partial_mapping_applies_only_explicit_allowed_fields(
+    #[case] remote_note: Option<Value>,
+    #[case] schema_changed: bool,
+    #[case] visible_note: Option<&str>,
+) {
+    let remote = Arc::new(RemoteObjects::default());
+    remote.rows.lock().unwrap().insert(
+        "standalone".into(),
+        json!({
+            "name":"Обед", "type":"spending", "properties":{"amount":10000,"note":"Обед"}
+        }),
+    );
+    let (base, server) = serve(
+        Router::new()
+            .route("/v2/spaces", get(spaces))
+            .route("/v2/spaces/s1/types/{key}", get(dynamic_type))
+            .route("/v2/spaces/s1/search", axum::routing::post(search_objects))
+            .route(
+                "/v2/spaces/s1/objects/{id}",
+                axum::routing::patch(patch_object),
+            )
+            .with_state(remote.clone()),
+    )
+    .await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()));
+    let anytype = app
+        .save_anytype(
+            &mapped_expenses(base),
+            AnytypeCredential::Input("fixture-token"),
+        )
+        .await
+        .unwrap();
+    app.set_selected_connections(&[anytype.connection_id])
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+
+    let mut properties = json!({"amount":12500});
+    if let Some(note) = remote_note {
+        properties["note"] = note;
+    }
+    remote.rows.lock().unwrap().get_mut("standalone").unwrap()["properties"] = properties;
+    remote
+        .hide_note_schema
+        .store(schema_changed, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let report = app.get_expense_report(None, None).await.unwrap();
+    assert_eq!(report.total_cents, 12500);
+    assert_eq!(report.expenses[0].note.as_deref(), visible_note);
+    server.abort();
+}
+
+#[tokio::test]
+async fn empty_anytype_rules_run_without_searching_or_writing_objects() {
+    let (base, server) = serve(Router::new().route("/v2/spaces", get(spaces))).await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()));
+    import_test_receipt(&app, directory.path()).await;
+    let connection = app
+        .save_anytype(&draft(base), AnytypeCredential::Input("fixture-token"))
+        .await
+        .unwrap();
+    app.set_selected_connections(&[connection.connection_id])
+        .await
+        .unwrap();
+    let status = app.sync_run().await.unwrap();
+    assert_eq!(
+        status.connections[0].read_status.as_deref(),
+        Some("succeeded")
+    );
+    assert_eq!(
+        status.connections[0].write_status.as_deref(),
+        Some("succeeded")
+    );
     server.abort();
 }

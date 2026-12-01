@@ -47,7 +47,8 @@ impl Application {
         cancel: &tokio_util::sync::CancellationToken,
         applied: &mut bool,
     ) -> Result<()> {
-        let writer = self.anytype_writer(source).await?;
+        let mut writer = self.anytype_writer(source).await?;
+        writer.refresh_mappings().await?;
         for kind in [
             "store",
             "counterparty",

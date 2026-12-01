@@ -86,22 +86,29 @@ impl Application {
         connection: &SelectedConnection,
         cancel: &CancellationToken,
     ) -> std::result::Result<(), Incomplete> {
-        let anytype = if connection.provider_key == "anytype" {
+        let mut anytype = if connection.provider_key == "anytype" {
             Some(self.anytype_writer(connection).await?)
         } else {
             None
         };
-        let writer: &dyn WriteDriver = anytype.as_ref().map_or_else(
-            || self.json_writer.as_ref(),
-            |writer| writer as &dyn WriteDriver,
-        );
         self.store.supersede_rejected_plan(connection).await?;
         if let Some(plan) = self.store.pending_plan(&connection.id).await? {
+            let writer = anytype.as_ref().map_or_else(
+                || self.json_writer.as_ref(),
+                |writer| writer as &dyn WriteDriver,
+            );
             self.send_plan(connection, &plan, writer, cancel).await?;
         }
         if cancel.is_cancelled() {
             return Ok(());
         }
+        if let Some(writer) = &mut anytype {
+            writer.refresh_mappings().await?;
+        }
+        let writer = anytype.as_ref().map_or_else(
+            || self.json_writer.as_ref(),
+            |writer| writer as &dyn WriteDriver,
+        );
         if let Some(plan) = self.store.prepare_plan(connection, writer).await? {
             self.send_plan(connection, &plan, writer, cancel).await?;
         }
