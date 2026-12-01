@@ -101,6 +101,7 @@ Pane {
         }
         TableView {
             id: table
+            objectName: "expensesTable"
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: page.expensesModel
@@ -113,9 +114,9 @@ Pane {
             onWidthChanged: forceLayout()
             ScrollBar.vertical: ScrollBar {}
             delegate: TableViewDelegate {
-                required property int row
+                id: expenseCell
                 onClicked: {
-                    page.current = page.report.expenses[row]
+                    page.current = page.report.expenses[expenseCell.row]
                     page.candidates = []
                     page.owners = []
                     page.receipt = null
