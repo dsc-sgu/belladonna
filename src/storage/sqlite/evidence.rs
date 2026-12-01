@@ -16,7 +16,7 @@ impl SqliteStore {
             .await?;
         let items = sqlx::query_as(
             "SELECT id, position, title, amount_minor, quantity_decimal, unit_price_minor
-             FROM receipt_items WHERE receipt_id = ? ORDER BY position, id",
+             FROM receipt_items WHERE receipt_id = ? AND archived_at IS NULL ORDER BY position, id",
         )
         .bind(id)
         .fetch_all(&mut *tx)
