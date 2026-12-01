@@ -1,3 +1,4 @@
+mod delivery;
 mod merge;
 mod sync;
 
@@ -81,34 +82,6 @@ impl SqliteStore {
                AND (?1 IS NULL OR ex.expense_date >= ?1) AND (?2 IS NULL OR ex.expense_date <= ?2)
              ORDER BY ex.expense_date DESC, ex.id"
         ).bind(from).bind(to).fetch_all(&self.pool).await?)
-    }
-
-    pub(crate) async fn snapshot_for_destination(
-        &self,
-        id: &str,
-    ) -> Result<Option<(Snapshot, Option<i64>)>> {
-        let mut tx = self.pool.begin().await?;
-        let checkpoint: Option<Option<i64>> = sqlx::query_scalar(
-            "SELECT last_change_seq FROM destination_checkpoints WHERE connection_id = ? AND snapshot_completed = 1"
-        ).bind(id).fetch_optional(&mut *tx).await?;
-        let latest: Option<i64> = sqlx::query_scalar("SELECT MAX(seq) FROM change_log")
-            .fetch_one(&mut *tx)
-            .await?;
-        if checkpoint == Some(latest) {
-            tx.commit().await?;
-            return Ok(None);
-        }
-        let snapshot = Self::snapshot(&mut tx).await?;
-        tx.commit().await?;
-        Ok(Some((snapshot, latest)))
-    }
-
-    pub(crate) async fn confirm_snapshot(&self, id: &str, through: Option<i64>) -> Result<()> {
-        sqlx::query(
-            "INSERT INTO destination_checkpoints(connection_id, snapshot_completed, last_change_seq) VALUES (?, 1, ?)
-             ON CONFLICT(connection_id) DO UPDATE SET snapshot_completed = 1, last_change_seq = excluded.last_change_seq"
-        ).bind(id).bind(through).execute(&self.pool).await?;
-        Ok(())
     }
 
     async fn snapshot(tx: &mut Transaction<'_, Sqlite>) -> Result<Snapshot> {

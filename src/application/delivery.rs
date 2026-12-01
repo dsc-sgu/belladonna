@@ -1,0 +1,171 @@
+use super::Application;
+use super::sync::SelectedConnection;
+use crate::{Error, Result};
+use serde_json::Value;
+
+pub struct WriteContext {
+    pub connection_id: String,
+    pub scope: String,
+    pub config_revision: i64,
+    pub operation_key: String,
+}
+
+pub enum WriteAttempt {
+    Confirmed(Value),
+    Rejected,
+    Unknown,
+}
+
+pub enum Reconciliation {
+    Confirmed(Value),
+    Retry,
+    Unknown,
+}
+
+#[async_trait::async_trait]
+pub trait WriteDriver: Send + Sync {
+    /// Projects local data into an ordered plan without performing external writes.
+    fn prepare(&self, current: &Value) -> Vec<Value> {
+        vec![current.clone()]
+    }
+
+    /// Finalizes an operation using acknowledgements of its predecessors.
+    fn resolve(&self, operation: &Value, _previous: &[Value]) -> Value {
+        operation.clone()
+    }
+
+    /// Sends the finalized request. A rejection certifies the request had no effect.
+    async fn write(&self, context: &WriteContext, request: &Value) -> WriteAttempt;
+
+    /// A retry must be safe with the same scope, request and operation key.
+    async fn reconcile(&self, _context: &WriteContext, _request: &Value) -> Reconciliation {
+        Reconciliation::Unknown
+    }
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct Plan {
+    pub(crate) id: String,
+    pub(crate) destination_scope: String,
+    pub(crate) config_revision: i64,
+    pub(crate) from_change_seq: Option<i64>,
+    pub(crate) through_change_seq: Option<i64>,
+    pub(crate) batch_kind: String,
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct Operation {
+    pub(crate) key: String,
+    pub(crate) state: String,
+    pub(crate) payload_json: sqlx::types::Json<Value>,
+    pub(crate) request_json: Option<sqlx::types::Json<Value>>,
+    pub(crate) ack_json: Option<sqlx::types::Json<Value>>,
+}
+
+pub(crate) struct Incomplete {
+    pub(crate) completed: bool,
+    pub(crate) error: Error,
+}
+
+impl From<Error> for Incomplete {
+    fn from(error: Error) -> Self {
+        Self {
+            completed: false,
+            error,
+        }
+    }
+}
+
+impl Application {
+    pub(crate) async fn write_destination(
+        &self,
+        connection: &SelectedConnection,
+    ) -> std::result::Result<(), Incomplete> {
+        let writer = self.json_writer.as_ref();
+        if let Some(plan) = self.store.pending_plan(&connection.id).await? {
+            self.send_plan(connection, &plan, writer).await?;
+        }
+        if let Some(plan) = self.store.prepare_plan(connection, writer).await? {
+            self.send_plan(connection, &plan, writer).await?;
+        }
+        Ok(())
+    }
+
+    async fn send_plan(
+        &self,
+        connection: &SelectedConnection,
+        plan: &Plan,
+        writer: &dyn WriteDriver,
+    ) -> std::result::Result<(), Incomplete> {
+        if connection.external_scope_id.as_deref() != Some(&plan.destination_scope) {
+            return Err(Error::DeliveryUnknown.into());
+        }
+        let operations = self.store.operations(&plan.id).await?;
+        let mut acknowledgements = Vec::new();
+        for operation in operations {
+            if let Some(ack) = operation.ack_json {
+                acknowledgements.push(ack.0);
+                continue;
+            }
+            let context = WriteContext {
+                connection_id: connection.id.clone(),
+                scope: plan.destination_scope.clone(),
+                config_revision: plan.config_revision,
+                operation_key: operation.key,
+            };
+            let request = operation.request_json.map_or_else(
+                || writer.resolve(&operation.payload_json.0, &acknowledgements),
+                |request| request.0,
+            );
+            match self
+                .send_operation(writer, &context, &request, &operation.state)
+                .await
+            {
+                Ok(ack) => acknowledgements.push(ack),
+                Err(error) => {
+                    return Err(Incomplete {
+                        completed: !acknowledgements.is_empty(),
+                        error,
+                    });
+                }
+            }
+        }
+        self.store.complete_plan(connection, plan).await?;
+        Ok(())
+    }
+
+    async fn send_operation(
+        &self,
+        writer: &dyn WriteDriver,
+        context: &WriteContext,
+        request: &Value,
+        state: &str,
+    ) -> Result<Value> {
+        let key = &context.operation_key;
+        if matches!(state, "unknown" | "in_flight") {
+            match writer.reconcile(context, request).await {
+                Reconciliation::Confirmed(ack) => {
+                    self.store.confirm_operation(key, &ack).await?;
+                    return Ok(ack);
+                }
+                Reconciliation::Unknown => return Err(Error::DeliveryUnknown),
+                Reconciliation::Retry => {}
+            }
+        }
+        self.store.mark_in_flight(key, request).await?;
+        match writer.write(context, request).await {
+            WriteAttempt::Confirmed(ack) => {
+                self.store.confirm_operation(key, &ack).await?;
+                Ok(ack)
+            }
+            WriteAttempt::Rejected => {
+                self.store.mark_unconfirmed(key, "failed").await?;
+                Err(Error::DeliveryRejected)
+            }
+            WriteAttempt::Unknown => {
+                self.store.mark_unconfirmed(key, "unknown").await?;
+                Err(Error::DeliveryUnknown)
+            }
+        }
+    }
+}

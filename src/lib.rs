@@ -21,6 +21,10 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("Некорректный JSON или неподдерживаемый формат записи")]
     Json(#[from] serde_json::Error),
+    #[error("Назначение отклонило запись")]
+    DeliveryRejected,
+    #[error("Исход отправки требует сверки")]
+    DeliveryUnknown,
     #[error("Фоновая операция прервана")]
     Task(#[from] tokio::task::JoinError),
 }
@@ -43,6 +47,8 @@ impl Error {
             Self::Io(_) => "file_error",
             Self::Database(_) | Self::Migration(_) => "database_error",
             Self::Task(_) => "task_error",
+            Self::DeliveryRejected => "delivery_rejected",
+            Self::DeliveryUnknown => "delivery_unknown",
         };
         let details = match self {
             Self::DuplicateAccount(id) => json!({"connection_id": id}),

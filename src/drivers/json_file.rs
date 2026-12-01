@@ -1,12 +1,11 @@
+use crate::application::{Reconciliation, WriteAttempt, WriteContext, WriteDriver};
 use crate::{Error, Result};
 use serde::Serialize;
+use serde_json::Value;
 use std::io::Write;
 use std::path::PathBuf;
 
-pub(crate) async fn publish(
-    path: PathBuf,
-    snapshot: impl Serialize + Send + 'static,
-) -> Result<()> {
+async fn publish(path: PathBuf, snapshot: impl Serialize + Send + 'static) -> Result<()> {
     tokio::task::spawn_blocking(move || {
         let directory = path
             .parent()
@@ -20,4 +19,21 @@ pub(crate) async fn publish(
         Ok(())
     })
     .await?
+}
+
+pub(crate) struct JsonFile;
+
+#[async_trait::async_trait]
+impl WriteDriver for JsonFile {
+    async fn write(&self, context: &WriteContext, request: &Value) -> WriteAttempt {
+        match publish((&context.scope).into(), request.clone()).await {
+            Ok(()) => WriteAttempt::Confirmed(Value::Null),
+            Err(Error::Task(_)) => WriteAttempt::Unknown,
+            Err(_) => WriteAttempt::Rejected,
+        }
+    }
+
+    async fn reconcile(&self, _: &WriteContext, _: &Value) -> Reconciliation {
+        Reconciliation::Retry
+    }
 }

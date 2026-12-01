@@ -1,5 +1,4 @@
 use super::Application;
-use crate::drivers::json_file;
 use crate::{Error, Result};
 use serde::Serialize;
 
@@ -66,26 +65,13 @@ impl Application {
             let result = self.write_destination(destination).await;
             let (status, error) = match &result {
                 Ok(()) => ("succeeded", None),
-                Err(error) => ("failed", Some(error)),
+                Err(failure) if failure.completed => ("partial", Some(&failure.error)),
+                Err(failure) => ("failed", Some(&failure.error)),
             };
             self.store
                 .set_write_result(&id, &destination.id, status, error)
                 .await?;
         }
         self.store.finish_run(&id).await
-    }
-
-    async fn write_destination(&self, connection: &SelectedConnection) -> Result<()> {
-        let path = connection
-            .external_scope_id
-            .as_ref()
-            .ok_or(Error::Invalid("Для назначения требуется путь выгрузки"))?;
-        if let Some((snapshot, through)) =
-            self.store.snapshot_for_destination(&connection.id).await?
-        {
-            json_file::publish(path.into(), snapshot).await?;
-            self.store.confirm_snapshot(&connection.id, through).await?;
-        }
-        Ok(())
     }
 }

@@ -1,0 +1,175 @@
+use super::{SqliteStore, new_id, timestamp};
+use crate::application::WriteDriver;
+use crate::application::delivery::{Operation, Plan};
+use crate::application::sync::SelectedConnection;
+use crate::{Error, Result};
+use serde_json::Value;
+use sqlx::{Sqlite, Transaction};
+
+const SELECT_PENDING: &str = "SELECT id, destination_scope, config_revision,
+    from_change_seq, through_change_seq, batch_kind
+    FROM delivery_plans WHERE connection_id = ? AND state = 'pending'";
+
+impl SqliteStore {
+    pub(crate) async fn pending_plan(&self, destination: &str) -> Result<Option<Plan>> {
+        Ok(sqlx::query_as(SELECT_PENDING)
+            .bind(destination)
+            .fetch_optional(&self.pool)
+            .await?)
+    }
+
+    pub(crate) async fn prepare_plan(
+        &self,
+        connection: &SelectedConnection,
+        writer: &dyn WriteDriver,
+    ) -> Result<Option<Plan>> {
+        let scope = connection.external_scope_id.as_ref().ok_or(Error::Invalid(
+            "Для назначения требуется подтверждённая область",
+        ))?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let checkpoint: Option<Option<i64>> = sqlx::query_scalar(
+            "SELECT last_change_seq FROM destination_checkpoints WHERE connection_id = ? AND snapshot_completed = 1"
+        ).bind(&connection.id).fetch_optional(&mut *tx).await?;
+        let latest: Option<i64> = sqlx::query_scalar("SELECT MAX(seq) FROM change_log")
+            .fetch_one(&mut *tx)
+            .await?;
+        if checkpoint == Some(latest) {
+            tx.commit().await?;
+            return Ok(None);
+        }
+
+        let plan = Plan {
+            id: new_id(),
+            destination_scope: scope.clone(),
+            config_revision: connection.config_revision,
+            from_change_seq: checkpoint.flatten(),
+            through_change_seq: latest,
+            batch_kind: if checkpoint.is_some() {
+                "changes"
+            } else {
+                "snapshot"
+            }
+            .to_owned(),
+        };
+        let snapshot = serde_json::to_value(Self::snapshot(&mut tx).await?)?;
+        let operations = writer.prepare(&snapshot);
+        insert_plan(&mut tx, &connection.id, &plan, &operations).await?;
+        tx.commit().await?;
+        Ok(Some(plan))
+    }
+
+    pub(crate) async fn operations(&self, plan: &str) -> Result<Vec<Operation>> {
+        Ok(sqlx::query_as(
+            "SELECT operation_key AS key, state, payload_json, request_json, ack_json
+             FROM delivery_operations WHERE plan_id = ? ORDER BY ordinal",
+        )
+        .bind(plan)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub(crate) async fn mark_in_flight(&self, key: &str, request: &Value) -> Result<()> {
+        sqlx::query(
+            "UPDATE delivery_operations SET state = 'in_flight', request_json = ?, updated_at = ?
+             WHERE operation_key = ? AND state <> 'confirmed'",
+        )
+        .bind(request.to_string())
+        .bind(timestamp())
+        .bind(key)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn confirm_operation(&self, key: &str, ack: &Value) -> Result<()> {
+        sqlx::query(
+            "UPDATE delivery_operations SET state = 'confirmed', ack_json = ?, updated_at = ?
+             WHERE operation_key = ? AND state IN ('in_flight', 'unknown')",
+        )
+        .bind(ack.to_string())
+        .bind(timestamp())
+        .bind(key)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn mark_unconfirmed(&self, key: &str, state: &str) -> Result<()> {
+        sqlx::query(
+            "UPDATE delivery_operations SET state = ?, updated_at = ?
+             WHERE operation_key = ? AND state = 'in_flight'",
+        )
+        .bind(state)
+        .bind(timestamp())
+        .bind(key)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn complete_plan(
+        &self,
+        connection: &SelectedConnection,
+        plan: &Plan,
+    ) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let plan_rows = sqlx::query(
+            "UPDATE delivery_plans SET state = 'completed', finished_at = ?
+             WHERE id = ? AND state = 'pending' AND NOT EXISTS (
+                 SELECT 1 FROM delivery_operations WHERE plan_id = ? AND state <> 'confirmed'
+             )",
+        )
+        .bind(timestamp())
+        .bind(&plan.id)
+        .bind(&plan.id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        let checkpoint_rows = sqlx::query(
+            "INSERT INTO destination_checkpoints(connection_id, snapshot_completed, last_change_seq)
+             VALUES (?, 1, ?)
+             ON CONFLICT(connection_id) DO UPDATE SET snapshot_completed = 1, last_change_seq = excluded.last_change_seq
+             WHERE last_change_seq IS ?",
+        ).bind(&connection.id).bind(plan.through_change_seq).bind(plan.from_change_seq)
+            .execute(&mut *tx).await?.rows_affected();
+        if (plan_rows, checkpoint_rows) != (1, 1) {
+            tx.rollback().await?;
+            return Err(Error::Invalid("Позиция назначения изменилась"));
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+async fn insert_plan(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: &str,
+    plan: &Plan,
+    operations: &[Value],
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO delivery_plans(id, connection_id, destination_scope, config_revision,
+             from_change_seq, through_change_seq, batch_kind, state, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+    )
+    .bind(&plan.id)
+    .bind(id)
+    .bind(&plan.destination_scope)
+    .bind(plan.config_revision)
+    .bind(plan.from_change_seq)
+    .bind(plan.through_change_seq)
+    .bind(&plan.batch_kind)
+    .bind(timestamp())
+    .execute(&mut **tx)
+    .await?;
+    for (index, operation) in operations.iter().enumerate() {
+        let ordinal = i64::try_from(index + 1)
+            .map_err(|_| Error::Invalid("Слишком много операций отправки"))?;
+        sqlx::query(
+            "INSERT INTO delivery_operations(operation_key, plan_id, ordinal, state, payload_json, updated_at)
+             VALUES (?, ?, ?, 'queued', ?, ?)",
+        ).bind(new_id()).bind(&plan.id).bind(ordinal).bind(operation.to_string()).bind(timestamp())
+            .execute(&mut **tx).await?;
+    }
+    Ok(())
+}
