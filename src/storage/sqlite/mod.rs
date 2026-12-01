@@ -317,18 +317,20 @@ async fn save_receipt(
         .map_err(|_| Error::Invalid("Некорректная дата расчёта ФНС"))?;
     sqlx::query(
         "INSERT INTO receipts(id, occurred_at, fiscal_operation, reported_total_cents,
-             item_total_cents, detail_state, fiscal_json, seller_json, store_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             item_total_cents, detail_state, fiscal_json, seller_json, store_id, currency_code, electronic_amount_minor)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'RUB', ?)
          ON CONFLICT(id) DO UPDATE SET occurred_at = excluded.occurred_at,
              fiscal_operation = COALESCE(excluded.fiscal_operation, receipts.fiscal_operation),
              reported_total_cents = excluded.reported_total_cents,
              item_total_cents = COALESCE(excluded.item_total_cents, receipts.item_total_cents),
              detail_state = excluded.detail_state, fiscal_json = excluded.fiscal_json,
+             currency_code = excluded.currency_code, electronic_amount_minor = excluded.electronic_amount_minor,
              seller_json = excluded.seller_json, store_id = COALESCE(excluded.store_id, receipts.store_id)"
     ).bind(id).bind(occurred_at).bind(receipt.operation.map(FiscalOperation::as_str))
         .bind(receipt.reported_total.get()).bind(receipt.item_total()?.map(MoneyCents::get))
         .bind(if incoming.detail.is_some() { "available" } else { "missing" })
         .bind(incoming.detail.map(RawValue::get)).bind(serde_json::to_string(&receipt.seller)?)
-        .bind(store).execute(&mut **tx).await?;
+        .bind(store).bind(incoming.electronic_amount.map(MoneyCents::get)).execute(&mut **tx).await?;
     Ok(())
 }
 
@@ -416,11 +418,12 @@ async fn save_positions(
         };
         sqlx::query(
             "INSERT INTO expenses(id, origin_kind, title, expense_date, amount_cents, receipt_id,
-                 receipt_position, quantity_decimal, unit_price_cents)
-             VALUES (?, 'receipt_item', ?, ?, ?, ?, ?, ?, ?)
+                 receipt_position, quantity_decimal, unit_price_cents, currency_code)
+             VALUES (?, 'receipt_item', ?, ?, ?, ?, ?, ?, ?, 'RUB')
              ON CONFLICT(id) DO UPDATE SET title = excluded.title, expense_date = excluded.expense_date,
                   amount_cents = excluded.amount_cents, receipt_position = excluded.receipt_position,
-                  quantity_decimal = excluded.quantity_decimal, unit_price_cents = excluded.unit_price_cents"
+                  quantity_decimal = excluded.quantity_decimal, unit_price_cents = excluded.unit_price_cents,
+                  currency_code = excluded.currency_code"
         ).bind(&expense_id).bind(&item.title).bind(&date).bind(amount.get()).bind(id).bind(position)
             .bind(&item.quantity).bind(item.price.map(MoneyCents::get)).execute(&mut **tx).await?;
         record_change(tx, &expense_id).await?;

@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn main() {
+    println!("cargo:rerun-if-changed=migrations");
     if std::env::var_os("CARGO_FEATURE_DESKTOP").is_none() {
         return;
     }

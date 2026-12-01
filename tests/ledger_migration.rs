@@ -65,7 +65,13 @@ async fn upgrading_preserves_history_and_records_only_proven_currency_and_paymen
 
     let app = Application::open(directory.path(), false).await.unwrap();
     assert_eq!(app.schema_version().await.unwrap(), 5);
-    assert_eq!(app.get_expense_report(None, None).await.unwrap().total_cents, 85000);
+    assert_eq!(
+        app.get_expense_report(None, None)
+            .await
+            .unwrap()
+            .total_cents,
+        85000
+    );
     drop(app);
     let pool = SqlitePool::connect_with(
         SqliteConnectOptions::new().filename(directory.path().join("belladona.sqlite")),
@@ -101,11 +107,64 @@ async fn upgrading_preserves_history_and_records_only_proven_currency_and_paymen
     .await
     .unwrap();
     assert_eq!(legacy, ("legacy-account".into(), "item".into(), 100));
-    let pending: (String, String) =
-        sqlx::query_as("SELECT plan_id, state FROM delivery_operations WHERE operation_key = 'operation'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let pending: (String, String) = sqlx::query_as(
+        "SELECT plan_id, state FROM delivery_operations WHERE operation_key = 'operation'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(pending, ("plan".into(), "unknown".into()));
     assert!(!directory.path().join("belladonna.sqlite").exists());
+}
+
+#[tokio::test]
+async fn new_fns_import_preserves_exact_electronic_amounts_and_purchase_currency() {
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true).await.unwrap();
+    let connection = app.add_archive("Архив", "fixture-account").await.unwrap();
+    let archive = directory.path().join("archive.json");
+    std::fs::write(
+        &archive,
+        r#"{
+            "version": 1,
+            "receipts": {
+                "decimal": {"createdDate":"2026-03-28T15:00:00","totalSum":"250.00"},
+                "unknown": {"createdDate":"2026-03-28T15:00:00","totalSum":"250.00"},
+                "cash": {"createdDate":"2026-03-28T15:00:00","totalSum":"250.00"}
+            },
+            "fiscalData": {
+                "decimal": {"ecashTotalSum":199.99,"items":[{"name":"Сыр","sum":25000}]},
+                "unknown": {"ecashTotalSum":19999},
+                "cash": {"ecashTotalSum":0}
+            }
+        }"#,
+    )
+    .unwrap();
+    app.import_archive(&connection, &archive).await.unwrap();
+
+    let pool = SqlitePool::connect_with(
+        SqliteConnectOptions::new().filename(directory.path().join("belladonna.sqlite")),
+    )
+    .await
+    .unwrap();
+    let payment_facts: Vec<(String, String, Option<i64>)> = sqlx::query_as(
+        "SELECT external_id, currency_code, electronic_amount_minor
+         FROM receipts JOIN entity_bindings ON entity_id = receipts.id ORDER BY external_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        payment_facts,
+        vec![
+            ("cash".into(), "RUB".into(), Some(0)),
+            ("decimal".into(), "RUB".into(), Some(19999)),
+            ("unknown".into(), "RUB".into(), None),
+        ]
+    );
+    let currency: String = sqlx::query_scalar("SELECT currency_code FROM expenses")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(currency, "RUB");
 }

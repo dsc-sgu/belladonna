@@ -71,6 +71,7 @@ struct Header {
 pub(super) struct Detail {
     #[serde(default, deserialize_with = "optional_amount")]
     total_sum: Option<i64>,
+    ecash_total_sum: Option<Value>,
     #[serde(default, deserialize_with = "optional_integer")]
     operation_type: Option<u8>,
     date_time: Option<String>,
@@ -181,6 +182,26 @@ fn amount_cents<E: serde::de::Error>(value: Value) -> std::result::Result<i64, E
         .map_err(|_| E::custom("ожидалась сумма в целых копейках"))
 }
 
+impl Detail {
+    fn electronic_amount(&self) -> Option<MoneyCents> {
+        let text = match self.ecash_total_sum.as_ref()? {
+            Value::Number(number) => number.as_str(),
+            Value::String(text) => text,
+            _ => return None,
+        };
+        // Older archives can contain integer kopecks, while fiscal responses use rubles.
+        if text == "0"
+            || text
+                .split_once('.')
+                .is_some_and(|(_, fraction)| !fraction.is_empty())
+        {
+            MoneyCents::rubles(text).ok()
+        } else {
+            None
+        }
+    }
+}
+
 fn optional_integer<'de, D, T>(input: D) -> std::result::Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -192,6 +213,7 @@ where
 }
 
 pub(crate) struct IncomingReceipt<'a> {
+    pub(crate) electronic_amount: Option<MoneyCents>,
     pub(crate) receipt: Receipt,
     pub(crate) header: &'a RawValue,
     pub(crate) detail: Option<&'a RawValue>,
@@ -315,6 +337,7 @@ impl Archive {
                 || header.fiscal.identity(&header.fiscal),
                 |value| value.fiscal.identity(&header.fiscal),
             );
+            let electronic_amount = detail.as_ref().and_then(Detail::electronic_amount);
             let items = detail
                 .and_then(|value| value.items)
                 .map(|items| {
@@ -335,6 +358,7 @@ impl Archive {
                 })
                 .transpose()?;
             Ok(IncomingReceipt {
+                electronic_amount,
                 receipt: Receipt {
                     key: key.clone(),
                     identity,

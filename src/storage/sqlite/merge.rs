@@ -19,8 +19,10 @@ pub(super) async fn receipts(
     }
     let adopted = sqlx::query(
         "UPDATE receipts AS main SET
-             (fiscal_json, detail_state, item_total_cents, fiscal_operation, reported_total_cents, occurred_at) =
-             (SELECT fiscal_json, detail_state, item_total_cents, fiscal_operation, reported_total_cents, occurred_at
+             (fiscal_json, detail_state, item_total_cents, fiscal_operation, reported_total_cents, occurred_at,
+              currency_code, electronic_amount_minor) =
+             (SELECT fiscal_json, detail_state, item_total_cents, fiscal_operation, reported_total_cents, occurred_at,
+                     currency_code, electronic_amount_minor
               FROM receipts WHERE id = ?)
          WHERE main.id = ? AND main.fiscal_json IS NULL
            AND EXISTS(SELECT 1 FROM receipts WHERE id = ? AND fiscal_json IS NOT NULL)",
