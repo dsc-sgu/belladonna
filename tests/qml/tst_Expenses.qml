@@ -10,7 +10,15 @@ Item {
     QtObject {
         id: backend
         signal reply(string request, var data, string error)
-        function command(request, action, argument) {}
+        function command(request, action, argument) {
+            if (action === "receipt")
+                reply(request, {
+                    receipt: {store_name: "Магазин", reported_total_cents: 25000, item_total_cents: 25000},
+                    currency_code: "RUB",
+                    items: [{id: "item", title: "Сыр", amount_minor: 25000}],
+                    settlements: [{method: "electronic", amount_minor: 19999}]
+                }, "")
+        }
     }
 
     TableModel {
@@ -39,6 +47,23 @@ Item {
     TestCase {
         name: "Таблица расходов"
         when: windowShown
+
+        function cleanup() {
+            keyClick(Qt.Key_Escape)
+        }
+
+        function test_openReceiptShowsTheDocumentSettlement() {
+            const table = findChild(page, "expensesTable")
+            const cell = Qt.point(1, 0)
+            tryVerify(() => table.itemAtCell(cell)?.contentItem?.text === "Хлеб")
+            mouseClick(table.itemAtCell(cell))
+            const button = findChild(page, "showReceiptButton")
+            tryVerify(() => button && button.visible)
+            button.clicked()
+            const summary = findChild(page, "receiptSettlement")
+            tryVerify(() => summary && summary.visible)
+            compare(summary.text, "Безналичная оплата: 199,99 ₽")
+        }
 
         function test_expenseCellsOpenTheirRow() {
             const table = findChild(page, "expensesTable")

@@ -272,7 +272,7 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
                 .await?,
         )?),
         "receipt" => Ok(serde_json::to_value(
-            app.get_receipt(required(input, "id")?).await?,
+            app.get_document(required(input, "id")?).await?,
         )?),
         "anytype_delivery_details" => app.anytype_delivery_details(required(input, "id")?).await,
         "anytype_authorize_retry" => {

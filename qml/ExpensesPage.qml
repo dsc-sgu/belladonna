@@ -12,7 +12,10 @@ Pane {
     property var current: null
     property var candidates: []
     property var owners: []
-    property var receipt: null
+    property var document: null
+    readonly property var receipt: document ? document.receipt : null
+    readonly property var electronicSettlement: document
+        ? document.settlements.find(settlement => settlement.method === "electronic") : null
     property string status: ""
 
     function request(action, body) {
@@ -49,7 +52,7 @@ Pane {
             else if (request.endsWith("-owners"))
                 page.owners = data
             else if (request.endsWith("-receipt"))
-                page.receipt = data
+                page.document = data
             else if (request.endsWith("-confirm_match")) {
                 details.close()
                 page.load()
@@ -86,7 +89,7 @@ Pane {
                 enabled: unallocated.currentIndex >= 0
                 onClicked: {
                     page.current = null
-                    page.receipt = null
+                    page.document = null
                     page.owners = []
                     page.candidates = []
                     details.open()
@@ -119,7 +122,7 @@ Pane {
                     page.current = page.report.expenses[expenseCell.row]
                     page.candidates = []
                     page.owners = []
-                    page.receipt = null
+                    page.document = null
                     details.open()
                 }
             }
@@ -138,13 +141,22 @@ Pane {
             Label { text: page.current ? (page.current.note || "") : ""; wrapMode: Text.Wrap; Layout.fillWidth: true }
             Button {
                 visible: page.current && page.current.receipt_id !== null
+                objectName: "showReceiptButton"
                 text: qsTr("Показать чек")
                 onClicked: page.request("receipt", {id:page.current.receipt_id})
             }
             Label {
                 visible: page.receipt !== null
                 text: page.receipt ? (page.receipt.store_name || "") + " · " + page.money(page.receipt.reported_total_cents) +
-                    (page.receipt.item_total_cents == null ? "\n" + qsTr("Сумма не разнесена по тратам") : "") : ""
+                    (page.receipt.item_total_cents == null ? "\n" + qsTr("Позиции пока недоступны") : "") : ""
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            Label {
+                objectName: "receiptSettlement"
+                visible: !!page.electronicSettlement
+                text: page.electronicSettlement
+                    ? qsTr("Безналичная оплата: %1").arg(page.money(page.electronicSettlement.amount_minor)) : ""
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
             }

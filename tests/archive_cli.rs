@@ -711,3 +711,29 @@ fn the_sqlite_database_cannot_be_chosen_as_a_json_file() {
     assert_eq!(result.status.code(), Some(2));
     assert_eq!(run(data, &["connections", "list"]), json!([]));
 }
+
+#[test]
+fn a_fiscal_return_has_document_items_with_their_original_amounts() {
+    let fixture = Fixture::new();
+    let mut input = archive();
+    input["fiscalData"]["receipt-1"]["operationType"] = json!(2);
+    input["fiscalData"]["receipt-1"]["ecashTotalSum"] = json!("199.99");
+    fixture.import(&input);
+    fixture.run(&["sync", "run"]);
+    let snapshot = fixture.published();
+    let receipt_id = snapshot["receipts"][0]["id"].as_str().unwrap();
+
+    let document = fixture.run(&["documents", "show", "--id", receipt_id]);
+    assert_eq!(document["receipt"]["id"], receipt_id);
+    assert_eq!(document["receipt"]["fiscal_operation"], "sale_return");
+    assert_eq!(document["currency_code"], "RUB");
+    assert_eq!(document["items"][0]["amount_minor"], 19999);
+    assert_eq!(document["items"][1]["amount_minor"], 5001);
+    assert_eq!(document["items"][0]["id"], snapshot["expenses"][0]["id"]);
+    assert_eq!(
+        document["settlements"],
+        json!([{"method":"electronic","amount_minor":19999}])
+    );
+    assert_eq!(document["sources"].as_array().unwrap().len(), 2);
+    assert_eq!(snapshot["expenses"][0]["amount_cents"], -19999);
+}

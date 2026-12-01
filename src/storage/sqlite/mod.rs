@@ -2,6 +2,7 @@ mod anytype;
 mod anytype_import;
 mod connections;
 mod delivery;
+mod evidence;
 mod expenses;
 mod fns;
 mod merge;

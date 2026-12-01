@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(Parser)]
-#[command(version, about = "Белладона — локальный агрегатор трат")]
+#[command(version, about = "Белладонна — локальный агрегатор трат")]
 struct Cli {
     #[arg(long, global = true)]
     data_dir: Option<PathBuf>,
@@ -42,6 +42,10 @@ enum Command {
     ReminderAction,
 
     Init,
+    Documents {
+        #[command(subcommand)]
+        command: Documents,
+    },
     Connections {
         #[command(subcommand)]
         command: Connections,
@@ -53,6 +57,14 @@ enum Command {
     Sync {
         #[command(subcommand)]
         command: Sync,
+    },
+}
+
+#[derive(Subcommand)]
+enum Documents {
+    Show {
+        #[arg(long)]
+        id: String,
     },
 }
 
@@ -170,6 +182,9 @@ async fn execute(cli: Cli) -> Result<Value> {
         Command::ReminderAction => Err(Error::DesktopUnavailable),
         Command::Reminders { command } => execute_reminders(&app, command).await,
         Command::Init => Ok(json!({"schema_version": app.schema_version().await?})),
+        Command::Documents {
+            command: Documents::Show { id },
+        } => Ok(serde_json::to_value(app.get_document(&id).await?)?),
         Command::Connections { command } => match command {
             Connections::Add { provider } => {
                 let id = match provider {

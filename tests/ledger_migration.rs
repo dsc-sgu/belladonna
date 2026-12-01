@@ -4,14 +4,14 @@ use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{SqlitePool, raw_sql};
 use std::path::Path;
 
-async fn previous_database(directory: &Path) -> SqlitePool {
+async fn previous_database(directory: &Path, version: u32) -> SqlitePool {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     let migrations = tempfile::tempdir().unwrap();
     for entry in std::fs::read_dir(source).unwrap() {
         let entry = entry.unwrap();
         let name = entry.file_name();
         let name = name.to_str().unwrap();
-        if name.split_once('_').unwrap().0.parse::<u32>().unwrap() <= 4 {
+        if name.split_once('_').unwrap().0.parse::<u32>().unwrap() <= version {
             std::fs::copy(entry.path(), migrations.path().join(name)).unwrap();
         }
     }
@@ -31,10 +31,15 @@ async fn previous_database(directory: &Path) -> SqlitePool {
     pool
 }
 
+#[rstest::rstest]
+#[case(4)]
+#[case(5)]
 #[tokio::test]
-async fn upgrading_preserves_history_and_records_only_proven_currency_and_payment_amounts() {
+async fn upgrading_preserves_history_and_records_only_proven_currency_and_payment_amounts(
+    #[case] previous_version: u32,
+) {
     let directory = tempfile::tempdir().unwrap();
-    let pool = previous_database(directory.path()).await;
+    let pool = previous_database(directory.path(), 4).await;
     raw_sql(
         r#"
         INSERT INTO connections(id, provider_key, name, read_enabled, write_enabled)
@@ -62,9 +67,15 @@ async fn upgrading_preserves_history_and_records_only_proven_currency_and_paymen
     .await
     .unwrap();
     pool.close().await;
+    if previous_version == 5 {
+        previous_database(directory.path(), previous_version)
+            .await
+            .close()
+            .await;
+    }
 
     let app = Application::open(directory.path(), false).await.unwrap();
-    assert_eq!(app.schema_version().await.unwrap(), 5);
+    assert_eq!(app.schema_version().await.unwrap(), 6);
     assert_eq!(
         app.get_expense_report(None, None)
             .await
@@ -72,6 +83,11 @@ async fn upgrading_preserves_history_and_records_only_proven_currency_and_paymen
             .total_cents,
         85000
     );
+    let document = app.get_document("receipt").await.unwrap();
+    assert_eq!(document.currency_code.as_deref(), Some("RUB"));
+    assert_eq!(document.items[0].id, "item");
+    assert_eq!(document.items[1].amount_minor, 5001);
+    assert_eq!(document.settlements[0].amount_minor, 19999);
     drop(app);
     let pool = SqlitePool::connect_with(
         SqliteConnectOptions::new().filename(directory.path().join("belladona.sqlite")),
