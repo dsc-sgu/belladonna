@@ -1623,7 +1623,7 @@
       <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_qt_dependency_view_147" id="(0.50314,0.00000)"/>
     </edges>
   </notation:Diagram>
-  <notation:Diagram xmi:id="_bell_domain_diagram" type="PapyrusUMLClassDiagram" name="08 · Предметная модель Белладоны" measurementUnit="Pixel">
+  <notation:Diagram xmi:id="_bell_domain_diagram" type="PapyrusUMLClassDiagram" name="08 · Предметная модель Белладоны (прежняя модель)" measurementUnit="Pixel">
     <children xmi:type="notation:Shape" xmi:id="_bell_shape_store" type="Class_Shape" fillColor="16249316" lineColor="7693651">
       <children xmi:type="notation:DecorationNode" xmi:id="_bell_view_0002" type="Class_NameLabel"/>
       <children xmi:type="notation:DecorationNode" xmi:id="_bell_view_0003" visible="false" type="Class_FloatingNameLabel">
@@ -3271,7 +3271,7 @@
       <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_provider_view_183" id="(0.70784,0.00000)"/>
     </edges>
   </notation:Diagram>
-  <notation:Diagram xmi:id="_bell_sqlite_diagram" type="PapyrusUMLClassDiagram" name="10 · Схема SQLite" measurementUnit="Pixel">
+  <notation:Diagram xmi:id="_bell_sqlite_diagram" type="PapyrusUMLClassDiagram" name="10 · Схема SQLite (прежняя модель)" measurementUnit="Pixel">
     <children xmi:type="notation:Shape" xmi:id="_bell_db_shape_connections" type="Class_Shape" fillColor="16443633" lineColor="7693651">
       <children xmi:type="notation:DecorationNode" xmi:id="_bell_sqlite_view_0002" type="Class_NameLabel"/>
       <children xmi:type="notation:DecorationNode" xmi:id="_bell_sqlite_view_0003" visible="false" type="Class_FloatingNameLabel">
@@ -5440,7 +5440,7 @@
       <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_sqlite_view_1372" id="(0.50000,1.00000)"/>
     </edges>
   </notation:Diagram>
-  <notation:Diagram xmi:id="_bell_r_storage_diagram" type="PapyrusUMLClassDiagram" name="11 · Rust — хранение и доставка" measurementUnit="Pixel">
+  <notation:Diagram xmi:id="_bell_r_storage_diagram" type="PapyrusUMLClassDiagram" name="11 · Rust — хранение и доставка (прежняя модель)" measurementUnit="Pixel">
     <children xmi:type="notation:Shape" xmi:id="_bell_r_storage_diagram_bell_r_sqlitestore_shape" type="Class_Shape" fillColor="16249316" lineColor="7693651">
       <children xmi:type="notation:DecorationNode" xmi:id="_bell_impl_view_642" type="Class_NameLabel"/>
       <children xmi:type="notation:DecorationNode" xmi:id="_bell_impl_view_643" visible="false" type="Class_FloatingNameLabel">
@@ -6607,7 +6607,7 @@
       <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_r_storage_diagram_link_22_targetAnchor" id="(0.00000,0.51282)"/>
     </edges>
   </notation:Diagram>
-  <notation:Diagram xmi:id="_bell_r_domain_diagram" type="PapyrusUMLClassDiagram" name="12 · Rust — предметные типы" measurementUnit="Pixel">
+  <notation:Diagram xmi:id="_bell_r_domain_diagram" type="PapyrusUMLClassDiagram" name="12 · Rust — предметные типы (прежняя модель)" measurementUnit="Pixel">
     <children xmi:type="notation:Shape" xmi:id="_bell_r_domain_diagram_bell_r_fiscalidentity_shape" type="Class_Shape" fillColor="16249316" lineColor="7693651">
       <children xmi:type="notation:DecorationNode" xmi:id="_bell_impl_view_1400" type="Class_NameLabel"/>
       <children xmi:type="notation:DecorationNode" xmi:id="_bell_impl_view_1401" visible="false" type="Class_FloatingNameLabel">
@@ -7583,7 +7583,7 @@
       <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_r_domain_diagram_link_20_targetAnchor" id="(0.39740,1.00000)"/>
     </edges>
   </notation:Diagram>
-  <notation:Diagram xmi:id="_bell_r_drivers_diagram" type="PapyrusUMLClassDiagram" name="13 · Rust — подключения и драйверы" measurementUnit="Pixel">
+  <notation:Diagram xmi:id="_bell_r_drivers_diagram" type="PapyrusUMLClassDiagram" name="13 · Rust — подключения и драйверы (прежняя модель)" measurementUnit="Pixel">
     <children xmi:type="notation:Shape" xmi:id="_bell_r_drivers_diagram_bell_r_connectiondraft_shape" type="Class_Shape" fillColor="16249316" lineColor="7693651">
       <children xmi:type="notation:DecorationNode" xmi:id="_bell_impl_view_2035" type="Class_NameLabel"/>
       <children xmi:type="notation:DecorationNode" xmi:id="_bell_impl_view_2036" visible="false" type="Class_FloatingNameLabel">
@@ -19160,7 +19160,7 @@
       <targetAnchor xmi:id="_bell_scenario_09_act_flow_13_view_targetAnchor" xmi:type="notation:IdentityAnchor" id="(0.290909,0.000000)"/>
     </edges>
   </notation:Diagram>
-  <notation:Diagram type="PapyrusUMLClassDiagram" name="16 · Книга учёта и банковские подключения" measurementUnit="Pixel" xmi:id="_bell_accounting_diagram">
+  <notation:Diagram type="PapyrusUMLClassDiagram" name="16 · Книга учёта и банковские подключения (прежняя модель)" measurementUnit="Pixel" xmi:id="_bell_accounting_diagram">
     <children type="Class_Shape" fillColor="16574706" lineColor="7693651" xmi:id="_bell_accounting_shape_driver_tbank" xmi:type="notation:Shape">
       <children type="Class_NameLabel" xmi:id="_bell_accounting_view_002" xmi:type="notation:DecorationNode"/>
       <children type="Class_AttributeCompartment" visible="false" xmi:id="_bell_accounting_view_003" xmi:type="notation:BasicCompartment">
@@ -21571,6 +21571,1066 @@
       <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_scenario_22_act_flow_6_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
       <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_scenario_22_act_flow_6_anchor_src" id="(0.5,1.0)"/>
       <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_scenario_22_act_flow_6_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+  </notation:Diagram>
+  <notation:Diagram xmi:id="_bell_economy_diagram" type="PapyrusUMLClassDiagram" name="17 · Свидетельства, экономические события и книга" measurementUnit="Pixel">
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_source_shape" type="Class_Shape" fillColor="16574706">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_source_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_source"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_source_bounds" x="30" y="75" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_receipt_shape" type="Class_Shape" fillColor="16574706">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_receipt_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_receipt"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_receipt_bounds" x="290" y="75" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_receipt_item_shape" type="Class_Shape" fillColor="16574706">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_receipt_item_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_receipt_item"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_receipt_item_bounds" x="550" y="75" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_settlement_form_shape" type="Class_Shape" fillColor="16574706">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_settlement_form_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_settlement_form"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_settlement_form_bounds" x="810" y="75" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_statement_shape" type="Class_Shape" fillColor="16574706">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_statement_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_statement"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_statement_bounds" x="290" y="210" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_entry_shape" type="Class_Shape" fillColor="16574706">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_entry_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_entry"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_entry_bounds" x="550" y="210" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_purchase_shape" type="Class_Shape" fillColor="16249316">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_purchase_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_purchase"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_purchase_bounds" x="30" y="385" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_purchase_item_shape" type="Class_Shape" fillColor="16249316">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_purchase_item_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_purchase_item"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_purchase_item_bounds" x="290" y="385" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_obligation_shape" type="Class_Shape" fillColor="16249316">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_obligation_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_obligation"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_obligation_bounds" x="550" y="385" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_payment_shape" type="Class_Shape" fillColor="16249316">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_payment_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_payment"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_payment_bounds" x="810" y="385" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_transfer_shape" type="Class_Shape" fillColor="16249316">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_transfer_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_transfer"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_transfer_bounds" x="810" y="523" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_refund_shape" type="Class_Shape" fillColor="16249316">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_refund_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_refund"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_refund_bounds" x="550" y="523" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_book_shape" type="Class_Shape" fillColor="16511207">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_book_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_book"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_book_bounds" x="30" y="685" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_transaction_shape" type="Class_Shape" fillColor="16511207">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_transaction_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_transaction"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_transaction_bounds" x="290" y="685" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_posting_shape" type="Class_Shape" fillColor="16511207">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_posting_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_posting"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_posting_bounds" x="550" y="685" width="205" height="70"/>
+    </children>
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_account_shape" type="Class_Shape" fillColor="16511207">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_account_name" type="Class_NameLabel"/>
+      <element xmi:type="uml:Class" href="Belladona.uml#_bell_economy_account"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_account_bounds" x="810" y="685" width="205" height="70"/>
+    </children>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_0_edge" type="Association_Edge" source="_bell_economy_receipt_shape" target="_bell_economy_receipt_item_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_0_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_0_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_0"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_0_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_1_edge" type="Association_Edge" source="_bell_economy_receipt_shape" target="_bell_economy_settlement_form_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_1_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_1_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_1"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_1_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_2_edge" type="Association_Edge" source="_bell_economy_statement_shape" target="_bell_economy_entry_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_2_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_2_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_2"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_2_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_3_edge" type="Association_Edge" source="_bell_economy_receipt_item_shape" target="_bell_economy_purchase_item_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_3_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_3_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_3"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_3_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_4_edge" type="Association_Edge" source="_bell_economy_receipt_shape" target="_bell_economy_purchase_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_4_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_4_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_4"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_4_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_5_edge" type="Association_Edge" source="_bell_economy_entry_shape" target="_bell_economy_payment_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_5_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_5_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_5"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_5_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_6_edge" type="Association_Edge" source="_bell_economy_purchase_shape" target="_bell_economy_purchase_item_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_6_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_6_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_6"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_6_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_7_edge" type="Association_Edge" source="_bell_economy_purchase_shape" target="_bell_economy_obligation_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_7_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_7_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_7"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_7_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_8_edge" type="Association_Edge" source="_bell_economy_obligation_shape" target="_bell_economy_payment_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_8_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_8_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_8"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_8_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_9_edge" type="Association_Edge" source="_bell_economy_payment_shape" target="_bell_economy_transfer_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_9_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_9_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_9"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_9_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_10_edge" type="Association_Edge" source="_bell_economy_payment_shape" target="_bell_economy_refund_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_10_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_10_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_10"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_10_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_11_edge" type="Association_Edge" source="_bell_economy_refund_shape" target="_bell_economy_purchase_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_11_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_11_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_11"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_11_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_12_edge" type="Association_Edge" source="_bell_economy_book_shape" target="_bell_economy_transaction_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_12_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_12_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_12"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_12_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_13_edge" type="Association_Edge" source="_bell_economy_transaction_shape" target="_bell_economy_posting_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_13_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_13_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_13"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_13_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_14_edge" type="Association_Edge" source="_bell_economy_posting_shape" target="_bell_economy_account_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_14_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_14_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_14"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_14_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_rel_15_edge" type="Association_Edge" source="_bell_economy_payment_shape" target="_bell_economy_transaction_shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_rel_15_name" type="Association_NameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_rel_15_name_pos" y="-13"/>
+      </children>
+      <element xmi:type="uml:Association" href="Belladona.uml#_bell_economy_rel_15"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_rel_15_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+    </edges>
+    <styles xmi:type="notation:DiagramStyle" xmi:id="_bell_economy_diagram_style"/>
+    <element xmi:type="uml:Package" href="Belladona.uml#_bell_economy"/>
+  </notation:Diagram>
+  <notation:Diagram xmi:id="_bell_economy_scenario_09_seq_diagram" type="PapyrusUMLSequenceDiagram" name="UC-09 · Подтвердить свидетельства приобретения · Последовательность" measurementUnit="Pixel">
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_seq_diagram_shape" type="Interaction_Shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_seq_diagram_name" type="Interaction_NameLabel"/>
+      <children xmi:type="notation:BasicCompartment" xmi:id="_bell_economy_scenario_09_seq_diagram_content" type="Interaction_SubfragmentCompartment">
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_seq_life_U_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_seq_life_U_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_09_seq_life_U"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_seq_life_U_bounds" x="20" y="18" width="180" height="590"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_seq_life_G_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_seq_life_G_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_09_seq_life_G"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_seq_life_G_bounds" x="320" y="18" width="180" height="590"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_seq_life_A_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_seq_life_A_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_09_seq_life_A"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_seq_life_A_bounds" x="620" y="18" width="180" height="590"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_seq_life_D_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_seq_life_D_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_09_seq_life_D"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_seq_life_D_bounds" x="920" y="18" width="180" height="590"/>
+        </children>
+      </children>
+      <element xmi:type="uml:Interaction" href="Belladona.uml#_bell_economy_scenario_09_seq"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_seq_diagram_bounds" x="24" y="24" width="1200" height="650"/>
+    </children>
+    <styles xmi:type="notation:StringValueStyle" xmi:id="_bell_economy_scenario_09_seq_diagram_format" name="diagram_compatibility_version" stringValue="1.2.0"/>
+    <styles xmi:type="notation:DiagramStyle" xmi:id="_bell_economy_scenario_09_seq_diagram_style"/>
+    <styles xmi:type="style_1:PapyrusViewStyle" xmi:id="_bell_economy_scenario_09_seq_diagram_owner">
+      <owner xmi:type="uml:Interaction" href="Belladona.uml#_bell_economy_scenario_09_seq"/>
+    </styles>
+    <element xmi:type="uml:Interaction" href="Belladona.uml#_bell_economy_scenario_09_seq"/>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_seq_msg_1_view" type="Message_SynchEdge" source="_bell_economy_scenario_09_seq_life_U_view" target="_bell_economy_scenario_09_seq_life_G_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_seq_msg_1_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_seq_msg_1_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_09_seq_msg_1"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_seq_msg_1_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_1_anchor_src" id="(0.500000,0.118644)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_1_anchor_dst" id="(0.500000,0.118644)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_seq_msg_2_view" type="Message_SynchEdge" source="_bell_economy_scenario_09_seq_life_G_view" target="_bell_economy_scenario_09_seq_life_A_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_seq_msg_2_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_seq_msg_2_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_09_seq_msg_2"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_seq_msg_2_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_2_anchor_src" id="(0.500000,0.237288)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_2_anchor_dst" id="(0.500000,0.237288)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_seq_msg_3_view" type="Message_SynchEdge" source="_bell_economy_scenario_09_seq_life_A_view" target="_bell_economy_scenario_09_seq_life_D_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_seq_msg_3_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_seq_msg_3_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_09_seq_msg_3"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_seq_msg_3_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_3_anchor_src" id="(0.500000,0.355932)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_3_anchor_dst" id="(0.500000,0.355932)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_seq_msg_4_view" type="Message_SynchEdge" source="_bell_economy_scenario_09_seq_life_A_view" target="_bell_economy_scenario_09_seq_life_D_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_seq_msg_4_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_seq_msg_4_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_09_seq_msg_4"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_seq_msg_4_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_4_anchor_src" id="(0.500000,0.474576)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_4_anchor_dst" id="(0.500000,0.474576)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_seq_msg_5_view" type="Message_ReplyEdge" source="_bell_economy_scenario_09_seq_life_D_view" target="_bell_economy_scenario_09_seq_life_A_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_seq_msg_5_label" type="Message_ReplyNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_seq_msg_5_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_09_seq_msg_5"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_seq_msg_5_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_5_anchor_src" id="(0.500000,0.593220)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_5_anchor_dst" id="(0.500000,0.593220)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_seq_msg_6_view" type="Message_ReplyEdge" source="_bell_economy_scenario_09_seq_life_A_view" target="_bell_economy_scenario_09_seq_life_G_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_seq_msg_6_label" type="Message_ReplyNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_seq_msg_6_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_09_seq_msg_6"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_seq_msg_6_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_6_anchor_src" id="(0.500000,0.711864)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_6_anchor_dst" id="(0.500000,0.711864)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_seq_msg_7_view" type="Message_ReplyEdge" source="_bell_economy_scenario_09_seq_life_G_view" target="_bell_economy_scenario_09_seq_life_U_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_seq_msg_7_label" type="Message_ReplyNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_seq_msg_7_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_09_seq_msg_7"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_seq_msg_7_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_7_anchor_src" id="(0.500000,0.830508)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_seq_msg_7_anchor_dst" id="(0.500000,0.830508)"/>
+    </edges>
+  </notation:Diagram>
+  <notation:Diagram xmi:id="_bell_economy_scenario_09_act_diagram" type="PapyrusUMLActivityDiagram" name="UC-09 · Подтвердить свидетельства приобретения · Деятельность" measurementUnit="Pixel">
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_act_diagram_shape" type="Activity_Shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_diagram_name" type="Activity_NameLabel"/>
+      <children xmi:type="notation:BasicCompartment" xmi:id="_bell_economy_scenario_09_act_diagram_nodes" type="Activity_ActivityNodeCompartment">
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_act_s_view" type="InitialNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_s_label" type="InitialNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_s_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:InitialNode" href="Belladona.uml#_bell_economy_scenario_09_act_s"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_act_s_bounds" x="442" y="28" width="24" height="24"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_act_a_view" type="OpaqueAction_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_a_label" type="OpaqueAction_NameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_a_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:OpaqueAction" href="Belladona.uml#_bell_economy_scenario_09_act_a"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_act_a_bounds" x="296" y="90" width="320" height="58"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_act_b_view" type="DecisionNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_b_label" type="DecisionNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_b_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:DecisionNode" href="Belladona.uml#_bell_economy_scenario_09_act_b"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_act_b_bounds" x="434" y="190" width="43" height="34"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_act_c_view" type="OpaqueAction_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_c_label" type="OpaqueAction_NameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_c_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:OpaqueAction" href="Belladona.uml#_bell_economy_scenario_09_act_c"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_act_c_bounds" x="90" y="292" width="310" height="64"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_act_d_view" type="OpaqueAction_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_d_label" type="OpaqueAction_NameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_d_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:OpaqueAction" href="Belladona.uml#_bell_economy_scenario_09_act_d"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_act_d_bounds" x="495" y="292" width="310" height="64"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_act_t_view" type="ActivityFinalNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_t_label" type="ActivityFinalNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_t_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:ActivityFinalNode" href="Belladona.uml#_bell_economy_scenario_09_act_t"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_act_t_bounds" x="230" y="418" width="24" height="24"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_09_act_f_view" type="ActivityFinalNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_f_label" type="ActivityFinalNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_f_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:ActivityFinalNode" href="Belladona.uml#_bell_economy_scenario_09_act_f"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_act_f_bounds" x="638" y="418" width="24" height="24"/>
+        </children>
+      </children>
+      <element xmi:type="uml:Activity" href="Belladona.uml#_bell_economy_scenario_09_act"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_09_act_diagram_bounds" x="24" y="24" width="900" height="510"/>
+    </children>
+    <styles xmi:type="notation:StringValueStyle" xmi:id="_bell_economy_scenario_09_act_diagram_format" name="diagram_compatibility_version" stringValue="1.2.0"/>
+    <styles xmi:type="notation:DiagramStyle" xmi:id="_bell_economy_scenario_09_act_diagram_style"/>
+    <styles xmi:type="style_1:PapyrusViewStyle" xmi:id="_bell_economy_scenario_09_act_diagram_owner">
+      <owner xmi:type="uml:Activity" href="Belladona.uml#_bell_economy_scenario_09_act"/>
+    </styles>
+    <element xmi:type="uml:Activity" href="Belladona.uml#_bell_economy_scenario_09_act"/>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_act_flow_1_view" type="ControlFlow_Edge" source="_bell_economy_scenario_09_act_s_view" target="_bell_economy_scenario_09_act_a_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_flow_1_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_flow_1_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_09_act_flow_1"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_act_flow_1_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_act_flow_1_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_act_flow_1_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_act_flow_2_view" type="ControlFlow_Edge" source="_bell_economy_scenario_09_act_a_view" target="_bell_economy_scenario_09_act_b_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_flow_2_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_flow_2_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_09_act_flow_2"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_act_flow_2_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_act_flow_2_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_act_flow_2_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_act_flow_3_view" type="ControlFlow_Edge" source="_bell_economy_scenario_09_act_b_view" target="_bell_economy_scenario_09_act_c_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_flow_3_label" type="ControlFlow_GuardLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_flow_3_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_09_act_flow_3"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_act_flow_3_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_act_flow_3_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_act_flow_3_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_act_flow_4_view" type="ControlFlow_Edge" source="_bell_economy_scenario_09_act_b_view" target="_bell_economy_scenario_09_act_d_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_flow_4_label" type="ControlFlow_GuardLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_flow_4_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_09_act_flow_4"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_act_flow_4_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_act_flow_4_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_act_flow_4_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_act_flow_5_view" type="ControlFlow_Edge" source="_bell_economy_scenario_09_act_c_view" target="_bell_economy_scenario_09_act_t_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_flow_5_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_flow_5_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_09_act_flow_5"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_act_flow_5_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_act_flow_5_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_act_flow_5_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_09_act_flow_6_view" type="ControlFlow_Edge" source="_bell_economy_scenario_09_act_d_view" target="_bell_economy_scenario_09_act_f_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_09_act_flow_6_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_09_act_flow_6_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_09_act_flow_6"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_09_act_flow_6_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_act_flow_6_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_09_act_flow_6_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+  </notation:Diagram>
+  <notation:Diagram xmi:id="_bell_economy_scenario_11_seq_diagram" type="PapyrusUMLSequenceDiagram" name="UC-11 · Распределить платёж и провести назначение · Последовательность" measurementUnit="Pixel">
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_seq_diagram_shape" type="Interaction_Shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_seq_diagram_name" type="Interaction_NameLabel"/>
+      <children xmi:type="notation:BasicCompartment" xmi:id="_bell_economy_scenario_11_seq_diagram_content" type="Interaction_SubfragmentCompartment">
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_seq_life_U_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_seq_life_U_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_11_seq_life_U"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_seq_life_U_bounds" x="20" y="18" width="180" height="590"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_seq_life_G_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_seq_life_G_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_11_seq_life_G"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_seq_life_G_bounds" x="320" y="18" width="180" height="590"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_seq_life_A_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_seq_life_A_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_11_seq_life_A"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_seq_life_A_bounds" x="620" y="18" width="180" height="590"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_seq_life_D_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_seq_life_D_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_11_seq_life_D"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_seq_life_D_bounds" x="920" y="18" width="180" height="590"/>
+        </children>
+      </children>
+      <element xmi:type="uml:Interaction" href="Belladona.uml#_bell_economy_scenario_11_seq"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_seq_diagram_bounds" x="24" y="24" width="1200" height="650"/>
+    </children>
+    <styles xmi:type="notation:StringValueStyle" xmi:id="_bell_economy_scenario_11_seq_diagram_format" name="diagram_compatibility_version" stringValue="1.2.0"/>
+    <styles xmi:type="notation:DiagramStyle" xmi:id="_bell_economy_scenario_11_seq_diagram_style"/>
+    <styles xmi:type="style_1:PapyrusViewStyle" xmi:id="_bell_economy_scenario_11_seq_diagram_owner">
+      <owner xmi:type="uml:Interaction" href="Belladona.uml#_bell_economy_scenario_11_seq"/>
+    </styles>
+    <element xmi:type="uml:Interaction" href="Belladona.uml#_bell_economy_scenario_11_seq"/>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_seq_msg_1_view" type="Message_SynchEdge" source="_bell_economy_scenario_11_seq_life_U_view" target="_bell_economy_scenario_11_seq_life_G_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_seq_msg_1_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_seq_msg_1_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_11_seq_msg_1"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_seq_msg_1_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_1_anchor_src" id="(0.500000,0.118644)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_1_anchor_dst" id="(0.500000,0.118644)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_seq_msg_2_view" type="Message_SynchEdge" source="_bell_economy_scenario_11_seq_life_G_view" target="_bell_economy_scenario_11_seq_life_A_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_seq_msg_2_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_seq_msg_2_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_11_seq_msg_2"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_seq_msg_2_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_2_anchor_src" id="(0.500000,0.237288)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_2_anchor_dst" id="(0.500000,0.237288)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_seq_msg_3_view" type="Message_SynchEdge" source="_bell_economy_scenario_11_seq_life_A_view" target="_bell_economy_scenario_11_seq_life_D_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_seq_msg_3_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_seq_msg_3_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_11_seq_msg_3"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_seq_msg_3_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_3_anchor_src" id="(0.500000,0.355932)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_3_anchor_dst" id="(0.500000,0.355932)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_seq_msg_4_view" type="Message_SynchEdge" source="_bell_economy_scenario_11_seq_life_A_view" target="_bell_economy_scenario_11_seq_life_D_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_seq_msg_4_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_seq_msg_4_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_11_seq_msg_4"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_seq_msg_4_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_4_anchor_src" id="(0.500000,0.474576)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_4_anchor_dst" id="(0.500000,0.474576)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_seq_msg_5_view" type="Message_ReplyEdge" source="_bell_economy_scenario_11_seq_life_D_view" target="_bell_economy_scenario_11_seq_life_A_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_seq_msg_5_label" type="Message_ReplyNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_seq_msg_5_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_11_seq_msg_5"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_seq_msg_5_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_5_anchor_src" id="(0.500000,0.593220)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_5_anchor_dst" id="(0.500000,0.593220)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_seq_msg_6_view" type="Message_ReplyEdge" source="_bell_economy_scenario_11_seq_life_A_view" target="_bell_economy_scenario_11_seq_life_G_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_seq_msg_6_label" type="Message_ReplyNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_seq_msg_6_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_11_seq_msg_6"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_seq_msg_6_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_6_anchor_src" id="(0.500000,0.711864)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_6_anchor_dst" id="(0.500000,0.711864)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_seq_msg_7_view" type="Message_ReplyEdge" source="_bell_economy_scenario_11_seq_life_G_view" target="_bell_economy_scenario_11_seq_life_U_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_seq_msg_7_label" type="Message_ReplyNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_seq_msg_7_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_11_seq_msg_7"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_seq_msg_7_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_7_anchor_src" id="(0.500000,0.830508)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_seq_msg_7_anchor_dst" id="(0.500000,0.830508)"/>
+    </edges>
+  </notation:Diagram>
+  <notation:Diagram xmi:id="_bell_economy_scenario_11_act_diagram" type="PapyrusUMLActivityDiagram" name="UC-11 · Распределить платёж и провести назначение · Деятельность" measurementUnit="Pixel">
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_act_diagram_shape" type="Activity_Shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_diagram_name" type="Activity_NameLabel"/>
+      <children xmi:type="notation:BasicCompartment" xmi:id="_bell_economy_scenario_11_act_diagram_nodes" type="Activity_ActivityNodeCompartment">
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_act_s_view" type="InitialNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_s_label" type="InitialNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_s_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:InitialNode" href="Belladona.uml#_bell_economy_scenario_11_act_s"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_act_s_bounds" x="442" y="28" width="24" height="24"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_act_a_view" type="OpaqueAction_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_a_label" type="OpaqueAction_NameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_a_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:OpaqueAction" href="Belladona.uml#_bell_economy_scenario_11_act_a"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_act_a_bounds" x="296" y="90" width="320" height="58"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_act_b_view" type="DecisionNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_b_label" type="DecisionNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_b_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:DecisionNode" href="Belladona.uml#_bell_economy_scenario_11_act_b"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_act_b_bounds" x="434" y="190" width="43" height="34"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_act_c_view" type="OpaqueAction_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_c_label" type="OpaqueAction_NameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_c_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:OpaqueAction" href="Belladona.uml#_bell_economy_scenario_11_act_c"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_act_c_bounds" x="90" y="292" width="310" height="64"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_act_d_view" type="OpaqueAction_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_d_label" type="OpaqueAction_NameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_d_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:OpaqueAction" href="Belladona.uml#_bell_economy_scenario_11_act_d"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_act_d_bounds" x="495" y="292" width="310" height="64"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_act_t_view" type="ActivityFinalNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_t_label" type="ActivityFinalNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_t_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:ActivityFinalNode" href="Belladona.uml#_bell_economy_scenario_11_act_t"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_act_t_bounds" x="230" y="418" width="24" height="24"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_11_act_f_view" type="ActivityFinalNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_f_label" type="ActivityFinalNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_f_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:ActivityFinalNode" href="Belladona.uml#_bell_economy_scenario_11_act_f"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_act_f_bounds" x="638" y="418" width="24" height="24"/>
+        </children>
+      </children>
+      <element xmi:type="uml:Activity" href="Belladona.uml#_bell_economy_scenario_11_act"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_11_act_diagram_bounds" x="24" y="24" width="900" height="510"/>
+    </children>
+    <styles xmi:type="notation:StringValueStyle" xmi:id="_bell_economy_scenario_11_act_diagram_format" name="diagram_compatibility_version" stringValue="1.2.0"/>
+    <styles xmi:type="notation:DiagramStyle" xmi:id="_bell_economy_scenario_11_act_diagram_style"/>
+    <styles xmi:type="style_1:PapyrusViewStyle" xmi:id="_bell_economy_scenario_11_act_diagram_owner">
+      <owner xmi:type="uml:Activity" href="Belladona.uml#_bell_economy_scenario_11_act"/>
+    </styles>
+    <element xmi:type="uml:Activity" href="Belladona.uml#_bell_economy_scenario_11_act"/>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_act_flow_1_view" type="ControlFlow_Edge" source="_bell_economy_scenario_11_act_s_view" target="_bell_economy_scenario_11_act_a_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_flow_1_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_flow_1_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_11_act_flow_1"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_act_flow_1_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_act_flow_1_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_act_flow_1_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_act_flow_2_view" type="ControlFlow_Edge" source="_bell_economy_scenario_11_act_a_view" target="_bell_economy_scenario_11_act_b_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_flow_2_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_flow_2_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_11_act_flow_2"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_act_flow_2_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_act_flow_2_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_act_flow_2_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_act_flow_3_view" type="ControlFlow_Edge" source="_bell_economy_scenario_11_act_b_view" target="_bell_economy_scenario_11_act_c_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_flow_3_label" type="ControlFlow_GuardLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_flow_3_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_11_act_flow_3"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_act_flow_3_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_act_flow_3_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_act_flow_3_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_act_flow_4_view" type="ControlFlow_Edge" source="_bell_economy_scenario_11_act_b_view" target="_bell_economy_scenario_11_act_d_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_flow_4_label" type="ControlFlow_GuardLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_flow_4_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_11_act_flow_4"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_act_flow_4_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_act_flow_4_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_act_flow_4_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_act_flow_5_view" type="ControlFlow_Edge" source="_bell_economy_scenario_11_act_c_view" target="_bell_economy_scenario_11_act_t_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_flow_5_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_flow_5_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_11_act_flow_5"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_act_flow_5_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_act_flow_5_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_act_flow_5_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_11_act_flow_6_view" type="ControlFlow_Edge" source="_bell_economy_scenario_11_act_d_view" target="_bell_economy_scenario_11_act_f_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_11_act_flow_6_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_11_act_flow_6_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_11_act_flow_6"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_11_act_flow_6_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_act_flow_6_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_11_act_flow_6_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+  </notation:Diagram>
+  <notation:Diagram xmi:id="_bell_economy_scenario_15_seq_diagram" type="PapyrusUMLSequenceDiagram" name="UC-15 · Подтвердить собственный перевод · Последовательность" measurementUnit="Pixel">
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_seq_diagram_shape" type="Interaction_Shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_seq_diagram_name" type="Interaction_NameLabel"/>
+      <children xmi:type="notation:BasicCompartment" xmi:id="_bell_economy_scenario_15_seq_diagram_content" type="Interaction_SubfragmentCompartment">
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_seq_life_U_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_seq_life_U_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_15_seq_life_U"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_seq_life_U_bounds" x="20" y="18" width="180" height="590"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_seq_life_G_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_seq_life_G_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_15_seq_life_G"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_seq_life_G_bounds" x="320" y="18" width="180" height="590"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_seq_life_A_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_seq_life_A_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_15_seq_life_A"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_seq_life_A_bounds" x="620" y="18" width="180" height="590"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_seq_life_D_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_seq_life_D_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_15_seq_life_D"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_seq_life_D_bounds" x="920" y="18" width="180" height="590"/>
+        </children>
+      </children>
+      <element xmi:type="uml:Interaction" href="Belladona.uml#_bell_economy_scenario_15_seq"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_seq_diagram_bounds" x="24" y="24" width="1200" height="650"/>
+    </children>
+    <styles xmi:type="notation:StringValueStyle" xmi:id="_bell_economy_scenario_15_seq_diagram_format" name="diagram_compatibility_version" stringValue="1.2.0"/>
+    <styles xmi:type="notation:DiagramStyle" xmi:id="_bell_economy_scenario_15_seq_diagram_style"/>
+    <styles xmi:type="style_1:PapyrusViewStyle" xmi:id="_bell_economy_scenario_15_seq_diagram_owner">
+      <owner xmi:type="uml:Interaction" href="Belladona.uml#_bell_economy_scenario_15_seq"/>
+    </styles>
+    <element xmi:type="uml:Interaction" href="Belladona.uml#_bell_economy_scenario_15_seq"/>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_seq_msg_1_view" type="Message_SynchEdge" source="_bell_economy_scenario_15_seq_life_U_view" target="_bell_economy_scenario_15_seq_life_G_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_seq_msg_1_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_seq_msg_1_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_15_seq_msg_1"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_seq_msg_1_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_1_anchor_src" id="(0.500000,0.118644)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_1_anchor_dst" id="(0.500000,0.118644)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_seq_msg_2_view" type="Message_SynchEdge" source="_bell_economy_scenario_15_seq_life_G_view" target="_bell_economy_scenario_15_seq_life_A_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_seq_msg_2_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_seq_msg_2_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_15_seq_msg_2"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_seq_msg_2_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_2_anchor_src" id="(0.500000,0.237288)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_2_anchor_dst" id="(0.500000,0.237288)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_seq_msg_3_view" type="Message_SynchEdge" source="_bell_economy_scenario_15_seq_life_A_view" target="_bell_economy_scenario_15_seq_life_D_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_seq_msg_3_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_seq_msg_3_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_15_seq_msg_3"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_seq_msg_3_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_3_anchor_src" id="(0.500000,0.355932)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_3_anchor_dst" id="(0.500000,0.355932)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_seq_msg_4_view" type="Message_SynchEdge" source="_bell_economy_scenario_15_seq_life_A_view" target="_bell_economy_scenario_15_seq_life_D_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_seq_msg_4_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_seq_msg_4_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_15_seq_msg_4"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_seq_msg_4_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_4_anchor_src" id="(0.500000,0.474576)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_4_anchor_dst" id="(0.500000,0.474576)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_seq_msg_5_view" type="Message_ReplyEdge" source="_bell_economy_scenario_15_seq_life_D_view" target="_bell_economy_scenario_15_seq_life_A_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_seq_msg_5_label" type="Message_ReplyNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_seq_msg_5_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_15_seq_msg_5"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_seq_msg_5_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_5_anchor_src" id="(0.500000,0.593220)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_5_anchor_dst" id="(0.500000,0.593220)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_seq_msg_6_view" type="Message_ReplyEdge" source="_bell_economy_scenario_15_seq_life_A_view" target="_bell_economy_scenario_15_seq_life_G_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_seq_msg_6_label" type="Message_ReplyNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_seq_msg_6_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_15_seq_msg_6"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_seq_msg_6_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_6_anchor_src" id="(0.500000,0.711864)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_6_anchor_dst" id="(0.500000,0.711864)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_seq_msg_7_view" type="Message_ReplyEdge" source="_bell_economy_scenario_15_seq_life_G_view" target="_bell_economy_scenario_15_seq_life_U_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_seq_msg_7_label" type="Message_ReplyNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_seq_msg_7_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_15_seq_msg_7"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_seq_msg_7_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_7_anchor_src" id="(0.500000,0.830508)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_seq_msg_7_anchor_dst" id="(0.500000,0.830508)"/>
+    </edges>
+  </notation:Diagram>
+  <notation:Diagram xmi:id="_bell_economy_scenario_15_act_diagram" type="PapyrusUMLActivityDiagram" name="UC-15 · Подтвердить собственный перевод · Деятельность" measurementUnit="Pixel">
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_act_diagram_shape" type="Activity_Shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_diagram_name" type="Activity_NameLabel"/>
+      <children xmi:type="notation:BasicCompartment" xmi:id="_bell_economy_scenario_15_act_diagram_nodes" type="Activity_ActivityNodeCompartment">
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_act_s_view" type="InitialNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_s_label" type="InitialNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_s_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:InitialNode" href="Belladona.uml#_bell_economy_scenario_15_act_s"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_act_s_bounds" x="442" y="28" width="24" height="24"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_act_a_view" type="OpaqueAction_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_a_label" type="OpaqueAction_NameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_a_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:OpaqueAction" href="Belladona.uml#_bell_economy_scenario_15_act_a"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_act_a_bounds" x="296" y="90" width="320" height="58"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_act_b_view" type="DecisionNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_b_label" type="DecisionNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_b_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:DecisionNode" href="Belladona.uml#_bell_economy_scenario_15_act_b"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_act_b_bounds" x="434" y="190" width="43" height="34"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_act_c_view" type="OpaqueAction_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_c_label" type="OpaqueAction_NameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_c_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:OpaqueAction" href="Belladona.uml#_bell_economy_scenario_15_act_c"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_act_c_bounds" x="90" y="292" width="310" height="64"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_act_d_view" type="OpaqueAction_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_d_label" type="OpaqueAction_NameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_d_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:OpaqueAction" href="Belladona.uml#_bell_economy_scenario_15_act_d"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_act_d_bounds" x="495" y="292" width="310" height="64"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_act_t_view" type="ActivityFinalNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_t_label" type="ActivityFinalNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_t_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:ActivityFinalNode" href="Belladona.uml#_bell_economy_scenario_15_act_t"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_act_t_bounds" x="230" y="418" width="24" height="24"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_15_act_f_view" type="ActivityFinalNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_f_label" type="ActivityFinalNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_f_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:ActivityFinalNode" href="Belladona.uml#_bell_economy_scenario_15_act_f"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_act_f_bounds" x="638" y="418" width="24" height="24"/>
+        </children>
+      </children>
+      <element xmi:type="uml:Activity" href="Belladona.uml#_bell_economy_scenario_15_act"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_15_act_diagram_bounds" x="24" y="24" width="900" height="510"/>
+    </children>
+    <styles xmi:type="notation:StringValueStyle" xmi:id="_bell_economy_scenario_15_act_diagram_format" name="diagram_compatibility_version" stringValue="1.2.0"/>
+    <styles xmi:type="notation:DiagramStyle" xmi:id="_bell_economy_scenario_15_act_diagram_style"/>
+    <styles xmi:type="style_1:PapyrusViewStyle" xmi:id="_bell_economy_scenario_15_act_diagram_owner">
+      <owner xmi:type="uml:Activity" href="Belladona.uml#_bell_economy_scenario_15_act"/>
+    </styles>
+    <element xmi:type="uml:Activity" href="Belladona.uml#_bell_economy_scenario_15_act"/>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_act_flow_1_view" type="ControlFlow_Edge" source="_bell_economy_scenario_15_act_s_view" target="_bell_economy_scenario_15_act_a_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_flow_1_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_flow_1_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_15_act_flow_1"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_act_flow_1_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_act_flow_1_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_act_flow_1_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_act_flow_2_view" type="ControlFlow_Edge" source="_bell_economy_scenario_15_act_a_view" target="_bell_economy_scenario_15_act_b_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_flow_2_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_flow_2_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_15_act_flow_2"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_act_flow_2_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_act_flow_2_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_act_flow_2_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_act_flow_3_view" type="ControlFlow_Edge" source="_bell_economy_scenario_15_act_b_view" target="_bell_economy_scenario_15_act_c_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_flow_3_label" type="ControlFlow_GuardLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_flow_3_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_15_act_flow_3"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_act_flow_3_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_act_flow_3_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_act_flow_3_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_act_flow_4_view" type="ControlFlow_Edge" source="_bell_economy_scenario_15_act_b_view" target="_bell_economy_scenario_15_act_d_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_flow_4_label" type="ControlFlow_GuardLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_flow_4_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_15_act_flow_4"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_act_flow_4_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_act_flow_4_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_act_flow_4_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_act_flow_5_view" type="ControlFlow_Edge" source="_bell_economy_scenario_15_act_c_view" target="_bell_economy_scenario_15_act_t_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_flow_5_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_flow_5_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_15_act_flow_5"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_act_flow_5_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_act_flow_5_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_act_flow_5_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_15_act_flow_6_view" type="ControlFlow_Edge" source="_bell_economy_scenario_15_act_d_view" target="_bell_economy_scenario_15_act_f_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_15_act_flow_6_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_15_act_flow_6_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_15_act_flow_6"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_15_act_flow_6_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_act_flow_6_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_15_act_flow_6_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+  </notation:Diagram>
+  <notation:Diagram xmi:id="_bell_economy_scenario_16_seq_diagram" type="PapyrusUMLSequenceDiagram" name="UC-16 · Подтвердить возврат · Последовательность" measurementUnit="Pixel">
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_seq_diagram_shape" type="Interaction_Shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_seq_diagram_name" type="Interaction_NameLabel"/>
+      <children xmi:type="notation:BasicCompartment" xmi:id="_bell_economy_scenario_16_seq_diagram_content" type="Interaction_SubfragmentCompartment">
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_seq_life_U_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_seq_life_U_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_16_seq_life_U"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_seq_life_U_bounds" x="20" y="18" width="180" height="590"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_seq_life_G_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_seq_life_G_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_16_seq_life_G"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_seq_life_G_bounds" x="320" y="18" width="180" height="590"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_seq_life_A_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_seq_life_A_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_16_seq_life_A"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_seq_life_A_bounds" x="620" y="18" width="180" height="590"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_seq_life_D_view" type="Lifeline_Shape" fillColor="16511207">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_seq_life_D_name" type="Lifeline_NameLabel"/>
+          <element xmi:type="uml:Lifeline" href="Belladona.uml#_bell_economy_scenario_16_seq_life_D"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_seq_life_D_bounds" x="920" y="18" width="180" height="590"/>
+        </children>
+      </children>
+      <element xmi:type="uml:Interaction" href="Belladona.uml#_bell_economy_scenario_16_seq"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_seq_diagram_bounds" x="24" y="24" width="1200" height="650"/>
+    </children>
+    <styles xmi:type="notation:StringValueStyle" xmi:id="_bell_economy_scenario_16_seq_diagram_format" name="diagram_compatibility_version" stringValue="1.2.0"/>
+    <styles xmi:type="notation:DiagramStyle" xmi:id="_bell_economy_scenario_16_seq_diagram_style"/>
+    <styles xmi:type="style_1:PapyrusViewStyle" xmi:id="_bell_economy_scenario_16_seq_diagram_owner">
+      <owner xmi:type="uml:Interaction" href="Belladona.uml#_bell_economy_scenario_16_seq"/>
+    </styles>
+    <element xmi:type="uml:Interaction" href="Belladona.uml#_bell_economy_scenario_16_seq"/>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_seq_msg_1_view" type="Message_SynchEdge" source="_bell_economy_scenario_16_seq_life_U_view" target="_bell_economy_scenario_16_seq_life_G_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_seq_msg_1_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_seq_msg_1_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_16_seq_msg_1"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_seq_msg_1_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_1_anchor_src" id="(0.500000,0.118644)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_1_anchor_dst" id="(0.500000,0.118644)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_seq_msg_2_view" type="Message_SynchEdge" source="_bell_economy_scenario_16_seq_life_G_view" target="_bell_economy_scenario_16_seq_life_A_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_seq_msg_2_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_seq_msg_2_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_16_seq_msg_2"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_seq_msg_2_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_2_anchor_src" id="(0.500000,0.237288)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_2_anchor_dst" id="(0.500000,0.237288)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_seq_msg_3_view" type="Message_SynchEdge" source="_bell_economy_scenario_16_seq_life_A_view" target="_bell_economy_scenario_16_seq_life_D_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_seq_msg_3_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_seq_msg_3_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_16_seq_msg_3"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_seq_msg_3_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_3_anchor_src" id="(0.500000,0.355932)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_3_anchor_dst" id="(0.500000,0.355932)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_seq_msg_4_view" type="Message_SynchEdge" source="_bell_economy_scenario_16_seq_life_A_view" target="_bell_economy_scenario_16_seq_life_D_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_seq_msg_4_label" type="Message_SynchNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_seq_msg_4_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_16_seq_msg_4"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_seq_msg_4_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_4_anchor_src" id="(0.500000,0.474576)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_4_anchor_dst" id="(0.500000,0.474576)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_seq_msg_5_view" type="Message_ReplyEdge" source="_bell_economy_scenario_16_seq_life_D_view" target="_bell_economy_scenario_16_seq_life_A_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_seq_msg_5_label" type="Message_ReplyNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_seq_msg_5_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_16_seq_msg_5"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_seq_msg_5_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_5_anchor_src" id="(0.500000,0.593220)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_5_anchor_dst" id="(0.500000,0.593220)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_seq_msg_6_view" type="Message_ReplyEdge" source="_bell_economy_scenario_16_seq_life_A_view" target="_bell_economy_scenario_16_seq_life_G_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_seq_msg_6_label" type="Message_ReplyNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_seq_msg_6_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_16_seq_msg_6"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_seq_msg_6_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_6_anchor_src" id="(0.500000,0.711864)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_6_anchor_dst" id="(0.500000,0.711864)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_seq_msg_7_view" type="Message_ReplyEdge" source="_bell_economy_scenario_16_seq_life_G_view" target="_bell_economy_scenario_16_seq_life_U_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_seq_msg_7_label" type="Message_ReplyNameLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_seq_msg_7_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:Message" href="Belladona.uml#_bell_economy_scenario_16_seq_msg_7"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_seq_msg_7_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_7_anchor_src" id="(0.500000,0.830508)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_seq_msg_7_anchor_dst" id="(0.500000,0.830508)"/>
+    </edges>
+  </notation:Diagram>
+  <notation:Diagram xmi:id="_bell_economy_scenario_16_act_diagram" type="PapyrusUMLActivityDiagram" name="UC-16 · Подтвердить возврат · Деятельность" measurementUnit="Pixel">
+    <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_act_diagram_shape" type="Activity_Shape">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_diagram_name" type="Activity_NameLabel"/>
+      <children xmi:type="notation:BasicCompartment" xmi:id="_bell_economy_scenario_16_act_diagram_nodes" type="Activity_ActivityNodeCompartment">
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_act_s_view" type="InitialNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_s_label" type="InitialNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_s_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:InitialNode" href="Belladona.uml#_bell_economy_scenario_16_act_s"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_act_s_bounds" x="442" y="28" width="24" height="24"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_act_a_view" type="OpaqueAction_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_a_label" type="OpaqueAction_NameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_a_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:OpaqueAction" href="Belladona.uml#_bell_economy_scenario_16_act_a"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_act_a_bounds" x="296" y="90" width="320" height="58"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_act_b_view" type="DecisionNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_b_label" type="DecisionNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_b_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:DecisionNode" href="Belladona.uml#_bell_economy_scenario_16_act_b"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_act_b_bounds" x="434" y="190" width="43" height="34"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_act_c_view" type="OpaqueAction_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_c_label" type="OpaqueAction_NameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_c_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:OpaqueAction" href="Belladona.uml#_bell_economy_scenario_16_act_c"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_act_c_bounds" x="90" y="292" width="310" height="64"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_act_d_view" type="OpaqueAction_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_d_label" type="OpaqueAction_NameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_d_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:OpaqueAction" href="Belladona.uml#_bell_economy_scenario_16_act_d"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_act_d_bounds" x="495" y="292" width="310" height="64"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_act_t_view" type="ActivityFinalNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_t_label" type="ActivityFinalNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_t_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:ActivityFinalNode" href="Belladona.uml#_bell_economy_scenario_16_act_t"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_act_t_bounds" x="230" y="418" width="24" height="24"/>
+        </children>
+        <children xmi:type="notation:Shape" xmi:id="_bell_economy_scenario_16_act_f_view" type="ActivityFinalNode_Shape">
+          <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_f_label" type="ActivityFinalNode_FloatingNameLabel">
+            <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_f_label_pos" x="25" y="-19"/>
+          </children>
+          <element xmi:type="uml:ActivityFinalNode" href="Belladona.uml#_bell_economy_scenario_16_act_f"/>
+          <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_act_f_bounds" x="638" y="418" width="24" height="24"/>
+        </children>
+      </children>
+      <element xmi:type="uml:Activity" href="Belladona.uml#_bell_economy_scenario_16_act"/>
+      <layoutConstraint xmi:type="notation:Bounds" xmi:id="_bell_economy_scenario_16_act_diagram_bounds" x="24" y="24" width="900" height="510"/>
+    </children>
+    <styles xmi:type="notation:StringValueStyle" xmi:id="_bell_economy_scenario_16_act_diagram_format" name="diagram_compatibility_version" stringValue="1.2.0"/>
+    <styles xmi:type="notation:DiagramStyle" xmi:id="_bell_economy_scenario_16_act_diagram_style"/>
+    <styles xmi:type="style_1:PapyrusViewStyle" xmi:id="_bell_economy_scenario_16_act_diagram_owner">
+      <owner xmi:type="uml:Activity" href="Belladona.uml#_bell_economy_scenario_16_act"/>
+    </styles>
+    <element xmi:type="uml:Activity" href="Belladona.uml#_bell_economy_scenario_16_act"/>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_act_flow_1_view" type="ControlFlow_Edge" source="_bell_economy_scenario_16_act_s_view" target="_bell_economy_scenario_16_act_a_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_flow_1_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_flow_1_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_16_act_flow_1"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_act_flow_1_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_act_flow_1_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_act_flow_1_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_act_flow_2_view" type="ControlFlow_Edge" source="_bell_economy_scenario_16_act_a_view" target="_bell_economy_scenario_16_act_b_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_flow_2_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_flow_2_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_16_act_flow_2"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_act_flow_2_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_act_flow_2_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_act_flow_2_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_act_flow_3_view" type="ControlFlow_Edge" source="_bell_economy_scenario_16_act_b_view" target="_bell_economy_scenario_16_act_c_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_flow_3_label" type="ControlFlow_GuardLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_flow_3_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_16_act_flow_3"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_act_flow_3_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_act_flow_3_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_act_flow_3_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_act_flow_4_view" type="ControlFlow_Edge" source="_bell_economy_scenario_16_act_b_view" target="_bell_economy_scenario_16_act_d_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_flow_4_label" type="ControlFlow_GuardLabel">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_flow_4_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_16_act_flow_4"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_act_flow_4_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_act_flow_4_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_act_flow_4_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_act_flow_5_view" type="ControlFlow_Edge" source="_bell_economy_scenario_16_act_c_view" target="_bell_economy_scenario_16_act_t_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_flow_5_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_flow_5_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_16_act_flow_5"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_act_flow_5_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_act_flow_5_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_act_flow_5_anchor_dst" id="(0.5,0.0)"/>
+    </edges>
+    <edges xmi:type="notation:Connector" xmi:id="_bell_economy_scenario_16_act_flow_6_view" type="ControlFlow_Edge" source="_bell_economy_scenario_16_act_d_view" target="_bell_economy_scenario_16_act_f_view" lineColor="7956818">
+      <children xmi:type="notation:DecorationNode" xmi:id="_bell_economy_scenario_16_act_flow_6_label" type="ControlFlow_GuardLabel" visible="false">
+        <layoutConstraint xmi:type="notation:Location" xmi:id="_bell_economy_scenario_16_act_flow_6_label_pos" y="-14"/>
+      </children>
+      <element xmi:type="uml:ControlFlow" href="Belladona.uml#_bell_economy_scenario_16_act_flow_6"/>
+      <bendpoints xmi:type="notation:RelativeBendpoints" xmi:id="_bell_economy_scenario_16_act_flow_6_bend" points="[0, 0, 0, 0]$[0, 0, 0, 0]"/>
+      <sourceAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_act_flow_6_anchor_src" id="(0.5,1.0)"/>
+      <targetAnchor xmi:type="notation:IdentityAnchor" xmi:id="_bell_economy_scenario_16_act_flow_6_anchor_dst" id="(0.5,0.0)"/>
     </edges>
   </notation:Diagram>
 </xmi:XMI>

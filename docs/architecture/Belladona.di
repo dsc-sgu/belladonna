@@ -124,6 +124,33 @@
     <availablePage xmi:id="_bell_scenario_22_act_diagram_page">
       <emfPageIdentifier href="Belladona.notation#_bell_scenario_22_act_diagram"/>
     </availablePage>
+    <availablePage xmi:id="_bell_economy_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_economy_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_economy_scenario_09_seq_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_economy_scenario_09_seq_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_economy_scenario_09_act_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_economy_scenario_09_act_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_economy_scenario_11_seq_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_economy_scenario_11_seq_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_economy_scenario_11_act_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_economy_scenario_11_act_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_economy_scenario_15_seq_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_economy_scenario_15_seq_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_economy_scenario_15_act_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_economy_scenario_15_act_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_economy_scenario_16_seq_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_economy_scenario_16_seq_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_economy_scenario_16_act_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_economy_scenario_16_act_diagram"/>
+    </availablePage>
   </pageList>
   <sashModel xmi:id="_layout" currentSelection="_folder">
     <windows xmi:id="_window">

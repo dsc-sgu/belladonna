@@ -35,7 +35,8 @@ CREATE TABLE type_mappings (
     id             TEXT PRIMARY KEY,
     connection_id  TEXT NOT NULL REFERENCES connections (id),
     local_type     TEXT NOT NULL CHECK (local_type IN (
-        'receipt', 'expense', 'store', 'counterparty', 'expense_category', 'payment',
+        'receipt', 'receipt_item', 'purchase', 'purchase_item', 'bank_entry', 'transfer', 'refund',
+        'store', 'counterparty', 'expense_category', 'payment',
         'ledger_account', 'ledger_transaction', 'posting'
     )),
     external_type  TEXT NOT NULL,
@@ -56,7 +57,8 @@ CREATE TABLE field_mappings (
 CREATE TABLE entities (
     id             TEXT PRIMARY KEY,
     kind           TEXT NOT NULL CHECK (kind IN (
-        'receipt', 'expense', 'store', 'counterparty', 'expense_category', 'payment',
+        'receipt', 'receipt_item', 'purchase', 'purchase_item', 'bank_entry', 'transfer', 'refund',
+        'store', 'counterparty', 'expense_category', 'payment',
         'ledger_account', 'ledger_transaction', 'posting'
     )),
     archived_at    INTEGER,
@@ -74,6 +76,7 @@ CREATE TABLE stores (
     kind    TEXT GENERATED ALWAYS AS ('store') STORED,
     name    TEXT NOT NULL,
     address TEXT,
+    counterparty_id TEXT REFERENCES counterparties(id),
     FOREIGN KEY (id, kind) REFERENCES entities (id, kind)
 ) STRICT;
 
@@ -101,7 +104,6 @@ CREATE TABLE receipts (
     currency_code       TEXT CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
     reported_total_minor INTEGER NOT NULL CHECK (reported_total_minor >= 0),
     item_total_minor    INTEGER CHECK (item_total_minor >= 0),
-    electronic_amount_minor INTEGER CHECK (electronic_amount_minor >= 0),
     detail_state        TEXT NOT NULL CHECK (detail_state IN ('missing', 'available')),
     store_id            TEXT REFERENCES stores (id),
     seller_json         TEXT CHECK (seller_json IS NULL OR json_valid(seller_json)),
@@ -121,58 +123,28 @@ CREATE TABLE receipt_fiscal_ids (
     UNIQUE (drive_number, document_number, fiscal_sign)
 ) STRICT;
 
-CREATE TABLE expenses (
-    id                 TEXT PRIMARY KEY,
-    kind               TEXT GENERATED ALWAYS AS ('expense') STORED,
-    origin_kind        TEXT NOT NULL CHECK (origin_kind IN ('receipt_item', 'standalone')),
-    title              TEXT NOT NULL,
-    expense_date       TEXT NOT NULL,
-    currency_code      TEXT CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
-    amount_minor       INTEGER NOT NULL,
-    receipt_id         TEXT REFERENCES receipts (id),
-    receipt_position   INTEGER CHECK (receipt_position > 0),
-    -- Quantity is decimal text so a fractional quantity never uses binary floating point.
-    quantity_decimal   TEXT,
-    unit_price_minor   INTEGER CHECK (unit_price_minor >= 0),
-    store_id           TEXT REFERENCES stores (id),
-    counterparty_id    TEXT REFERENCES counterparties (id),
-    category_id        TEXT REFERENCES expense_categories (id),
-    note               TEXT,
-    billing_from       TEXT,
-    billing_to         TEXT,
-    UNIQUE (id, origin_kind),
-    UNIQUE (id, currency_code),
-    FOREIGN KEY (id, kind) REFERENCES entities (id, kind),
-    FOREIGN KEY (receipt_id, currency_code) REFERENCES receipts (id, currency_code),
-    CHECK (
-        (origin_kind = 'receipt_item' AND receipt_id IS NOT NULL AND receipt_position IS NOT NULL AND store_id IS NULL)
-        OR (origin_kind = 'standalone' AND receipt_id IS NULL AND receipt_position IS NULL)
-    ),
-    CHECK ((billing_from IS NULL) = (billing_to IS NULL)),
-    CHECK (billing_from <= billing_to)
+CREATE TABLE receipt_items (
+    id TEXT PRIMARY KEY,
+    kind TEXT GENERATED ALWAYS AS ('receipt_item') STORED,
+    receipt_id TEXT NOT NULL REFERENCES receipts(id),
+    position INTEGER NOT NULL CHECK (position > 0),
+    title TEXT NOT NULL,
+    quantity_decimal TEXT,
+    unit_price_minor INTEGER CHECK (unit_price_minor >= 0),
+    amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+    archived_at INTEGER,
+    FOREIGN KEY (id, kind) REFERENCES entities(id, kind)
 ) STRICT;
 
-CREATE INDEX expenses_receipt ON expenses (receipt_id, receipt_position);
-CREATE INDEX expenses_report_date ON expenses (expense_date, category_id);
+CREATE UNIQUE INDEX receipt_items_active_position
+    ON receipt_items(receipt_id, position) WHERE archived_at IS NULL;
 
-CREATE TABLE expense_matches (
-    manual_expense_id TEXT NOT NULL,
-    receipt_item_id   TEXT NOT NULL,
-    manual_kind       TEXT GENERATED ALWAYS AS ('standalone') STORED,
-    item_kind         TEXT GENERATED ALWAYS AS ('receipt_item') STORED,
-    confirmed_at      INTEGER,
-    PRIMARY KEY (manual_expense_id, receipt_item_id),
-    FOREIGN KEY (manual_expense_id, manual_kind) REFERENCES expenses (id, origin_kind),
-    FOREIGN KEY (receipt_item_id, item_kind) REFERENCES expenses (id, origin_kind),
-    CHECK (manual_expense_id <> receipt_item_id)
+CREATE TABLE receipt_settlements (
+    receipt_id TEXT NOT NULL REFERENCES receipts(id),
+    method TEXT NOT NULL CHECK (method IN ('cash', 'electronic', 'advance', 'credit', 'other')),
+    amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+    PRIMARY KEY (receipt_id, method)
 ) STRICT;
-
-CREATE UNIQUE INDEX expense_matches_confirmed_manual
-    ON expense_matches (manual_expense_id) WHERE confirmed_at IS NOT NULL;
-CREATE UNIQUE INDEX expense_matches_confirmed_item
-    ON expense_matches (receipt_item_id) WHERE confirmed_at IS NOT NULL;
-
--- Bank imports and manual payments share the payment identity.
 
 CREATE TABLE bank_accounts (
     id                   TEXT PRIMARY KEY,
@@ -196,32 +168,35 @@ CREATE TABLE bank_cards (
     UNIQUE (id, bank_account_id)
 ) STRICT;
 
-CREATE TABLE payment_operations (
-    id                     TEXT PRIMARY KEY,
-    kind                   TEXT GENERATED ALWAYS AS ('payment') STORED,
-    occurred_at            TEXT NOT NULL,
-    payment_date           TEXT NOT NULL,
-    currency_code          TEXT NOT NULL CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
-    amount_minor           INTEGER NOT NULL CHECK (amount_minor >= 0),
-    direction              TEXT NOT NULL CHECK (direction IN ('incoming', 'outgoing')),
-    bank_account_id        TEXT REFERENCES bank_accounts (id),
-    external_operation_key TEXT CHECK (length(external_operation_key) > 0),
-    bank_card_id           TEXT,
-    bank_card_link_origin  TEXT CHECK (bank_card_link_origin IN ('bank', 'manual')),
-    counterparty_id        TEXT REFERENCES counterparties (id),
-    UNIQUE (id, currency_code),
-    FOREIGN KEY (id, kind) REFERENCES entities (id, kind),
-    FOREIGN KEY (bank_card_id, bank_account_id) REFERENCES bank_cards (id, bank_account_id),
-    CHECK ((bank_account_id IS NULL) = (external_operation_key IS NULL)),
-    CHECK (bank_card_id IS NULL OR bank_account_id IS NOT NULL),
-    CHECK ((bank_card_id IS NULL) = (bank_card_link_origin IS NULL))
+CREATE TABLE bank_statements (
+    id TEXT PRIMARY KEY,
+    connection_id TEXT NOT NULL REFERENCES connections(id),
+    file_hash TEXT NOT NULL,
+    imported_at INTEGER NOT NULL,
+    UNIQUE (connection_id, file_hash)
 ) STRICT;
 
-CREATE UNIQUE INDEX payment_operations_bank_key
-    ON payment_operations (bank_account_id, external_operation_key)
-    WHERE bank_account_id IS NOT NULL;
+CREATE TABLE bank_entries (
+    id TEXT PRIMARY KEY,
+    kind TEXT GENERATED ALWAYS AS ('bank_entry') STORED,
+    bank_account_id TEXT NOT NULL REFERENCES bank_accounts(id),
+    external_key TEXT NOT NULL CHECK (length(external_key) > 0),
+    bank_card_id TEXT,
+    card_origin TEXT CHECK (card_origin IN ('bank', 'manual')),
+    accounting_date TEXT NOT NULL,
+    currency_code TEXT NOT NULL CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
+    signed_amount_minor INTEGER NOT NULL CHECK (signed_amount_minor <> 0),
+    UNIQUE (bank_account_id, external_key),
+    FOREIGN KEY (id, kind) REFERENCES entities(id, kind),
+    FOREIGN KEY (bank_card_id, bank_account_id) REFERENCES bank_cards(id, bank_account_id),
+    CHECK ((bank_card_id IS NULL) = (card_origin IS NULL))
+) STRICT;
 
--- Import provenance, instance bindings, and synchronization
+CREATE TABLE statement_entries (
+    statement_id TEXT NOT NULL REFERENCES bank_statements(id),
+    entry_id TEXT NOT NULL REFERENCES bank_entries(id),
+    PRIMARY KEY (statement_id, entry_id)
+) STRICT;
 
 CREATE TABLE source_records (
     id             INTEGER PRIMARY KEY,
@@ -242,13 +217,130 @@ CREATE TABLE source_entity_links (
 
 CREATE INDEX source_entity_links_entity ON source_entity_links (entity_id);
 
--- Ledger. The application validates aggregate balances, date coverage,
+-- Economic facts. Evidence confirms a fact without changing its identity.
+CREATE TABLE purchases (
+    id TEXT PRIMARY KEY,
+    kind TEXT GENERATED ALWAYS AS ('purchase') STORED,
+    acquired_on TEXT NOT NULL,
+    title TEXT NOT NULL,
+    amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+    currency_code TEXT CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
+    counterparty_id TEXT REFERENCES counterparties(id),
+    store_id TEXT REFERENCES stores(id),
+    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+    FOREIGN KEY (id, kind) REFERENCES entities(id, kind)
+) STRICT;
+
+CREATE TABLE purchase_items (
+    id TEXT PRIMARY KEY,
+    kind TEXT GENERATED ALWAYS AS ('purchase_item') STORED,
+    purchase_id TEXT NOT NULL REFERENCES purchases(id),
+    title TEXT NOT NULL,
+    amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+    FOREIGN KEY (id, kind) REFERENCES entities(id, kind)
+) STRICT;
+
+CREATE TABLE obligations (
+    id TEXT PRIMARY KEY,
+    purchase_id TEXT REFERENCES purchases(id),
+    counterparty_id TEXT REFERENCES counterparties(id),
+    currency_code TEXT NOT NULL CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
+    payable_minor INTEGER NOT NULL CHECK (payable_minor >= 0),
+    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+    UNIQUE (id, currency_code)
+) STRICT;
+
+CREATE TABLE payments (
+    id TEXT PRIMARY KEY,
+    kind TEXT GENERATED ALWAYS AS ('payment') STORED,
+    bank_entry_id TEXT UNIQUE REFERENCES bank_entries(id),
+    paid_on TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK (direction IN ('incoming', 'outgoing')),
+    currency_code TEXT NOT NULL CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+    UNIQUE (id, currency_code),
+    FOREIGN KEY (id, kind) REFERENCES entities(id, kind)
+) STRICT;
+
+CREATE TABLE evidence_links (
+    event_id TEXT NOT NULL,
+    event_kind TEXT NOT NULL CHECK (event_kind IN ('purchase', 'purchase_item', 'payment', 'transfer', 'refund')),
+    evidence_id TEXT NOT NULL,
+    evidence_kind TEXT NOT NULL CHECK (evidence_kind IN ('receipt', 'receipt_item', 'bank_entry')),
+    role TEXT NOT NULL CHECK (length(role) > 0),
+    confirmed_at INTEGER NOT NULL,
+    PRIMARY KEY (event_id, evidence_id, role),
+    FOREIGN KEY (event_id, event_kind) REFERENCES entities(id, kind),
+    FOREIGN KEY (evidence_id, evidence_kind) REFERENCES entities(id, kind)
+) STRICT;
+
+CREATE TABLE settlement_allocations (
+    id TEXT PRIMARY KEY,
+    payment_id TEXT NOT NULL,
+    obligation_id TEXT NOT NULL,
+    currency_code TEXT NOT NULL,
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    confirmed_at INTEGER NOT NULL,
+    superseded_at INTEGER,
+    FOREIGN KEY (payment_id, currency_code) REFERENCES payments(id, currency_code),
+    FOREIGN KEY (obligation_id, currency_code) REFERENCES obligations(id, currency_code)
+) STRICT;
+
+CREATE INDEX active_settlements_payment ON settlement_allocations(payment_id) WHERE superseded_at IS NULL;
+CREATE INDEX active_settlements_obligation ON settlement_allocations(obligation_id) WHERE superseded_at IS NULL;
+
+CREATE TABLE payment_designations (
+    id TEXT PRIMARY KEY,
+    payment_id TEXT NOT NULL REFERENCES payments(id),
+    kind TEXT NOT NULL CHECK (kind IN ('direct', 'advance', 'overpayment')),
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    description TEXT NOT NULL,
+    confirmed_at INTEGER NOT NULL,
+    superseded_at INTEGER
+) STRICT;
+
+CREATE TABLE transfers (
+    id TEXT PRIMARY KEY,
+    kind TEXT GENERATED ALWAYS AS ('transfer') STORED,
+    currency_code TEXT NOT NULL,
+    outgoing_id TEXT UNIQUE,
+    incoming_id TEXT UNIQUE,
+    principal_minor INTEGER NOT NULL CHECK (principal_minor > 0),
+    CHECK (outgoing_id IS NOT NULL OR incoming_id IS NOT NULL),
+    CHECK (outgoing_id <> incoming_id),
+    FOREIGN KEY (id, kind) REFERENCES entities(id, kind),
+    FOREIGN KEY (outgoing_id, currency_code) REFERENCES payments(id, currency_code),
+    FOREIGN KEY (incoming_id, currency_code) REFERENCES payments(id, currency_code)
+) STRICT;
+
+CREATE TABLE refunds (
+    id TEXT PRIMARY KEY,
+    kind TEXT GENERATED ALWAYS AS ('refund') STORED,
+    credit_payment_id TEXT NOT NULL UNIQUE REFERENCES payments(id),
+    purchase_id TEXT REFERENCES purchases(id),
+    FOREIGN KEY (id, kind) REFERENCES entities(id, kind)
+) STRICT;
+
+CREATE TABLE payment_reviews (
+    id TEXT PRIMARY KEY,
+    bank_entry_id TEXT NOT NULL UNIQUE REFERENCES bank_entries(id),
+    state TEXT NOT NULL CHECK (state IN ('pending', 'confirmed', 'separate')),
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    candidates_json TEXT NOT NULL CHECK (json_valid(candidates_json)),
+    reasons_json TEXT NOT NULL CHECK (json_valid(reasons_json)),
+    chosen_payment_id TEXT REFERENCES payments(id),
+    CHECK ((state = 'confirmed') = (chosen_payment_id IS NOT NULL))
+) STRICT;
+
+-- Ledger. The application validates aggregate balances, allocation limits, date coverage,
 -- non-overlapping periods and allocation totals in one write transaction.
 
 CREATE TABLE books (
     id            TEXT PRIMARY KEY,
     name          TEXT NOT NULL,
     currency_code TEXT NOT NULL CHECK (currency_code = 'RUB'),
+    recognition_policy TEXT NOT NULL DEFAULT 'cash' CHECK (recognition_policy IN ('cash')),
     UNIQUE (id, currency_code)
 ) STRICT;
 
@@ -262,7 +354,7 @@ CREATE TABLE ledger_accounts (
     accounting_start_date TEXT,
     opening_transaction_id TEXT UNIQUE,
     account_type  TEXT NOT NULL CHECK (account_type IN ('asset', 'liability', 'equity', 'income', 'expense')),
-    account_role  TEXT CHECK (account_role IN ('unallocated', 'opening_balance')),
+    account_role  TEXT CHECK (account_role IN ('unallocated', 'opening_balance', 'money_in_transit')),
     UNIQUE (id, book_id),
     UNIQUE (id, book_id, currency_code),
     UNIQUE (book_id, account_role),
@@ -350,118 +442,53 @@ CREATE INDEX postings_transaction ON postings (transaction_id);
 CREATE INDEX postings_account ON postings (account_id, transaction_id);
 
 CREATE TABLE bank_posting_links (
-    book_id          TEXT NOT NULL,
-    payment_id       TEXT NOT NULL,
-    posting_id       TEXT NOT NULL UNIQUE,
-    currency_code    TEXT NOT NULL,
-    statement_date   TEXT NOT NULL,
-    source_record_id INTEGER,
-    reconciled_at    INTEGER,
-    PRIMARY KEY (book_id, payment_id),
-    FOREIGN KEY (payment_id, currency_code)
-        REFERENCES payment_operations (id, currency_code),
-    FOREIGN KEY (posting_id, book_id, currency_code)
-        REFERENCES postings (id, book_id, currency_code),
-    FOREIGN KEY (source_record_id, payment_id)
-        REFERENCES source_entity_links (source_record_id, entity_id),
-    CHECK (reconciled_at IS NULL OR source_record_id IS NOT NULL)
-) STRICT;
-
-CREATE TABLE payment_allocation_revisions (
-    book_id        TEXT NOT NULL,
-    payment_id     TEXT NOT NULL,
-    revision       INTEGER NOT NULL CHECK (revision > 0),
-    currency_code  TEXT NOT NULL,
-    confirmed_at   INTEGER NOT NULL,
-    transaction_id TEXT UNIQUE,
-    PRIMARY KEY (book_id, payment_id, revision),
-    UNIQUE (book_id, payment_id, revision, currency_code),
-    FOREIGN KEY (book_id, currency_code) REFERENCES books (id, currency_code),
-    FOREIGN KEY (payment_id, currency_code) REFERENCES payment_operations (id, currency_code),
-    FOREIGN KEY (transaction_id, book_id, currency_code)
-        REFERENCES ledger_transactions (id, book_id, currency_code)
-) STRICT;
-
-CREATE TABLE payment_allocation_lines (
-    book_id       TEXT NOT NULL,
-    payment_id    TEXT NOT NULL,
-    revision      INTEGER NOT NULL,
-    line_no       INTEGER NOT NULL CHECK (line_no > 0),
-    expense_id    TEXT,
-    description   TEXT CHECK (length(trim(description)) > 0),
-    account_id    TEXT NOT NULL,
+    book_id TEXT NOT NULL,
+    bank_entry_id TEXT NOT NULL REFERENCES bank_entries(id),
+    posting_id TEXT NOT NULL UNIQUE,
     currency_code TEXT NOT NULL,
-    amount_minor  INTEGER NOT NULL CHECK (amount_minor > 0),
-    PRIMARY KEY (book_id, payment_id, revision, line_no),
-    CHECK (expense_id IS NOT NULL OR description IS NOT NULL),
-    FOREIGN KEY (book_id, payment_id, revision, currency_code)
-        REFERENCES payment_allocation_revisions (book_id, payment_id, revision, currency_code),
-    FOREIGN KEY (expense_id, currency_code) REFERENCES expenses (id, currency_code),
+    reconciled_at INTEGER,
+    PRIMARY KEY (book_id, bank_entry_id),
+    FOREIGN KEY (posting_id, book_id, currency_code) REFERENCES postings(id, book_id, currency_code)
+) STRICT;
+
+-- Confirmed book-specific classification. A fact can have several parts.
+CREATE TABLE recognition_classifications (
+    id TEXT PRIMARY KEY,
+    book_id TEXT NOT NULL,
+    currency_code TEXT NOT NULL,
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('settlement', 'designation', 'refund')),
+    source_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    classification TEXT NOT NULL CHECK (classification IN ('expense', 'asset', 'advance', 'liability', 'income')),
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    recorded_at INTEGER NOT NULL,
+    superseded_at INTEGER,
     FOREIGN KEY (account_id, book_id, currency_code)
-        REFERENCES ledger_accounts (id, book_id, currency_code)
+        REFERENCES ledger_accounts(id, book_id, currency_code)
 ) STRICT;
 
-CREATE INDEX payment_allocation_lines_expense ON payment_allocation_lines (expense_id);
-
-CREATE TABLE payment_receipt_links (
-    book_id        TEXT NOT NULL,
-    payment_id     TEXT NOT NULL,
-    receipt_id     TEXT NOT NULL,
-    currency_code  TEXT NOT NULL,
-    link_kind      TEXT NOT NULL CHECK (link_kind IN ('manual_payment', 'refund')),
-    confirmed_at   INTEGER NOT NULL,
-    transaction_id TEXT,
-    PRIMARY KEY (book_id, payment_id, receipt_id),
-    UNIQUE (book_id, payment_id, receipt_id, currency_code),
-    FOREIGN KEY (book_id, currency_code) REFERENCES books (id, currency_code),
-    FOREIGN KEY (payment_id, currency_code) REFERENCES payment_operations (id, currency_code),
-    FOREIGN KEY (receipt_id, currency_code) REFERENCES receipts (id, currency_code),
-    FOREIGN KEY (transaction_id, book_id, currency_code)
-        REFERENCES ledger_transactions (id, book_id, currency_code),
-    CHECK (transaction_id IS NOT NULL)
+CREATE TABLE recognition_links (
+    book_id TEXT NOT NULL,
+    recognition_key TEXT NOT NULL,
+    origin_kind TEXT NOT NULL CHECK (origin_kind IN (
+        'bank_entry', 'payment', 'settlement', 'designation', 'transfer_leg', 'refund', 'opening'
+    )),
+    origin_id TEXT NOT NULL,
+    transaction_id TEXT NOT NULL,
+    PRIMARY KEY (book_id, recognition_key),
+    FOREIGN KEY (transaction_id, book_id) REFERENCES ledger_transactions(id, book_id)
 ) STRICT;
 
-CREATE UNIQUE INDEX payment_receipt_links_manual_receipt
-    ON payment_receipt_links (book_id, receipt_id) WHERE link_kind = 'manual_payment';
-
-CREATE UNIQUE INDEX payment_receipt_links_refund_payment
-    ON payment_receipt_links (book_id, payment_id) WHERE link_kind = 'refund';
-
-CREATE TABLE manual_payment_matches (
-    id                TEXT PRIMARY KEY,
-    book_id           TEXT NOT NULL REFERENCES books (id),
-    bank_payment_id   TEXT NOT NULL REFERENCES payment_operations (id),
-    manual_payment_id TEXT NOT NULL REFERENCES payment_operations (id),
-    revision          INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
-    state             TEXT NOT NULL CHECK (state IN ('pending', 'confirmed', 'separate')),
-    reasons_json      TEXT NOT NULL CHECK (json_valid(reasons_json)),
-    transaction_id    TEXT,
-    UNIQUE (book_id, bank_payment_id, manual_payment_id),
-    FOREIGN KEY (transaction_id, book_id) REFERENCES ledger_transactions (id, book_id),
-    CHECK (bank_payment_id <> manual_payment_id),
-    CHECK ((state = 'confirmed') = (transaction_id IS NOT NULL))
+CREATE TABLE purchase_annotations (
+    purchase_id TEXT NOT NULL REFERENCES purchases(id),
+    category_id TEXT NOT NULL REFERENCES expense_categories(id),
+    PRIMARY KEY (purchase_id, category_id)
 ) STRICT;
 
-CREATE UNIQUE INDEX manual_payment_matches_confirmed_bank
-    ON manual_payment_matches (book_id, bank_payment_id) WHERE state = 'confirmed';
-CREATE UNIQUE INDEX manual_payment_matches_confirmed_manual
-    ON manual_payment_matches (book_id, manual_payment_id) WHERE state = 'confirmed';
-
-CREATE TABLE refund_allocation_lines (
-    book_id        TEXT NOT NULL,
-    payment_id     TEXT NOT NULL,
-    receipt_id     TEXT NOT NULL,
-    line_no        INTEGER NOT NULL CHECK (line_no > 0),
-    account_id     TEXT NOT NULL,
-    expense_id     TEXT,
-    currency_code  TEXT NOT NULL,
-    amount_minor   INTEGER NOT NULL CHECK (amount_minor > 0),
-    PRIMARY KEY (book_id, payment_id, receipt_id, line_no),
-    FOREIGN KEY (book_id, payment_id, receipt_id, currency_code)
-        REFERENCES payment_receipt_links (book_id, payment_id, receipt_id, currency_code),
-    FOREIGN KEY (account_id, book_id, currency_code)
-        REFERENCES ledger_accounts (id, book_id, currency_code),
-    FOREIGN KEY (expense_id, currency_code) REFERENCES expenses (id, currency_code)
+CREATE TABLE posting_annotations (
+    posting_id TEXT NOT NULL REFERENCES postings(id),
+    category_id TEXT NOT NULL REFERENCES expense_categories(id),
+    PRIMARY KEY (posting_id, category_id)
 ) STRICT;
 
 CREATE TABLE ledger_transaction_changes (

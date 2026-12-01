@@ -5170,4 +5170,308 @@ DDL таблицы и индексы доступны в комментарии 
       </ownedBehavior>
     </packagedElement>
   </packagedElement>
+  <packagedElement name="Сценарии целевой модели" xmi:id="_bell_economy_scenarios" xmi:type="uml:Package">
+    <packagedElement name="UC-09 · Подтвердить свидетельства приобретения" xmi:id="_bell_economy_scenario_09" xmi:type="uml:UseCase">
+      <ownedBehavior name="Последовательность" xmi:id="_bell_economy_scenario_09_seq" xmi:type="uml:Interaction">
+        <ownedAttribute name="Пользователь" type="_bell_use_case_behaviors_user" xmi:id="_bell_economy_scenario_09_seq_actor" xmi:type="uml:Property"/>
+        <lifeline name="Пользователь" represents="_bell_economy_scenario_09_seq_actor" xmi:id="_bell_economy_scenario_09_seq_life_U" xmi:type="uml:Lifeline"/>
+        <lifeline name="Окно Белладоны" xmi:id="_bell_economy_scenario_09_seq_life_G" xmi:type="uml:Lifeline"/>
+        <lifeline name="Прикладной слой" xmi:id="_bell_economy_scenario_09_seq_life_A" xmi:type="uml:Lifeline"/>
+        <lifeline name="SQLite" xmi:id="_bell_economy_scenario_09_seq_life_D" xmi:type="uml:Lifeline"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_1" covered="_bell_economy_scenario_09_seq_life_U" xmi:id="_bell_economy_scenario_09_seq_msg_1_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_1" covered="_bell_economy_scenario_09_seq_life_G" xmi:id="_bell_economy_scenario_09_seq_msg_1_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_2" covered="_bell_economy_scenario_09_seq_life_G" xmi:id="_bell_economy_scenario_09_seq_msg_2_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_2" covered="_bell_economy_scenario_09_seq_life_A" xmi:id="_bell_economy_scenario_09_seq_msg_2_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_3" covered="_bell_economy_scenario_09_seq_life_A" xmi:id="_bell_economy_scenario_09_seq_msg_3_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_3" covered="_bell_economy_scenario_09_seq_life_D" xmi:id="_bell_economy_scenario_09_seq_msg_3_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_4" covered="_bell_economy_scenario_09_seq_life_A" xmi:id="_bell_economy_scenario_09_seq_msg_4_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_4" covered="_bell_economy_scenario_09_seq_life_D" xmi:id="_bell_economy_scenario_09_seq_msg_4_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_5" covered="_bell_economy_scenario_09_seq_life_D" xmi:id="_bell_economy_scenario_09_seq_msg_5_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_5" covered="_bell_economy_scenario_09_seq_life_A" xmi:id="_bell_economy_scenario_09_seq_msg_5_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_6" covered="_bell_economy_scenario_09_seq_life_A" xmi:id="_bell_economy_scenario_09_seq_msg_6_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_6" covered="_bell_economy_scenario_09_seq_life_G" xmi:id="_bell_economy_scenario_09_seq_msg_6_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_7" covered="_bell_economy_scenario_09_seq_life_G" xmi:id="_bell_economy_scenario_09_seq_msg_7_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_09_seq_msg_7" covered="_bell_economy_scenario_09_seq_life_U" xmi:id="_bell_economy_scenario_09_seq_msg_7_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <message name="Выбирает покупку и позиции чека" messageSort="synchCall" sendEvent="_bell_economy_scenario_09_seq_msg_1_send" receiveEvent="_bell_economy_scenario_09_seq_msg_1_receive" xmi:id="_bell_economy_scenario_09_seq_msg_1" xmi:type="uml:Message"/>
+        <message name="confirm_evidence_links" messageSort="synchCall" sendEvent="_bell_economy_scenario_09_seq_msg_2_send" receiveEvent="_bell_economy_scenario_09_seq_msg_2_receive" xmi:id="_bell_economy_scenario_09_seq_msg_2" xmi:type="uml:Message"/>
+        <message name="Загрузить актуальные данные" messageSort="synchCall" sendEvent="_bell_economy_scenario_09_seq_msg_3_send" receiveEvent="_bell_economy_scenario_09_seq_msg_3_receive" xmi:id="_bell_economy_scenario_09_seq_msg_3" xmi:type="uml:Message"/>
+        <message name="Сохранить связи без проводок" messageSort="synchCall" sendEvent="_bell_economy_scenario_09_seq_msg_4_send" receiveEvent="_bell_economy_scenario_09_seq_msg_4_receive" xmi:id="_bell_economy_scenario_09_seq_msg_4" xmi:type="uml:Message"/>
+        <message name="Вернуть подтверждённый результат" messageSort="reply" sendEvent="_bell_economy_scenario_09_seq_msg_5_send" receiveEvent="_bell_economy_scenario_09_seq_msg_5_receive" xmi:id="_bell_economy_scenario_09_seq_msg_5" xmi:type="uml:Message"/>
+        <message name="Вернуть состояние и причины" messageSort="reply" sendEvent="_bell_economy_scenario_09_seq_msg_6_send" receiveEvent="_bell_economy_scenario_09_seq_msg_6_receive" xmi:id="_bell_economy_scenario_09_seq_msg_6" xmi:type="uml:Message"/>
+        <message name="Показать итог" messageSort="reply" sendEvent="_bell_economy_scenario_09_seq_msg_7_send" receiveEvent="_bell_economy_scenario_09_seq_msg_7_receive" xmi:id="_bell_economy_scenario_09_seq_msg_7" xmi:type="uml:Message"/>
+      </ownedBehavior>
+      <ownedBehavior name="Деятельность" xmi:id="_bell_economy_scenario_09_act" xmi:type="uml:Activity">
+        <node xmi:id="_bell_economy_scenario_09_act_s" xmi:type="uml:InitialNode"/>
+        <node name="Проверить покупку и документы" xmi:id="_bell_economy_scenario_09_act_a" xmi:type="uml:OpaqueAction"/>
+        <node name="Выбор однозначен?" xmi:id="_bell_economy_scenario_09_act_b" xmi:type="uml:DecisionNode"/>
+        <node name="Сохранить связи без проводок" xmi:id="_bell_economy_scenario_09_act_c" xmi:type="uml:OpaqueAction"/>
+        <node name="Показать кандидатов и сохранить исходные документы" xmi:id="_bell_economy_scenario_09_act_d" xmi:type="uml:OpaqueAction"/>
+        <node xmi:id="_bell_economy_scenario_09_act_t" xmi:type="uml:ActivityFinalNode"/>
+        <node xmi:id="_bell_economy_scenario_09_act_f" xmi:type="uml:ActivityFinalNode"/>
+        <edge source="_bell_economy_scenario_09_act_s" target="_bell_economy_scenario_09_act_a" xmi:id="_bell_economy_scenario_09_act_flow_1" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_economy_scenario_09_act_a" target="_bell_economy_scenario_09_act_b" xmi:id="_bell_economy_scenario_09_act_flow_2" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_economy_scenario_09_act_b" target="_bell_economy_scenario_09_act_c" xmi:id="_bell_economy_scenario_09_act_flow_3" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_economy_scenario_09_act_flow_3_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Да</body>
+          </guard>
+        </edge>
+        <edge source="_bell_economy_scenario_09_act_b" target="_bell_economy_scenario_09_act_d" xmi:id="_bell_economy_scenario_09_act_flow_4" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_economy_scenario_09_act_flow_4_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Требуется выбор</body>
+          </guard>
+        </edge>
+        <edge source="_bell_economy_scenario_09_act_c" target="_bell_economy_scenario_09_act_t" xmi:id="_bell_economy_scenario_09_act_flow_5" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_economy_scenario_09_act_d" target="_bell_economy_scenario_09_act_f" xmi:id="_bell_economy_scenario_09_act_flow_6" xmi:type="uml:ControlFlow"/>
+      </ownedBehavior>
+    </packagedElement>
+    <packagedElement name="UC-11 · Распределить платёж и провести назначение" xmi:id="_bell_economy_scenario_11" xmi:type="uml:UseCase">
+      <ownedBehavior name="Последовательность" xmi:id="_bell_economy_scenario_11_seq" xmi:type="uml:Interaction">
+        <ownedAttribute name="Пользователь" type="_bell_use_case_behaviors_user" xmi:id="_bell_economy_scenario_11_seq_actor" xmi:type="uml:Property"/>
+        <lifeline name="Пользователь" represents="_bell_economy_scenario_11_seq_actor" xmi:id="_bell_economy_scenario_11_seq_life_U" xmi:type="uml:Lifeline"/>
+        <lifeline name="Окно Белладоны" xmi:id="_bell_economy_scenario_11_seq_life_G" xmi:type="uml:Lifeline"/>
+        <lifeline name="Прикладной слой" xmi:id="_bell_economy_scenario_11_seq_life_A" xmi:type="uml:Lifeline"/>
+        <lifeline name="SQLite" xmi:id="_bell_economy_scenario_11_seq_life_D" xmi:type="uml:Lifeline"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_1" covered="_bell_economy_scenario_11_seq_life_U" xmi:id="_bell_economy_scenario_11_seq_msg_1_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_1" covered="_bell_economy_scenario_11_seq_life_G" xmi:id="_bell_economy_scenario_11_seq_msg_1_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_2" covered="_bell_economy_scenario_11_seq_life_G" xmi:id="_bell_economy_scenario_11_seq_msg_2_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_2" covered="_bell_economy_scenario_11_seq_life_A" xmi:id="_bell_economy_scenario_11_seq_msg_2_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_3" covered="_bell_economy_scenario_11_seq_life_A" xmi:id="_bell_economy_scenario_11_seq_msg_3_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_3" covered="_bell_economy_scenario_11_seq_life_D" xmi:id="_bell_economy_scenario_11_seq_msg_3_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_4" covered="_bell_economy_scenario_11_seq_life_A" xmi:id="_bell_economy_scenario_11_seq_msg_4_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_4" covered="_bell_economy_scenario_11_seq_life_D" xmi:id="_bell_economy_scenario_11_seq_msg_4_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_5" covered="_bell_economy_scenario_11_seq_life_D" xmi:id="_bell_economy_scenario_11_seq_msg_5_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_5" covered="_bell_economy_scenario_11_seq_life_A" xmi:id="_bell_economy_scenario_11_seq_msg_5_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_6" covered="_bell_economy_scenario_11_seq_life_A" xmi:id="_bell_economy_scenario_11_seq_msg_6_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_6" covered="_bell_economy_scenario_11_seq_life_G" xmi:id="_bell_economy_scenario_11_seq_msg_6_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_7" covered="_bell_economy_scenario_11_seq_life_G" xmi:id="_bell_economy_scenario_11_seq_msg_7_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_11_seq_msg_7" covered="_bell_economy_scenario_11_seq_life_U" xmi:id="_bell_economy_scenario_11_seq_msg_7_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <message name="Подтверждает суммы и назначение" messageSort="synchCall" sendEvent="_bell_economy_scenario_11_seq_msg_1_send" receiveEvent="_bell_economy_scenario_11_seq_msg_1_receive" xmi:id="_bell_economy_scenario_11_seq_msg_1" xmi:type="uml:Message"/>
+        <message name="confirm_settlement" messageSort="synchCall" sendEvent="_bell_economy_scenario_11_seq_msg_2_send" receiveEvent="_bell_economy_scenario_11_seq_msg_2_receive" xmi:id="_bell_economy_scenario_11_seq_msg_2" xmi:type="uml:Message"/>
+        <message name="Загрузить актуальные данные" messageSort="synchCall" sendEvent="_bell_economy_scenario_11_seq_msg_3_send" receiveEvent="_bell_economy_scenario_11_seq_msg_3_receive" xmi:id="_bell_economy_scenario_11_seq_msg_3" xmi:type="uml:Message"/>
+        <message name="Погасить и применить политику книги" messageSort="synchCall" sendEvent="_bell_economy_scenario_11_seq_msg_4_send" receiveEvent="_bell_economy_scenario_11_seq_msg_4_receive" xmi:id="_bell_economy_scenario_11_seq_msg_4" xmi:type="uml:Message"/>
+        <message name="Вернуть подтверждённый результат" messageSort="reply" sendEvent="_bell_economy_scenario_11_seq_msg_5_send" receiveEvent="_bell_economy_scenario_11_seq_msg_5_receive" xmi:id="_bell_economy_scenario_11_seq_msg_5" xmi:type="uml:Message"/>
+        <message name="Вернуть состояние и причины" messageSort="reply" sendEvent="_bell_economy_scenario_11_seq_msg_6_send" receiveEvent="_bell_economy_scenario_11_seq_msg_6_receive" xmi:id="_bell_economy_scenario_11_seq_msg_6" xmi:type="uml:Message"/>
+        <message name="Показать итог" messageSort="reply" sendEvent="_bell_economy_scenario_11_seq_msg_7_send" receiveEvent="_bell_economy_scenario_11_seq_msg_7_receive" xmi:id="_bell_economy_scenario_11_seq_msg_7" xmi:type="uml:Message"/>
+      </ownedBehavior>
+      <ownedBehavior name="Деятельность" xmi:id="_bell_economy_scenario_11_act" xmi:type="uml:Activity">
+        <node xmi:id="_bell_economy_scenario_11_act_s" xmi:type="uml:InitialNode"/>
+        <node name="Проверить версии, обе суммы и периоды" xmi:id="_bell_economy_scenario_11_act_a" xmi:type="uml:OpaqueAction"/>
+        <node name="Обе суммы доступны?" xmi:id="_bell_economy_scenario_11_act_b" xmi:type="uml:DecisionNode"/>
+        <node name="Погасить и применить политику книги" xmi:id="_bell_economy_scenario_11_act_c" xmi:type="uml:OpaqueAction"/>
+        <node name="Показать предел или закрытый период" xmi:id="_bell_economy_scenario_11_act_d" xmi:type="uml:OpaqueAction"/>
+        <node xmi:id="_bell_economy_scenario_11_act_t" xmi:type="uml:ActivityFinalNode"/>
+        <node xmi:id="_bell_economy_scenario_11_act_f" xmi:type="uml:ActivityFinalNode"/>
+        <edge source="_bell_economy_scenario_11_act_s" target="_bell_economy_scenario_11_act_a" xmi:id="_bell_economy_scenario_11_act_flow_1" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_economy_scenario_11_act_a" target="_bell_economy_scenario_11_act_b" xmi:id="_bell_economy_scenario_11_act_flow_2" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_economy_scenario_11_act_b" target="_bell_economy_scenario_11_act_c" xmi:id="_bell_economy_scenario_11_act_flow_3" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_economy_scenario_11_act_flow_3_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Допустимо</body>
+          </guard>
+        </edge>
+        <edge source="_bell_economy_scenario_11_act_b" target="_bell_economy_scenario_11_act_d" xmi:id="_bell_economy_scenario_11_act_flow_4" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_economy_scenario_11_act_flow_4_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Отказ</body>
+          </guard>
+        </edge>
+        <edge source="_bell_economy_scenario_11_act_c" target="_bell_economy_scenario_11_act_t" xmi:id="_bell_economy_scenario_11_act_flow_5" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_economy_scenario_11_act_d" target="_bell_economy_scenario_11_act_f" xmi:id="_bell_economy_scenario_11_act_flow_6" xmi:type="uml:ControlFlow"/>
+      </ownedBehavior>
+    </packagedElement>
+    <packagedElement name="UC-15 · Подтвердить собственный перевод" xmi:id="_bell_economy_scenario_15" xmi:type="uml:UseCase">
+      <ownedBehavior name="Последовательность" xmi:id="_bell_economy_scenario_15_seq" xmi:type="uml:Interaction">
+        <ownedAttribute name="Пользователь" type="_bell_use_case_behaviors_user" xmi:id="_bell_economy_scenario_15_seq_actor" xmi:type="uml:Property"/>
+        <lifeline name="Пользователь" represents="_bell_economy_scenario_15_seq_actor" xmi:id="_bell_economy_scenario_15_seq_life_U" xmi:type="uml:Lifeline"/>
+        <lifeline name="Окно Белладоны" xmi:id="_bell_economy_scenario_15_seq_life_G" xmi:type="uml:Lifeline"/>
+        <lifeline name="Прикладной слой" xmi:id="_bell_economy_scenario_15_seq_life_A" xmi:type="uml:Lifeline"/>
+        <lifeline name="SQLite" xmi:id="_bell_economy_scenario_15_seq_life_D" xmi:type="uml:Lifeline"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_1" covered="_bell_economy_scenario_15_seq_life_U" xmi:id="_bell_economy_scenario_15_seq_msg_1_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_1" covered="_bell_economy_scenario_15_seq_life_G" xmi:id="_bell_economy_scenario_15_seq_msg_1_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_2" covered="_bell_economy_scenario_15_seq_life_G" xmi:id="_bell_economy_scenario_15_seq_msg_2_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_2" covered="_bell_economy_scenario_15_seq_life_A" xmi:id="_bell_economy_scenario_15_seq_msg_2_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_3" covered="_bell_economy_scenario_15_seq_life_A" xmi:id="_bell_economy_scenario_15_seq_msg_3_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_3" covered="_bell_economy_scenario_15_seq_life_D" xmi:id="_bell_economy_scenario_15_seq_msg_3_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_4" covered="_bell_economy_scenario_15_seq_life_A" xmi:id="_bell_economy_scenario_15_seq_msg_4_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_4" covered="_bell_economy_scenario_15_seq_life_D" xmi:id="_bell_economy_scenario_15_seq_msg_4_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_5" covered="_bell_economy_scenario_15_seq_life_D" xmi:id="_bell_economy_scenario_15_seq_msg_5_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_5" covered="_bell_economy_scenario_15_seq_life_A" xmi:id="_bell_economy_scenario_15_seq_msg_5_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_6" covered="_bell_economy_scenario_15_seq_life_A" xmi:id="_bell_economy_scenario_15_seq_msg_6_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_6" covered="_bell_economy_scenario_15_seq_life_G" xmi:id="_bell_economy_scenario_15_seq_msg_6_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_7" covered="_bell_economy_scenario_15_seq_life_G" xmi:id="_bell_economy_scenario_15_seq_msg_7_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_15_seq_msg_7" covered="_bell_economy_scenario_15_seq_life_U" xmi:id="_bell_economy_scenario_15_seq_msg_7_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <message name="Выбирает стороны и подтверждает перевод" messageSort="synchCall" sendEvent="_bell_economy_scenario_15_seq_msg_1_send" receiveEvent="_bell_economy_scenario_15_seq_msg_1_receive" xmi:id="_bell_economy_scenario_15_seq_msg_1" xmi:type="uml:Message"/>
+        <message name="confirm_own_transfer" messageSort="synchCall" sendEvent="_bell_economy_scenario_15_seq_msg_2_send" receiveEvent="_bell_economy_scenario_15_seq_msg_2_receive" xmi:id="_bell_economy_scenario_15_seq_msg_2" xmi:type="uml:Message"/>
+        <message name="Загрузить актуальные данные" messageSort="synchCall" sendEvent="_bell_economy_scenario_15_seq_msg_3_send" receiveEvent="_bell_economy_scenario_15_seq_msg_3_receive" xmi:id="_bell_economy_scenario_15_seq_msg_3" xmi:type="uml:Message"/>
+        <message name="Провести стороны через деньги в пути" messageSort="synchCall" sendEvent="_bell_economy_scenario_15_seq_msg_4_send" receiveEvent="_bell_economy_scenario_15_seq_msg_4_receive" xmi:id="_bell_economy_scenario_15_seq_msg_4" xmi:type="uml:Message"/>
+        <message name="Вернуть подтверждённый результат" messageSort="reply" sendEvent="_bell_economy_scenario_15_seq_msg_5_send" receiveEvent="_bell_economy_scenario_15_seq_msg_5_receive" xmi:id="_bell_economy_scenario_15_seq_msg_5" xmi:type="uml:Message"/>
+        <message name="Вернуть состояние и причины" messageSort="reply" sendEvent="_bell_economy_scenario_15_seq_msg_6_send" receiveEvent="_bell_economy_scenario_15_seq_msg_6_receive" xmi:id="_bell_economy_scenario_15_seq_msg_6" xmi:type="uml:Message"/>
+        <message name="Показать итог" messageSort="reply" sendEvent="_bell_economy_scenario_15_seq_msg_7_send" receiveEvent="_bell_economy_scenario_15_seq_msg_7_receive" xmi:id="_bell_economy_scenario_15_seq_msg_7" xmi:type="uml:Message"/>
+      </ownedBehavior>
+      <ownedBehavior name="Деятельность" xmi:id="_bell_economy_scenario_15_act" xmi:type="uml:Activity">
+        <node xmi:id="_bell_economy_scenario_15_act_s" xmi:type="uml:InitialNode"/>
+        <node name="Проверить счета, даты и суммы" xmi:id="_bell_economy_scenario_15_act_a" xmi:type="uml:OpaqueAction"/>
+        <node name="Перевод подтверждён?" xmi:id="_bell_economy_scenario_15_act_b" xmi:type="uml:DecisionNode"/>
+        <node name="Провести стороны через деньги в пути" xmi:id="_bell_economy_scenario_15_act_c" xmi:type="uml:OpaqueAction"/>
+        <node name="Сохранить операции на рассмотрении" xmi:id="_bell_economy_scenario_15_act_d" xmi:type="uml:OpaqueAction"/>
+        <node xmi:id="_bell_economy_scenario_15_act_t" xmi:type="uml:ActivityFinalNode"/>
+        <node xmi:id="_bell_economy_scenario_15_act_f" xmi:type="uml:ActivityFinalNode"/>
+        <edge source="_bell_economy_scenario_15_act_s" target="_bell_economy_scenario_15_act_a" xmi:id="_bell_economy_scenario_15_act_flow_1" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_economy_scenario_15_act_a" target="_bell_economy_scenario_15_act_b" xmi:id="_bell_economy_scenario_15_act_flow_2" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_economy_scenario_15_act_b" target="_bell_economy_scenario_15_act_c" xmi:id="_bell_economy_scenario_15_act_flow_3" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_economy_scenario_15_act_flow_3_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Да</body>
+          </guard>
+        </edge>
+        <edge source="_bell_economy_scenario_15_act_b" target="_bell_economy_scenario_15_act_d" xmi:id="_bell_economy_scenario_15_act_flow_4" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_economy_scenario_15_act_flow_4_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Нет</body>
+          </guard>
+        </edge>
+        <edge source="_bell_economy_scenario_15_act_c" target="_bell_economy_scenario_15_act_t" xmi:id="_bell_economy_scenario_15_act_flow_5" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_economy_scenario_15_act_d" target="_bell_economy_scenario_15_act_f" xmi:id="_bell_economy_scenario_15_act_flow_6" xmi:type="uml:ControlFlow"/>
+      </ownedBehavior>
+    </packagedElement>
+    <packagedElement name="UC-16 · Подтвердить возврат" xmi:id="_bell_economy_scenario_16" xmi:type="uml:UseCase">
+      <ownedBehavior name="Последовательность" xmi:id="_bell_economy_scenario_16_seq" xmi:type="uml:Interaction">
+        <ownedAttribute name="Пользователь" type="_bell_use_case_behaviors_user" xmi:id="_bell_economy_scenario_16_seq_actor" xmi:type="uml:Property"/>
+        <lifeline name="Пользователь" represents="_bell_economy_scenario_16_seq_actor" xmi:id="_bell_economy_scenario_16_seq_life_U" xmi:type="uml:Lifeline"/>
+        <lifeline name="Окно Белладоны" xmi:id="_bell_economy_scenario_16_seq_life_G" xmi:type="uml:Lifeline"/>
+        <lifeline name="Прикладной слой" xmi:id="_bell_economy_scenario_16_seq_life_A" xmi:type="uml:Lifeline"/>
+        <lifeline name="SQLite" xmi:id="_bell_economy_scenario_16_seq_life_D" xmi:type="uml:Lifeline"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_1" covered="_bell_economy_scenario_16_seq_life_U" xmi:id="_bell_economy_scenario_16_seq_msg_1_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_1" covered="_bell_economy_scenario_16_seq_life_G" xmi:id="_bell_economy_scenario_16_seq_msg_1_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_2" covered="_bell_economy_scenario_16_seq_life_G" xmi:id="_bell_economy_scenario_16_seq_msg_2_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_2" covered="_bell_economy_scenario_16_seq_life_A" xmi:id="_bell_economy_scenario_16_seq_msg_2_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_3" covered="_bell_economy_scenario_16_seq_life_A" xmi:id="_bell_economy_scenario_16_seq_msg_3_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_3" covered="_bell_economy_scenario_16_seq_life_D" xmi:id="_bell_economy_scenario_16_seq_msg_3_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_4" covered="_bell_economy_scenario_16_seq_life_A" xmi:id="_bell_economy_scenario_16_seq_msg_4_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_4" covered="_bell_economy_scenario_16_seq_life_D" xmi:id="_bell_economy_scenario_16_seq_msg_4_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_5" covered="_bell_economy_scenario_16_seq_life_D" xmi:id="_bell_economy_scenario_16_seq_msg_5_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_5" covered="_bell_economy_scenario_16_seq_life_A" xmi:id="_bell_economy_scenario_16_seq_msg_5_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_6" covered="_bell_economy_scenario_16_seq_life_A" xmi:id="_bell_economy_scenario_16_seq_msg_6_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_6" covered="_bell_economy_scenario_16_seq_life_G" xmi:id="_bell_economy_scenario_16_seq_msg_6_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_7" covered="_bell_economy_scenario_16_seq_life_G" xmi:id="_bell_economy_scenario_16_seq_msg_7_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_economy_scenario_16_seq_msg_7" covered="_bell_economy_scenario_16_seq_life_U" xmi:id="_bell_economy_scenario_16_seq_msg_7_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <message name="Подтверждает счета и сумму возврата" messageSort="synchCall" sendEvent="_bell_economy_scenario_16_seq_msg_1_send" receiveEvent="_bell_economy_scenario_16_seq_msg_1_receive" xmi:id="_bell_economy_scenario_16_seq_msg_1" xmi:type="uml:Message"/>
+        <message name="confirm_refund" messageSort="synchCall" sendEvent="_bell_economy_scenario_16_seq_msg_2_send" receiveEvent="_bell_economy_scenario_16_seq_msg_2_receive" xmi:id="_bell_economy_scenario_16_seq_msg_2" xmi:type="uml:Message"/>
+        <message name="Загрузить актуальные данные" messageSort="synchCall" sendEvent="_bell_economy_scenario_16_seq_msg_3_send" receiveEvent="_bell_economy_scenario_16_seq_msg_3_receive" xmi:id="_bell_economy_scenario_16_seq_msg_3" xmi:type="uml:Message"/>
+        <message name="Провести возврат датой зачисления" messageSort="synchCall" sendEvent="_bell_economy_scenario_16_seq_msg_4_send" receiveEvent="_bell_economy_scenario_16_seq_msg_4_receive" xmi:id="_bell_economy_scenario_16_seq_msg_4" xmi:type="uml:Message"/>
+        <message name="Вернуть подтверждённый результат" messageSort="reply" sendEvent="_bell_economy_scenario_16_seq_msg_5_send" receiveEvent="_bell_economy_scenario_16_seq_msg_5_receive" xmi:id="_bell_economy_scenario_16_seq_msg_5" xmi:type="uml:Message"/>
+        <message name="Вернуть состояние и причины" messageSort="reply" sendEvent="_bell_economy_scenario_16_seq_msg_6_send" receiveEvent="_bell_economy_scenario_16_seq_msg_6_receive" xmi:id="_bell_economy_scenario_16_seq_msg_6" xmi:type="uml:Message"/>
+        <message name="Показать итог" messageSort="reply" sendEvent="_bell_economy_scenario_16_seq_msg_7_send" receiveEvent="_bell_economy_scenario_16_seq_msg_7_receive" xmi:id="_bell_economy_scenario_16_seq_msg_7" xmi:type="uml:Message"/>
+      </ownedBehavior>
+      <ownedBehavior name="Деятельность" xmi:id="_bell_economy_scenario_16_act" xmi:type="uml:Activity">
+        <node xmi:id="_bell_economy_scenario_16_act_s" xmi:type="uml:InitialNode"/>
+        <node name="Проверить зачисление и основание" xmi:id="_bell_economy_scenario_16_act_a" xmi:type="uml:OpaqueAction"/>
+        <node name="Счета определены?" xmi:id="_bell_economy_scenario_16_act_b" xmi:type="uml:DecisionNode"/>
+        <node name="Провести возврат датой зачисления" xmi:id="_bell_economy_scenario_16_act_c" xmi:type="uml:OpaqueAction"/>
+        <node name="Предложить указать счёт и сумму" xmi:id="_bell_economy_scenario_16_act_d" xmi:type="uml:OpaqueAction"/>
+        <node xmi:id="_bell_economy_scenario_16_act_t" xmi:type="uml:ActivityFinalNode"/>
+        <node xmi:id="_bell_economy_scenario_16_act_f" xmi:type="uml:ActivityFinalNode"/>
+        <edge source="_bell_economy_scenario_16_act_s" target="_bell_economy_scenario_16_act_a" xmi:id="_bell_economy_scenario_16_act_flow_1" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_economy_scenario_16_act_a" target="_bell_economy_scenario_16_act_b" xmi:id="_bell_economy_scenario_16_act_flow_2" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_economy_scenario_16_act_b" target="_bell_economy_scenario_16_act_c" xmi:id="_bell_economy_scenario_16_act_flow_3" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_economy_scenario_16_act_flow_3_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Да</body>
+          </guard>
+        </edge>
+        <edge source="_bell_economy_scenario_16_act_b" target="_bell_economy_scenario_16_act_d" xmi:id="_bell_economy_scenario_16_act_flow_4" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_economy_scenario_16_act_flow_4_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Требуется выбор</body>
+          </guard>
+        </edge>
+        <edge source="_bell_economy_scenario_16_act_c" target="_bell_economy_scenario_16_act_t" xmi:id="_bell_economy_scenario_16_act_flow_5" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_economy_scenario_16_act_d" target="_bell_economy_scenario_16_act_f" xmi:id="_bell_economy_scenario_16_act_flow_6" xmi:type="uml:ControlFlow"/>
+      </ownedBehavior>
+    </packagedElement>
+  </packagedElement>
+  <packagedElement name="Целевая модель · свидетельства, экономика и книга" xmi:id="_bell_economy" xmi:type="uml:Package">
+    <packagedElement name="Исходная запись" xmi:id="_bell_economy_source" xmi:type="uml:Class"/>
+    <packagedElement name="Чек" xmi:id="_bell_economy_receipt" xmi:type="uml:Class"/>
+    <packagedElement name="Позиция чека" xmi:id="_bell_economy_receipt_item" xmi:type="uml:Class"/>
+    <packagedElement name="Форма расчёта" xmi:id="_bell_economy_settlement_form" xmi:type="uml:Class"/>
+    <packagedElement name="Выписка" xmi:id="_bell_economy_statement" xmi:type="uml:Class"/>
+    <packagedElement name="Строка выписки" xmi:id="_bell_economy_entry" xmi:type="uml:Class"/>
+    <packagedElement name="Приобретение" xmi:id="_bell_economy_purchase" xmi:type="uml:Class"/>
+    <packagedElement name="Состав приобретения" xmi:id="_bell_economy_purchase_item" xmi:type="uml:Class"/>
+    <packagedElement name="Обязательство" xmi:id="_bell_economy_obligation" xmi:type="uml:Class"/>
+    <packagedElement name="Платёж" xmi:id="_bell_economy_payment" xmi:type="uml:Class"/>
+    <packagedElement name="Перевод" xmi:id="_bell_economy_transfer" xmi:type="uml:Class"/>
+    <packagedElement name="Возврат" xmi:id="_bell_economy_refund" xmi:type="uml:Class"/>
+    <packagedElement name="Книга" xmi:id="_bell_economy_book" xmi:type="uml:Class"/>
+    <packagedElement name="Транзакция" xmi:id="_bell_economy_transaction" xmi:type="uml:Class"/>
+    <packagedElement name="Проводка" xmi:id="_bell_economy_posting" xmi:type="uml:Class"/>
+    <packagedElement name="Счёт книги" xmi:id="_bell_economy_account" xmi:type="uml:Class"/>
+    <packagedElement name="содержит" memberEnd="_bell_economy_rel_0_a _bell_economy_rel_0_b" xmi:id="_bell_economy_rel_0" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_receipt" association="_bell_economy_rel_0" xmi:id="_bell_economy_rel_0_a" xmi:type="uml:Property"><lowerValue value="1" xmi:id="_bell_economy_rel_0_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_0_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_receipt_item" association="_bell_economy_rel_0" xmi:id="_bell_economy_rel_0_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_0_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_0_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="содержит" memberEnd="_bell_economy_rel_1_a _bell_economy_rel_1_b" xmi:id="_bell_economy_rel_1" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_receipt" association="_bell_economy_rel_1" xmi:id="_bell_economy_rel_1_a" xmi:type="uml:Property"><lowerValue value="1" xmi:id="_bell_economy_rel_1_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_1_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_settlement_form" association="_bell_economy_rel_1" xmi:id="_bell_economy_rel_1_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_1_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_1_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="подтверждает" memberEnd="_bell_economy_rel_2_a _bell_economy_rel_2_b" xmi:id="_bell_economy_rel_2" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_statement" association="_bell_economy_rel_2" xmi:id="_bell_economy_rel_2_a" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_2_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_2_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_entry" association="_bell_economy_rel_2" xmi:id="_bell_economy_rel_2_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_2_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_2_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="свидетельство" memberEnd="_bell_economy_rel_3_a _bell_economy_rel_3_b" xmi:id="_bell_economy_rel_3" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_receipt_item" association="_bell_economy_rel_3" xmi:id="_bell_economy_rel_3_a" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_3_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_3_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_purchase_item" association="_bell_economy_rel_3" xmi:id="_bell_economy_rel_3_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_3_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_3_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="свидетельство" memberEnd="_bell_economy_rel_4_a _bell_economy_rel_4_b" xmi:id="_bell_economy_rel_4" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_receipt" association="_bell_economy_rel_4" xmi:id="_bell_economy_rel_4_a" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_4_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_4_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_purchase" association="_bell_economy_rel_4" xmi:id="_bell_economy_rel_4_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_4_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_4_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="подтверждает" memberEnd="_bell_economy_rel_5_a _bell_economy_rel_5_b" xmi:id="_bell_economy_rel_5" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_entry" association="_bell_economy_rel_5" xmi:id="_bell_economy_rel_5_a" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_5_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_5_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_payment" association="_bell_economy_rel_5" xmi:id="_bell_economy_rel_5_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_5_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_5_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="содержит" memberEnd="_bell_economy_rel_6_a _bell_economy_rel_6_b" xmi:id="_bell_economy_rel_6" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_purchase" association="_bell_economy_rel_6" xmi:id="_bell_economy_rel_6_a" xmi:type="uml:Property"><lowerValue value="1" xmi:id="_bell_economy_rel_6_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_6_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_purchase_item" association="_bell_economy_rel_6" xmi:id="_bell_economy_rel_6_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_6_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_6_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="основание" memberEnd="_bell_economy_rel_7_a _bell_economy_rel_7_b" xmi:id="_bell_economy_rel_7" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_purchase" association="_bell_economy_rel_7" xmi:id="_bell_economy_rel_7_a" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_7_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_7_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_obligation" association="_bell_economy_rel_7" xmi:id="_bell_economy_rel_7_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_7_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_7_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="погашение с суммой" memberEnd="_bell_economy_rel_8_a _bell_economy_rel_8_b" xmi:id="_bell_economy_rel_8" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_obligation" association="_bell_economy_rel_8" xmi:id="_bell_economy_rel_8_a" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_8_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_8_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_payment" association="_bell_economy_rel_8" xmi:id="_bell_economy_rel_8_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_8_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_8_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="сторона" memberEnd="_bell_economy_rel_9_a _bell_economy_rel_9_b" xmi:id="_bell_economy_rel_9" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_payment" association="_bell_economy_rel_9" xmi:id="_bell_economy_rel_9_a" xmi:type="uml:Property"><lowerValue value="1" xmi:id="_bell_economy_rel_9_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="2" xmi:id="_bell_economy_rel_9_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_transfer" association="_bell_economy_rel_9" xmi:id="_bell_economy_rel_9_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_9_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_9_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="зачисление" memberEnd="_bell_economy_rel_10_a _bell_economy_rel_10_b" xmi:id="_bell_economy_rel_10" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_payment" association="_bell_economy_rel_10" xmi:id="_bell_economy_rel_10_a" xmi:type="uml:Property"><lowerValue value="1" xmi:id="_bell_economy_rel_10_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_10_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_refund" association="_bell_economy_rel_10" xmi:id="_bell_economy_rel_10_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_10_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_10_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="основание" memberEnd="_bell_economy_rel_11_a _bell_economy_rel_11_b" xmi:id="_bell_economy_rel_11" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_refund" association="_bell_economy_rel_11" xmi:id="_bell_economy_rel_11_a" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_11_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_11_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_purchase" association="_bell_economy_rel_11" xmi:id="_bell_economy_rel_11_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_11_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_11_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="журнал" memberEnd="_bell_economy_rel_12_a _bell_economy_rel_12_b" xmi:id="_bell_economy_rel_12" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_book" association="_bell_economy_rel_12" xmi:id="_bell_economy_rel_12_a" xmi:type="uml:Property"><lowerValue value="1" xmi:id="_bell_economy_rel_12_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_12_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_transaction" association="_bell_economy_rel_12" xmi:id="_bell_economy_rel_12_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_12_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_12_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="проводки" memberEnd="_bell_economy_rel_13_a _bell_economy_rel_13_b" xmi:id="_bell_economy_rel_13" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_transaction" association="_bell_economy_rel_13" xmi:id="_bell_economy_rel_13_a" xmi:type="uml:Property"><lowerValue value="1" xmi:id="_bell_economy_rel_13_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_13_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_posting" association="_bell_economy_rel_13" xmi:id="_bell_economy_rel_13_b" xmi:type="uml:Property"><lowerValue value="2" xmi:id="_bell_economy_rel_13_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_13_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="по счёту" memberEnd="_bell_economy_rel_14_a _bell_economy_rel_14_b" xmi:id="_bell_economy_rel_14" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_posting" association="_bell_economy_rel_14" xmi:id="_bell_economy_rel_14_a" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_14_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_14_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_account" association="_bell_economy_rel_14" xmi:id="_bell_economy_rel_14_b" xmi:type="uml:Property"><lowerValue value="1" xmi:id="_bell_economy_rel_14_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="1" xmi:id="_bell_economy_rel_14_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+    <packagedElement name="основание признания" memberEnd="_bell_economy_rel_15_a _bell_economy_rel_15_b" xmi:id="_bell_economy_rel_15" xmi:type="uml:Association">
+      <ownedEnd type="_bell_economy_payment" association="_bell_economy_rel_15" xmi:id="_bell_economy_rel_15_a" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_15_a_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_15_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+      <ownedEnd type="_bell_economy_transaction" association="_bell_economy_rel_15" xmi:id="_bell_economy_rel_15_b" xmi:type="uml:Property"><lowerValue value="0" xmi:id="_bell_economy_rel_15_b_lo" xmi:type="uml:LiteralInteger"/><upperValue value="*" xmi:id="_bell_economy_rel_15_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/></ownedEnd>
+    </packagedElement>
+  </packagedElement>
 </uml:Model>
