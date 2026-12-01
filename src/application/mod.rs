@@ -7,6 +7,8 @@ mod evidence;
 pub use evidence::{
     DocumentSourceView, ReceiptDocumentView, ReceiptItemView, ReceiptSettlementView,
 };
+mod purchases;
+pub use purchases::{PurchaseDraft, PurchaseEvidence, PurchaseEvidenceDraft, PurchaseView};
 mod reminders;
 pub use reminders::{NotificationSink, ReminderSchedule, SchedulePreview, system_timezone};
 mod anytype_sync;

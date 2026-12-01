@@ -42,6 +42,10 @@ enum Command {
     ReminderAction,
 
     Init,
+    Purchases {
+        #[command(subcommand)]
+        command: Purchases,
+    },
     Documents {
         #[command(subcommand)]
         command: Documents,
@@ -57,6 +61,21 @@ enum Command {
     Sync {
         #[command(subcommand)]
         command: Sync,
+    },
+}
+
+#[derive(Subcommand)]
+enum Purchases {
+    List,
+    Record {
+        #[arg(long)]
+        input: PathBuf,
+    },
+    LinkEvidence {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        input: PathBuf,
     },
 }
 
@@ -182,6 +201,7 @@ async fn execute(cli: Cli) -> Result<Value> {
         Command::ReminderAction => Err(Error::DesktopUnavailable),
         Command::Reminders { command } => execute_reminders(&app, command).await,
         Command::Init => Ok(json!({"schema_version": app.schema_version().await?})),
+        Command::Purchases { command } => execute_purchases(&app, command).await,
         Command::Documents {
             command: Documents::Show { id },
         } => Ok(serde_json::to_value(app.get_document(&id).await?)?),
@@ -213,6 +233,22 @@ async fn execute(cli: Cli) -> Result<Value> {
         } => Ok(serde_json::to_value(
             app.get_sync_status(run_id.as_deref()).await?,
         )?),
+    }
+}
+
+async fn execute_purchases(app: &Application, command: Purchases) -> Result<Value> {
+    match command {
+        Purchases::List => Ok(serde_json::to_value(app.get_purchase_history().await?)?),
+        Purchases::Record { input } => {
+            let draft = serde_json::from_slice(&tokio::fs::read(input).await?)?;
+            Ok(serde_json::to_value(app.record_purchase(draft).await?)?)
+        }
+        Purchases::LinkEvidence { id, input } => {
+            let draft = serde_json::from_slice(&tokio::fs::read(input).await?)?;
+            Ok(serde_json::to_value(
+                app.confirm_evidence_links(&id, draft).await?,
+            )?)
+        }
     }
 }
 

@@ -38,6 +38,12 @@ pub enum Error {
     FnsSessionExpired,
     #[error("Аккаунт ФНС уже подключён")]
     DuplicateAccount(String),
+    #[error("Запись изменилась после открытия")]
+    RevisionConflict {
+        entity_id: String,
+        expected_revision: i64,
+        current_revision: i64,
+    },
     #[error("Не удалось выполнить операцию с данными")]
     Database(#[from] sqlx::Error),
     #[error("Не удалось применить миграции")]
@@ -81,7 +87,8 @@ impl Error {
             Self::Invalid(_)
             | Self::Json(_)
             | Self::FnsPayload { .. }
-            | Self::DuplicateAccount(_) => 2,
+            | Self::DuplicateAccount(_)
+            | Self::RevisionConflict { .. } => 2,
             Self::SyncBusy(_) => 4,
             _ => 1,
         }
@@ -91,6 +98,7 @@ impl Error {
     pub fn response(&self) -> Value {
         let code = match self {
             Self::Invalid(_) => "invalid_input",
+            Self::RevisionConflict { .. } => "revision_conflict",
             Self::ProviderStatus { .. } | Self::Http { .. } => "provider_error",
             Self::Browser(_) => "browser_authentication_error",
             Self::AccountMismatch => "account_mismatch",
@@ -113,6 +121,13 @@ impl Error {
         };
         let details = match self {
             Self::DuplicateAccount(id) => json!({"connection_id": id}),
+            Self::RevisionConflict {
+                entity_id,
+                expected_revision,
+                current_revision,
+            } => json!({
+                "entity_id": entity_id, "expected_revision": expected_revision, "current_revision": current_revision
+            }),
             Self::SyncBusy(Some(id)) => json!({"run_id": id}),
             Self::FnsDetailDiagnostics(reports) => json!({"fns_details": reports}),
             _ => json!({}),

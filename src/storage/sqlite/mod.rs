@@ -6,6 +6,7 @@ mod evidence;
 mod expenses;
 mod fns;
 mod merge;
+mod purchases;
 mod reminders;
 mod sync;
 
