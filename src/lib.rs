@@ -40,6 +40,8 @@ pub enum Error {
     Cancelled,
     #[error("Фоновая синхронизация неожиданно завершилась")]
     RunAborted,
+    #[error("Системное хранилище секрета недоступно")]
+    SecretUnavailable,
     #[error("В этом каталоге уже идёт синхронизация")]
     SyncBusy(Option<String>),
     #[error("Назначение отклонило запись")]
@@ -73,6 +75,7 @@ impl Error {
             Self::Database(_) | Self::Migration(_) => "database_error",
             Self::Task(_) => "task_error",
             Self::SyncBusy(_) => "sync_busy",
+            Self::SecretUnavailable => "secret_unavailable",
             Self::NotRunOwner => "not_run_owner",
             Self::Cancelled => "cancelled",
             Self::RunAborted => "run_aborted",
