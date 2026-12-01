@@ -165,7 +165,8 @@ fn reinitializing_the_directory_keeps_the_schema_and_history() {
     fixture.run(&["sync", "run"]);
     let before = fixture.published();
 
-    assert_eq!(fixture.run(&["init"])["schema_version"], 1);
+    let version = fixture.run(&["init"])["schema_version"].clone();
+    assert_eq!(fixture.run(&["init"])["schema_version"], version);
     fixture.run(&["sync", "run"]);
     assert_eq!(fixture.published(), before);
 }

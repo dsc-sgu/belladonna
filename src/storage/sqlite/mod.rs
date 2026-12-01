@@ -5,6 +5,7 @@ mod delivery;
 mod expenses;
 mod fns;
 mod merge;
+mod reminders;
 mod sync;
 
 use crate::application::{ConnectionView, ExpenseSummary, ExpenseView, ReceiptView, Snapshot};
