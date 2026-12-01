@@ -112,12 +112,6 @@ impl SqliteStore {
         Ok(())
     }
 
-    pub(crate) async fn fail_pending_writes(&self, run: &str) -> Result<()> {
-        sqlx::query("UPDATE sync_run_connections SET write_status = 'skipped' WHERE run_id = ? AND write_status = 'pending'")
-            .bind(run).execute(&self.pool).await?;
-        Ok(())
-    }
-
     pub(crate) async fn finish_run(&self, run: &str) -> Result<RunStatus> {
         sqlx::query(
             "WITH directions(status) AS (

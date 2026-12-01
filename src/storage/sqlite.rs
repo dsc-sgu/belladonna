@@ -83,8 +83,35 @@ impl SqliteStore {
         ).bind(from).bind(to).fetch_all(&self.pool).await?)
     }
 
-    pub(crate) async fn snapshot(&self) -> Result<Snapshot> {
+    pub(crate) async fn snapshot_for_destination(
+        &self,
+        id: &str,
+    ) -> Result<Option<(Snapshot, Option<i64>)>> {
         let mut tx = self.pool.begin().await?;
+        let checkpoint: Option<Option<i64>> = sqlx::query_scalar(
+            "SELECT last_change_seq FROM destination_checkpoints WHERE connection_id = ? AND snapshot_completed = 1"
+        ).bind(id).fetch_optional(&mut *tx).await?;
+        let latest: Option<i64> = sqlx::query_scalar("SELECT MAX(seq) FROM change_log")
+            .fetch_one(&mut *tx)
+            .await?;
+        if checkpoint == Some(latest) {
+            tx.commit().await?;
+            return Ok(None);
+        }
+        let snapshot = Self::snapshot(&mut tx).await?;
+        tx.commit().await?;
+        Ok(Some((snapshot, latest)))
+    }
+
+    pub(crate) async fn confirm_snapshot(&self, id: &str, through: Option<i64>) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO destination_checkpoints(connection_id, snapshot_completed, last_change_seq) VALUES (?, 1, ?)
+             ON CONFLICT(connection_id) DO UPDATE SET snapshot_completed = 1, last_change_seq = excluded.last_change_seq"
+        ).bind(id).bind(through).execute(&self.pool).await?;
+        Ok(())
+    }
+
+    async fn snapshot(tx: &mut Transaction<'_, Sqlite>) -> Result<Snapshot> {
         let receipts: Vec<ReceiptView> = sqlx::query_as(
             "SELECT r.id, r.reported_total_cents, r.item_total_cents,
              CASE WHEN r.item_total_cents IS NULL THEN 'insufficient_data'
@@ -98,7 +125,7 @@ impl SqliteStore {
              LEFT JOIN stores s ON s.id = r.store_id
              WHERE e.archived_at IS NULL ORDER BY r.occurred_at, r.id",
         )
-        .fetch_all(&mut *tx)
+        .fetch_all(&mut **tx)
         .await?;
         let expenses: Vec<ExpenseView> = sqlx::query_as(
             "SELECT ex.id, ex.receipt_id, ex.amount_cents, ex.title, ex.expense_date, ex.quantity_decimal,
@@ -107,9 +134,8 @@ impl SqliteStore {
              WHERE e.archived_at IS NULL
              ORDER BY ex.expense_date, ex.receipt_id, ex.receipt_position, ex.id",
         )
-        .fetch_all(&mut *tx)
+        .fetch_all(&mut **tx)
         .await?;
-        tx.commit().await?;
         Ok(Snapshot {
             schema_version: 1,
             receipts,

@@ -71,10 +71,6 @@ impl Application {
             self.store
                 .set_write_result(&id, &destination.id, status, error)
                 .await?;
-            if result.is_err() {
-                self.store.fail_pending_writes(&id).await?;
-                break;
-            }
         }
         self.store.finish_run(&id).await
     }
@@ -84,6 +80,12 @@ impl Application {
             .external_scope_id
             .as_ref()
             .ok_or(Error::Invalid("Для назначения требуется путь выгрузки"))?;
-        json_file::publish(path.into(), self.store.snapshot().await?).await
+        if let Some((snapshot, through)) =
+            self.store.snapshot_for_destination(&connection.id).await?
+        {
+            json_file::publish(path.into(), snapshot).await?;
+            self.store.confirm_snapshot(&connection.id, through).await?;
+        }
+        Ok(())
     }
 }

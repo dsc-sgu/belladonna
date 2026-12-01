@@ -454,3 +454,111 @@ fn a_new_process_can_query_the_latest_run_or_its_id() {
     assert_eq!(fixture.run(&["sync", "status"]), result);
     assert_eq!(fixture.run(&["sync", "status", id]), result);
 }
+
+#[test]
+fn a_new_destination_starts_with_the_saved_history() {
+    let fixture = Fixture::new();
+    fixture.import(&archive());
+    fixture.run(&["sync", "run"]);
+    let known = fixture.published();
+
+    let new_file = fixture.temporary.path().join("second.json");
+    let destination = fixture.run(&[
+        "connections",
+        "add",
+        "json",
+        "--name",
+        "Вторая выгрузка",
+        "--output",
+        new_file.to_str().unwrap(),
+    ]);
+    fixture.run(&[
+        "connections",
+        "select",
+        destination["connection_id"].as_str().unwrap(),
+    ]);
+    fixture.run(&["sync", "run"]);
+    let new_export: Value = serde_json::from_slice(&std::fs::read(new_file).unwrap()).unwrap();
+    assert_eq!(new_export, known);
+}
+
+#[test]
+fn a_destination_that_was_not_selected_catches_up_after_selection() {
+    let fixture = Fixture::new();
+    fixture.import(&archive());
+    fixture.run(&["sync", "run"]);
+    let before = fixture.published();
+    let new_file = fixture.temporary.path().join("second.json");
+    let destination = fixture.run(&[
+        "connections",
+        "add",
+        "json",
+        "--name",
+        "Вторая выгрузка",
+        "--output",
+        new_file.to_str().unwrap(),
+    ]);
+    let new_id = destination["connection_id"].as_str().unwrap();
+    fixture.run(&["connections", "select", new_id]);
+    fixture.run(&["sync", "run"]);
+
+    let list = fixture.run(&["connections", "list"]);
+    let old_id = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["name"] == "Выгрузка")
+        .unwrap()["connection_id"]
+        .as_str()
+        .unwrap();
+    fixture.run(&["connections", "select", old_id]);
+    fixture.import(&identified_archive("next", "123"));
+    fixture.run(&["sync", "run"]);
+    let saved: Value = serde_json::from_slice(&std::fs::read(&new_file).unwrap()).unwrap();
+    assert_eq!(saved, before);
+
+    fixture.run(&["connections", "select", new_id]);
+    fixture.run(&["sync", "run"]);
+    let saved: Value = serde_json::from_slice(&std::fs::read(new_file).unwrap()).unwrap();
+    assert_eq!(saved, fixture.published());
+    assert_eq!(saved["receipts"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn one_failed_destination_does_not_stop_an_independent_destination() {
+    let fixture = Fixture::new();
+    fixture.import(&archive());
+    let path = fixture.temporary.path().join("missing/failed.json");
+    fixture.run(&[
+        "connections",
+        "add",
+        "json",
+        "--name",
+        "Аварийная выгрузка",
+        "--output",
+        path.to_str().unwrap(),
+    ]);
+    let list = fixture.run(&["connections", "list"]);
+    let ids: Vec<_> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["provider_key"] == "json")
+        .map(|row| row["connection_id"].as_str().unwrap())
+        .collect();
+    fixture.run(&["connections", "select", ids[0], ids[1]]);
+
+    let result = invoke(&fixture.temporary.path().join("data"), &["sync", "run"]);
+    assert_eq!(result.status.code(), Some(3));
+    let response: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(response["data"]["connections"][0]["write_status"], "failed");
+    assert_eq!(
+        response["data"]["connections"][1]["write_status"],
+        "succeeded"
+    );
+    assert_eq!(fixture.published()["receipts"].as_array().unwrap().len(), 1);
+    std::fs::create_dir(path.parent().unwrap()).unwrap();
+    fixture.run(&["sync", "run"]);
+    let recovered: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(recovered, fixture.published());
+}
