@@ -129,3 +129,52 @@ fn one_purchase_can_keep_four_fiscal_positions_as_evidence() {
         document
     );
 }
+
+#[test]
+fn cli_can_preview_and_confirm_an_obligation_repayment() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    let input = dir.path().join("input.json");
+    let file = input.to_str().unwrap();
+    run(data, &["init"]);
+    let party = run(data, &["counterparties", "record", "--name", "Магазин"]);
+    std::fs::write(
+        &input,
+        json!({
+            "counterparty_id": party["id"], "direction":"payable",
+            "currency_code":"RUB", "amount_minor":20_000
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let obligation = run(data, &["obligations", "record", "--input", file]);
+    std::fs::write(&input, json!({
+        "paid_on":"2026-03-28", "direction":"outgoing", "currency_code":"RUB", "amount_minor":70_000
+    }).to_string()).unwrap();
+    let payment = run(data, &["payments", "record", "--input", file]);
+    let payment_id = payment["id"].as_str().unwrap();
+    std::fs::write(
+        &input,
+        json!({
+            "command_id":"repayment", "payment_revision":1,
+            "parts":[{"kind":"repayment", "obligation_id":obligation["id"],
+                "obligation_revision":1,"amount_minor":20_000,"currency_code":"RUB"}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let settle = ["payments", "settle", "--id", payment_id, "--input", file];
+    let mut preview_command = settle.to_vec();
+    preview_command.push("--preview");
+    let preview = run(data, &preview_command);
+    assert_eq!(preview["remaining_payment_minor"], 50_000);
+    let obligation_id = obligation["id"].as_str().unwrap();
+    assert_eq!(
+        run(data, &["obligations", "show", "--id", obligation_id])["remaining_minor"],
+        20_000
+    );
+    let confirmed = run(data, &settle);
+    assert_eq!(confirmed["remaining_payment_minor"], 50_000);
+    assert_eq!(confirmed["obligations"][0]["remaining_minor"], 0);
+    assert_eq!(run(data, &settle), confirmed);
+}

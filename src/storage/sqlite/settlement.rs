@@ -1,6 +1,7 @@
 use super::{SqliteStore, new_id, timestamp};
 use crate::application::{
     ObligationDraft, ObligationView, PaymentDraft, PaymentView, SettlementDraft, SettlementOutcome,
+    SettlementPreview,
 };
 use crate::domain::economy::available_after;
 use crate::{Error, Result};
@@ -74,6 +75,17 @@ impl SqliteStore {
             .bind(draft.amount_minor).fetch_one(&self.pool).await?)
     }
 
+    pub(crate) async fn preview_settlement(
+        &self,
+        id: &str,
+        draft: &SettlementDraft,
+    ) -> Result<SettlementPreview> {
+        let mut tx = self.pool.begin().await?;
+        let preview = repayment_preview(&mut tx, id, draft).await?;
+        tx.commit().await?;
+        Ok(preview)
+    }
+
     pub(crate) async fn confirm_settlement(
         &self,
         id: &str,
@@ -122,11 +134,11 @@ fn check_revision(id: &str, expected: i64, current: i64) -> Result<()> {
     Ok(())
 }
 
-async fn apply_repayment(
+async fn repayment_preview(
     db: &mut SqliteConnection,
     id: &str,
     draft: &SettlementDraft,
-) -> Result<SettlementOutcome> {
+) -> Result<SettlementPreview> {
     let payment: PaymentView = sqlx::query_as(PAYMENT)
         .bind(id)
         .fetch_optional(&mut *db)
@@ -135,15 +147,18 @@ async fn apply_repayment(
     check_revision(id, draft.payment_revision, payment.revision)?;
     let mut remaining = payment.remaining_minor;
     let mut obligations = Vec::with_capacity(draft.parts.len());
-    let mut allocation_ids = Vec::with_capacity(draft.parts.len());
     for part in &draft.parts {
-        let obligation = read_obligation(&mut *db, &part.obligation_id).await?;
+        let mut obligation = read_obligation(&mut *db, &part.obligation_id).await?;
         check_revision(
             &obligation.id,
             part.obligation_revision,
             obligation.revision,
         )?;
-        if obligation.currency_code != payment.currency_code
+        if part
+            .currency_code
+            .as_ref()
+            .is_some_and(|code| code != &payment.currency_code)
+            || obligation.currency_code != payment.currency_code
             || obligation.direction.settlement_direction() != payment.direction
         {
             return Err(Error::Invalid(
@@ -159,26 +174,46 @@ async fn apply_repayment(
                 currency_code: payment.currency_code.clone(),
             }
         })?;
-        available_after(obligation.remaining_minor, part.amount_minor).ok_or_else(|| {
-            Error::AllocationLimit {
+        obligation.remaining_minor = available_after(obligation.remaining_minor, part.amount_minor)
+            .ok_or_else(|| Error::AllocationLimit {
                 obligation: true,
                 entity_id: obligation.id.clone(),
                 available_minor: obligation.remaining_minor,
                 requested_minor: part.amount_minor,
                 currency_code: payment.currency_code.clone(),
-            }
-        })?;
+            })?;
+        obligations.push(obligation);
+    }
+    Ok(SettlementPreview {
+        payment_id: id.to_owned(),
+        payment_revision: payment.revision,
+        available_payment_minor: payment.remaining_minor,
+        remaining_payment_minor: remaining,
+        obligations,
+    })
+}
+
+async fn apply_repayment(
+    db: &mut SqliteConnection,
+    id: &str,
+    draft: &SettlementDraft,
+) -> Result<SettlementOutcome> {
+    let preview = repayment_preview(db, id, draft).await?;
+    let mut allocation_ids = Vec::with_capacity(draft.parts.len());
+    let mut obligations = preview.obligations;
+    for (part, obligation) in draft.parts.iter().zip(&mut obligations) {
         let allocation_id = new_id();
         sqlx::query(
             "INSERT INTO settlement_allocations(id, payment_id, obligation_id, currency_code, amount_minor, confirmed_at)
              VALUES (?, ?, ?, ?, ?, ?)",
-        ).bind(&allocation_id).bind(id).bind(&obligation.id).bind(&payment.currency_code)
+        ).bind(&allocation_id).bind(id).bind(&obligation.id).bind(&obligation.currency_code)
             .bind(part.amount_minor).bind(timestamp()).execute(&mut *db).await?;
-        sqlx::query("UPDATE obligations SET revision = revision + 1 WHERE id = ?")
-            .bind(&obligation.id)
-            .execute(&mut *db)
-            .await?;
-        obligations.push(read_obligation(&mut *db, &obligation.id).await?);
+        obligation.revision = sqlx::query_scalar(
+            "UPDATE obligations SET revision = revision + 1 WHERE id = ? RETURNING revision",
+        )
+        .bind(&obligation.id)
+        .fetch_one(&mut *db)
+        .await?;
         allocation_ids.push(allocation_id);
     }
     let payment_revision = sqlx::query_scalar(
@@ -190,7 +225,7 @@ async fn apply_repayment(
     Ok(SettlementOutcome {
         payment_id: id.to_owned(),
         payment_revision,
-        remaining_payment_minor: remaining,
+        remaining_payment_minor: preview.remaining_payment_minor,
         obligations,
         allocation_ids,
     })

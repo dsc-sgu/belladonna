@@ -49,6 +49,7 @@ fn draft(command_id: &str, obligation: &str, revision: i64, amount_minor: i64) -
             obligation_id: obligation.to_owned(),
             obligation_revision: revision,
             amount_minor,
+            currency_code: None,
         }],
     }
 }
@@ -145,6 +146,7 @@ async fn failure_of_the_last_part_keeps_the_first_obligation_unchanged() {
         obligation_id: another.id,
         obligation_revision: 1,
         amount_minor: 11_000,
+        currency_code: None,
     });
     let error = app.confirm_settlement(&payment, command).await.unwrap_err();
     assert_eq!(error.response()["code"], "allocation_exceeds_payment");
@@ -162,4 +164,30 @@ async fn failure_of_the_last_part_keeps_the_first_obligation_unchanged() {
         .await
         .unwrap();
     assert_eq!(result.remaining_payment_minor, 0);
+}
+
+#[tokio::test]
+async fn preview_keeps_balances_and_versions_unchanged() {
+    let directory = tempfile::tempdir().unwrap();
+    let (app, obligation) = purchase_with_debt(directory.path()).await;
+    let payment = pay(&app, 70_000).await;
+    let result = app
+        .preview_settlement(&payment, draft("preview", &obligation, 1, 25_000))
+        .await
+        .unwrap();
+    assert_eq!(result.available_payment_minor, 70_000);
+    assert_eq!(result.remaining_payment_minor, 45_000);
+    assert_eq!(result.obligations[0].remaining_minor, 75_000);
+    assert_eq!(
+        app.get_obligation(&obligation)
+            .await
+            .unwrap()
+            .remaining_minor,
+        100_000
+    );
+    let confirmed = app
+        .confirm_settlement(&payment, draft("preview", &obligation, 1, 25_000))
+        .await
+        .unwrap();
+    assert_eq!(confirmed.remaining_payment_minor, 45_000);
 }

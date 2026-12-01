@@ -52,6 +52,7 @@ pub struct RepaymentPart {
     pub obligation_id: String,
     pub obligation_revision: i64,
     pub amount_minor: i64,
+    pub currency_code: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -69,6 +70,15 @@ pub struct SettlementOutcome {
     pub remaining_payment_minor: i64,
     pub obligations: Vec<ObligationView>,
     pub allocation_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SettlementPreview {
+    pub payment_id: String,
+    pub payment_revision: i64,
+    pub available_payment_minor: i64,
+    pub remaining_payment_minor: i64,
+    pub obligations: Vec<ObligationView>,
 }
 
 fn validate_amount(currency: &str, amount: i64) -> Result<()> {
@@ -123,6 +133,19 @@ impl Application {
         self.store.insert_payment(draft).await
     }
 
+    /// Projects repayment balances without modifying the payment or obligations.
+    ///
+    /// # Errors
+    /// Returns an error when the draft cannot be applied or storage cannot be read.
+    pub async fn preview_settlement(
+        &self,
+        id: &str,
+        draft: SettlementDraft,
+    ) -> Result<SettlementPreview> {
+        draft.validate()?;
+        self.store.preview_settlement(id, &draft).await
+    }
+
     /// Confirms repayment of obligations using the unallocated portion of one payment.
     ///
     /// # Errors
@@ -133,16 +156,23 @@ impl Application {
         id: &str,
         draft: SettlementDraft,
     ) -> Result<SettlementOutcome> {
-        if draft.command_id.trim().is_empty()
-            || draft.parts.is_empty()
-            || draft.parts.iter().any(|part| part.amount_minor <= 0)
+        draft.validate()?;
+        self.store.confirm_settlement(id, draft).await
+    }
+}
+
+impl SettlementDraft {
+    fn validate(&self) -> Result<()> {
+        if self.command_id.trim().is_empty()
+            || self.parts.is_empty()
+            || self.parts.iter().any(|part| part.amount_minor <= 0)
         {
             return Err(Error::Invalid(
                 "Укажите идентификатор команды и положительные суммы частей",
             ));
         }
         let mut unique = std::collections::BTreeSet::new();
-        if !draft
+        if !self
             .parts
             .iter()
             .all(|part| unique.insert(&part.obligation_id))
@@ -151,6 +181,6 @@ impl Application {
                 "Для обязательства укажите одну сумму погашения",
             ));
         }
-        self.store.confirm_settlement(id, draft).await
+        Ok(())
     }
 }

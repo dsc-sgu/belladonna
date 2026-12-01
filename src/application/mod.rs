@@ -12,7 +12,7 @@ pub use purchases::{PurchaseDraft, PurchaseEvidence, PurchaseEvidenceDraft, Purc
 mod settlement;
 pub use settlement::{
     ObligationDirection, ObligationDraft, ObligationView, PaymentDirection, PaymentDraft,
-    PaymentView, RepaymentPart, SettlementDraft, SettlementOutcome,
+    PaymentView, RepaymentPart, SettlementDraft, SettlementOutcome, SettlementPreview,
 };
 mod reminders;
 pub use reminders::{NotificationSink, ReminderSchedule, SchedulePreview, system_timezone};

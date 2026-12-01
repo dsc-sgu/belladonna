@@ -46,6 +46,18 @@ enum Command {
         #[command(subcommand)]
         command: Purchases,
     },
+    Counterparties {
+        #[command(subcommand)]
+        command: Counterparties,
+    },
+    Obligations {
+        #[command(subcommand)]
+        command: Obligations,
+    },
+    Payments {
+        #[command(subcommand)]
+        command: Payments,
+    },
     Documents {
         #[command(subcommand)]
         command: Documents,
@@ -77,6 +89,56 @@ enum Purchases {
         #[arg(long)]
         input: PathBuf,
     },
+}
+
+#[derive(Subcommand)]
+enum Counterparties {
+    Record {
+        #[arg(long)]
+        name: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum Obligations {
+    Record {
+        #[arg(long)]
+        input: PathBuf,
+    },
+    Show {
+        #[arg(long)]
+        id: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum Payments {
+    Record {
+        #[arg(long)]
+        input: PathBuf,
+    },
+    Settle {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        preview: bool,
+    },
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettlementInput {
+    command_id: String,
+    payment_revision: i64,
+    parts: Vec<SettlementPartInput>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SettlementPartInput {
+    Repayment(belladonna::application::RepaymentPart),
 }
 
 #[derive(Subcommand)]
@@ -202,6 +264,11 @@ async fn execute(cli: Cli) -> Result<Value> {
         Command::Reminders { command } => execute_reminders(&app, command).await,
         Command::Init => Ok(json!({"schema_version": app.schema_version().await?})),
         Command::Purchases { command } => execute_purchases(&app, command).await,
+        Command::Counterparties {
+            command: Counterparties::Record { name },
+        } => Ok(json!({"id": app.register_counterparty(&name).await?})),
+        Command::Obligations { command } => execute_obligations(&app, command).await,
+        Command::Payments { command } => execute_payments(&app, command).await,
         Command::Documents {
             command: Documents::Show { id },
         } => Ok(serde_json::to_value(app.get_document(&id).await?)?),
@@ -248,6 +315,49 @@ async fn execute_purchases(app: &Application, command: Purchases) -> Result<Valu
             Ok(serde_json::to_value(
                 app.confirm_evidence_links(&id, draft).await?,
             )?)
+        }
+    }
+}
+
+async fn execute_obligations(app: &Application, command: Obligations) -> Result<Value> {
+    let result = match command {
+        Obligations::Record { input } => {
+            let draft = serde_json::from_slice(&tokio::fs::read(input).await?)?;
+            app.register_obligation(draft).await?
+        }
+        Obligations::Show { id } => app.get_obligation(&id).await?,
+    };
+    Ok(serde_json::to_value(result)?)
+}
+
+async fn execute_payments(app: &Application, command: Payments) -> Result<Value> {
+    match command {
+        Payments::Record { input } => {
+            let draft = serde_json::from_slice(&tokio::fs::read(input).await?)?;
+            Ok(serde_json::to_value(app.register_payment(draft).await?)?)
+        }
+        Payments::Settle { id, input, preview } => {
+            let input: SettlementInput = serde_json::from_slice(&tokio::fs::read(input).await?)?;
+            let draft = belladonna::application::SettlementDraft {
+                command_id: input.command_id,
+                payment_revision: input.payment_revision,
+                parts: input
+                    .parts
+                    .into_iter()
+                    .map(|part| match part {
+                        SettlementPartInput::Repayment(draft) => draft,
+                    })
+                    .collect(),
+            };
+            if preview {
+                Ok(serde_json::to_value(
+                    app.preview_settlement(&id, draft).await?,
+                )?)
+            } else {
+                Ok(serde_json::to_value(
+                    app.confirm_settlement(&id, draft).await?,
+                )?)
+            }
         }
     }
 }
