@@ -313,3 +313,84 @@ async fn reconciliation_retains_its_posting_and_source_after_reopening_and_resyn
     );
     assert_eq!(reopened.book_journal(&book.id).await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn card_lifecycle_keeps_the_historical_assignment() {
+    use belladonna::application::{BankCardDraft, BankCardOrigin, BankCardStatus};
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let path = statement_file(dir.path());
+    let source = app.add_ofx_connection("Выписка", &path).await.unwrap();
+    app.set_selected_connections(&[source]).await.unwrap();
+    app.sync_run().await.unwrap();
+    let entry = app.list_bank_entries().await.unwrap().pop().unwrap();
+    assert!(entry.bank_card_id.is_none());
+    let draft = |name: &str, month: &str| BankCardDraft {
+        display_name: Some(name.into()),
+        last_four: Some("0042".into()),
+        expires_in_month: Some(month.into()),
+    };
+    let original = app
+        .create_bank_card(&entry.bank_account_id, draft("Старая", "2024-01"))
+        .await
+        .unwrap();
+    assert_eq!(original.status, BankCardStatus::Active);
+    app.assign_bank_entry_card(&entry.id, &original.id)
+        .await
+        .unwrap();
+    let renewed = app
+        .update_bank_card(&original.id, draft("Продлена", "2030-01"))
+        .await
+        .unwrap();
+    assert_eq!(original.id, renewed.id);
+    let replacement = app
+        .replace_bank_card(&original.id, draft("Новая", "2031-02"))
+        .await
+        .unwrap();
+    assert_ne!(replacement.id, original.id);
+    assert_eq!(replacement.last_four, renewed.last_four);
+    app.close_bank_card(&original.id).await.unwrap();
+
+    let other_statement = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("<ACCTID>42", "<ACCTID>43");
+    std::fs::write(&path, other_statement).unwrap();
+    app.sync_run().await.unwrap();
+    let other = app
+        .list_bank_entries()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.bank_account_id != entry.bank_account_id)
+        .unwrap();
+    let foreign = app
+        .create_bank_card(&other.bank_account_id, draft("Другой счёт", "2031-02"))
+        .await
+        .unwrap();
+    assert!(
+        app.assign_bank_entry_card(&entry.id, &foreign.id)
+            .await
+            .is_err()
+    );
+    statement_file(dir.path());
+
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    reopened.sync_run().await.unwrap();
+    let cards = reopened
+        .list_bank_cards(&entry.bank_account_id)
+        .await
+        .unwrap();
+    assert_eq!(cards.len(), 2);
+    let historical = cards.iter().find(|card| card.id == original.id).unwrap();
+    assert_eq!(historical.status, BankCardStatus::Closed);
+    assert_eq!(historical.expires_in_month.as_deref(), Some("2030-01"));
+    assert_eq!(
+        replacement.replaces_card_id.as_deref(),
+        Some(original.id.as_str())
+    );
+    let entries = reopened.list_bank_entries().await.unwrap();
+    let assigned = entries.iter().find(|row| row.id == entry.id).unwrap();
+    assert_eq!(assigned.bank_card_id.as_deref(), Some(original.id.as_str()));
+    assert_eq!(assigned.card_origin, Some(BankCardOrigin::Manual));
+}

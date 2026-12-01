@@ -22,9 +22,10 @@ impl SqliteStore {
 
     pub(crate) async fn bank_entries(&self) -> Result<Vec<BankEntryView>> {
         Ok(sqlx::query_as(
-            "SELECT id, bank_account_id, external_key, accounting_date, currency_code,
-                    signed_amount_minor, counterparty_name
-             FROM bank_entries ORDER BY accounting_date, id",
+            "SELECT e.id, e.bank_account_id, e.external_key, e.accounting_date, e.currency_code,
+                    e.signed_amount_minor, e.counterparty_name, c.bank_card_id, c.card_origin
+             FROM bank_entries e LEFT JOIN bank_entry_card_links c ON c.bank_entry_id = e.id
+             ORDER BY e.accounting_date, e.id",
         )
         .fetch_all(&self.pool)
         .await?)
@@ -91,10 +92,11 @@ impl SqliteStore {
         }
         let sources = sqlx::query_as(
             "SELECT l.posting_id, l.reconciled_at, e.id, e.bank_account_id, e.external_key,
-                    e.accounting_date, e.currency_code, e.signed_amount_minor, e.counterparty_name
+                    e.accounting_date, e.currency_code, e.signed_amount_minor, e.counterparty_name, c.bank_card_id, c.card_origin
              FROM postings p
              JOIN bank_posting_links l ON l.posting_id = p.id
              JOIN bank_entries e ON e.id = l.bank_entry_id
+             LEFT JOIN bank_entry_card_links c ON c.bank_entry_id = e.id
              WHERE p.book_id = ? AND p.transaction_id = ? ORDER BY p.line_no",
         )
         .bind(book)

@@ -13,6 +13,8 @@ pub struct BankEntryView {
     pub currency_code: String,
     pub signed_amount_minor: i64,
     pub counterparty_name: Option<String>,
+    pub bank_card_id: Option<String>,
+    pub card_origin: Option<super::BankCardOrigin>,
 }
 
 #[derive(Debug, Eq, PartialEq, Serialize, sqlx::FromRow)]
