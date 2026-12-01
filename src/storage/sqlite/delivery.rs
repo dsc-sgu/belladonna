@@ -46,10 +46,11 @@ impl SqliteStore {
         let checkpoint: Option<Option<i64>> = sqlx::query_scalar(
             "SELECT last_change_seq FROM destination_checkpoints WHERE connection_id = ? AND snapshot_completed = 1"
         ).bind(&connection.id).fetch_optional(&mut *tx).await?;
-        let latest: Option<i64> = sqlx::query_scalar("SELECT MAX(seq) FROM change_log")
-            .fetch_one(&mut *tx)
+        let latest: Option<i64> = sqlx::query_scalar(
+            "SELECT MAX(seq) FROM change_log WHERE destination_connection_id IS NULL OR destination_connection_id = ?"
+        ).bind(&connection.id).fetch_one(&mut *tx)
             .await?;
-        if checkpoint == Some(latest) {
+        if checkpoint.is_some_and(|checkpoint| checkpoint >= latest) {
             tx.commit().await?;
             return Ok(None);
         }

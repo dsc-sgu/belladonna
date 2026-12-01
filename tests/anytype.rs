@@ -594,3 +594,124 @@ async fn empty_anytype_rules_run_without_searching_or_writing_objects() {
     );
     server.abort();
 }
+
+#[tokio::test]
+async fn reconnecting_the_same_space_preserves_the_published_objects() {
+    use axum::routing::{patch, post};
+
+    let remote = Arc::new(RemoteObjects::default());
+    let routes = Router::new()
+        .route("/v2/spaces", get(spaces))
+        .route("/v2/spaces/s1/types/{key}", get(object_type))
+        .route("/v2/spaces/s1/objects", post(create_object))
+        .route("/v2/spaces/s1/objects/{id}", patch(patch_object))
+        .with_state(remote.clone());
+    let (base, server) = serve(routes).await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()));
+    import_test_receipt(&app, directory.path()).await;
+    let config = mapped_export(base);
+    let initial = app
+        .save_anytype(&config, AnytypeCredential::Input("fixture-token"))
+        .await
+        .unwrap();
+    app.set_selected_connections(std::slice::from_ref(&initial.connection_id))
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+
+    app.remove_connection(&initial.connection_id).await.unwrap();
+    assert_eq!(
+        app.get_expense_report(None, None)
+            .await
+            .unwrap()
+            .expenses
+            .len(),
+        2
+    );
+    assert_eq!(remote.rows.lock().unwrap().len(), 3);
+    let restored = app
+        .save_anytype(&config, AnytypeCredential::Input("fixture-token"))
+        .await
+        .unwrap();
+    assert_eq!(restored.connection_id, initial.connection_id);
+    app.set_selected_connections(&[restored.connection_id])
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    assert_eq!(remote.rows.lock().unwrap().len(), 3);
+    server.abort();
+}
+
+#[tokio::test]
+async fn adding_import_rules_revisits_previously_unmapped_objects_after_restart() {
+    let remote = Arc::new(RemoteObjects::default());
+    remote.rows.lock().unwrap().insert(
+        "standalone".into(),
+        json!({
+            "name":"Ручная трата", "type":"spending", "properties":{"amount":3333}
+        }),
+    );
+    let (base, server) = serve(
+        Router::new()
+            .route("/v2/spaces", get(spaces))
+            .route("/v2/spaces/s1/types/{key}", get(object_type))
+            .route("/v2/spaces/s1/search", axum::routing::post(search_objects))
+            .route(
+                "/v2/spaces/s1/objects/{id}",
+                axum::routing::patch(patch_object),
+            )
+            .with_state(remote),
+    )
+    .await;
+    let directory = tempfile::tempdir().unwrap();
+    let secrets = Arc::new(MemorySecrets::default());
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(secrets.clone());
+    let saved = app
+        .save_anytype(
+            &draft(base.clone()),
+            AnytypeCredential::Input("fixture-token"),
+        )
+        .await
+        .unwrap();
+    let id = saved.connection_id;
+    app.set_selected_connections(std::slice::from_ref(&id))
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    assert_eq!(
+        app.get_expense_report(None, None)
+            .await
+            .unwrap()
+            .total_cents,
+        0
+    );
+
+    let mut expanded = mapped_expenses(base);
+    expanded.id = Some(id.clone());
+    expanded.expected_revision = Some(saved.config_revision);
+    app.save_anytype(&expanded, AnytypeCredential::Saved(&id))
+        .await
+        .unwrap();
+    drop(app);
+    let restored = Application::open(directory.path(), false)
+        .await
+        .unwrap()
+        .with_secret_store(secrets);
+    assert_eq!(restored.sync_run().await.unwrap().state, "succeeded");
+    assert_eq!(
+        restored
+            .get_expense_report(None, None)
+            .await
+            .unwrap()
+            .total_cents,
+        3333
+    );
+    server.abort();
+}

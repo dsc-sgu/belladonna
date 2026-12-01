@@ -156,6 +156,14 @@ impl Application {
         self.store.connection_settings(id).await
     }
 
+    /// Removes a connection from the active list, preserving exchange history.
+    ///
+    /// # Errors
+    /// Returns an error if the connection is absent or cannot be saved.
+    pub async fn remove_connection(&self, id: &str) -> Result<()> {
+        self.store.remove_connection(id).await
+    }
+
     /// Requests the spaces available to the supplied credential.
     ///
     /// # Errors

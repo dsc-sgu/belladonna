@@ -18,6 +18,17 @@ impl SqliteStore {
         .ok_or(Error::Invalid("Подключение не найдено"))
     }
 
+    pub(crate) async fn remove_connection(&self, id: &str) -> Result<()> {
+        let changed = sqlx::query(
+            "UPDATE connections SET removed_at = ?, selected = 0, config_revision = config_revision + 1
+             WHERE id = ? AND removed_at IS NULL"
+        ).bind(timestamp()).bind(id).execute(&self.pool).await?;
+        if changed.rows_affected() != 1 {
+            return Err(Error::Invalid("Подключение не найдено"));
+        }
+        Ok(())
+    }
+
     pub(crate) async fn anytype_credential(&self, id: &str) -> Result<(String, String)> {
         sqlx::query_as(
             "SELECT json_extract(settings_json, '$.base_url'), credential_ref

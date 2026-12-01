@@ -151,6 +151,17 @@ impl Application {
             tx.rollback().await?;
             return Err(Error::DuplicateAccount(existing));
         }
+        let restored: Option<String> = sqlx::query_scalar(
+            "UPDATE connections SET removed_at = NULL, selected = 0, name = ?, settings_json = '{}',
+                 config_revision = config_revision + 1
+             WHERE id = (SELECT id FROM connections WHERE provider_key = 'fns' AND external_scope_id = ?
+                          AND removed_at IS NOT NULL ORDER BY removed_at DESC LIMIT 1)
+             RETURNING id"
+        ).bind(name).bind(account).fetch_optional(&mut *tx).await?;
+        if let Some(id) = restored {
+            tx.commit().await?;
+            return Ok(id);
+        }
         sqlx::query("INSERT INTO connections(id, provider_key, name, external_scope_id, read_enabled, write_enabled)
             VALUES (?, 'fns', ?, ?, 1, 0)")
             .bind(&id).bind(name).bind(account).execute(&mut *tx).await?;
