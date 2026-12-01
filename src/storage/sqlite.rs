@@ -1,0 +1,164 @@
+use crate::application::{ConnectionView, ExpenseView, ReceiptView, Snapshot};
+use crate::domain::{FiscalOperation, MoneyCents};
+use crate::drivers::fns::IncomingReceipt;
+use crate::{Error, Result};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
+use sqlx::{Sqlite, SqlitePool, Transaction};
+use std::path::Path;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+pub(crate) struct SqliteStore {
+    pub(crate) pool: SqlitePool,
+}
+
+pub(crate) fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+pub(crate) fn timestamp() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or_default()
+}
+
+impl SqliteStore {
+    pub(crate) async fn open(directory: &Path, initialize: bool) -> Result<Self> {
+        if initialize {
+            tokio::fs::create_dir_all(directory).await?;
+        }
+        let pool = SqlitePoolOptions::new()
+            .max_connections(4)
+            .acquire_timeout(Duration::from_secs(8))
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(directory.join("belladona.sqlite"))
+                    .create_if_missing(initialize)
+                    .foreign_keys(true)
+                    .journal_mode(SqliteJournalMode::Wal)
+                    .busy_timeout(Duration::from_secs(5)),
+            )
+            .await?;
+        if initialize {
+            sqlx::migrate!().run(&pool).await?;
+        }
+        Ok(Self { pool })
+    }
+
+    pub(crate) async fn schema_version(&self) -> Result<i64> {
+        Ok(
+            sqlx::query_scalar("SELECT MAX(version) FROM _sqlx_migrations WHERE success")
+                .fetch_one(&self.pool)
+                .await?,
+        )
+    }
+
+    pub(crate) async fn connections(&self) -> Result<Vec<ConnectionView>> {
+        Ok(sqlx::query_as(
+            "SELECT id AS connection_id, name, provider_key, selected, read_enabled, write_enabled
+             FROM connections WHERE removed_at IS NULL ORDER BY name, id",
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub(crate) async fn snapshot(&self) -> Result<Snapshot> {
+        let mut tx = self.pool.begin().await?;
+        let receipts: Vec<ReceiptView> = sqlx::query_as(
+            "SELECT r.id, r.reported_total_cents, r.item_total_cents FROM receipts r
+             JOIN entities e USING(id) WHERE e.archived_at IS NULL ORDER BY r.occurred_at, r.id",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        let expenses: Vec<ExpenseView> = sqlx::query_as(
+            "SELECT ex.id, ex.receipt_id, ex.amount_cents FROM expenses ex
+             JOIN entities e USING(id) WHERE e.archived_at IS NULL
+             ORDER BY ex.expense_date, ex.receipt_id, ex.receipt_position, ex.id",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(Snapshot {
+            schema_version: 1,
+            receipts,
+            expenses,
+        })
+    }
+}
+
+pub(crate) async fn insert_receipt(
+    tx: &mut Transaction<'_, Sqlite>,
+    connection: &str,
+    incoming: &IncomingReceipt<'_>,
+) -> Result<()> {
+    let receipt = &incoming.receipt;
+    let id = new_id();
+    sqlx::query("INSERT INTO entities(id, kind) VALUES (?, 'receipt')")
+        .bind(&id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO receipts(id, occurred_at, fiscal_operation, reported_total_cents,
+             item_total_cents, detail_state, fiscal_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(&receipt.occurred_at)
+    .bind(receipt.operation.map(FiscalOperation::as_str))
+    .bind(receipt.reported_total.get())
+    .bind(receipt.item_total()?.map(MoneyCents::get))
+    .bind(if incoming.detail.is_some() {
+        "available"
+    } else {
+        "missing"
+    })
+    .bind(incoming.detail.map(serde_json::value::RawValue::get))
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO entity_bindings(id, connection_id, external_type, external_id, entity_id)
+         VALUES (?, ?, 'receipt', ?, ?)",
+    )
+    .bind(new_id())
+    .bind(connection)
+    .bind(&receipt.key)
+    .bind(&id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("INSERT INTO source_records(connection_id, record_kind, record_key, content_hash, observed_at, payload_json) VALUES (?, 'receipt_header', ?, ?, ?, ?)")
+        .bind(connection).bind(&receipt.key).bind(incoming.header.get()).bind(timestamp()).bind(incoming.header.get())
+        .execute(&mut **tx).await?;
+    record_change(tx, &id).await?;
+    if let Some(items) = &receipt.detail {
+        for (index, item) in items.iter().enumerate() {
+            let expense_id = new_id();
+            let position =
+                i64::try_from(index + 1).map_err(|_| Error::Invalid("Слишком много позиций"))?;
+            let amount = receipt.operation.map_or(item.amount, |operation| {
+                operation.expense_amount(item.amount)
+            });
+            let date = receipt
+                .occurred_at
+                .split('T')
+                .next()
+                .unwrap_or(&receipt.occurred_at);
+            sqlx::query("INSERT INTO entities(id, kind) VALUES (?, 'expense')")
+                .bind(&expense_id)
+                .execute(&mut **tx)
+                .await?;
+            sqlx::query(
+                "INSERT INTO expenses(id, origin_kind, title, expense_date, amount_cents, receipt_id, receipt_position)
+                 VALUES (?, 'receipt_item', ?, ?, ?, ?, ?)"
+            ).bind(&expense_id).bind(&item.title).bind(date).bind(amount.get()).bind(&id)
+                .bind(position).execute(&mut **tx).await?;
+            record_change(tx, &expense_id).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn record_change(tx: &mut Transaction<'_, Sqlite>, entity: &str) -> Result<()> {
+    sqlx::query("INSERT INTO change_log(operation, entity_id, recorded_at, payload_json) VALUES ('upsert', ?, ?, '{}')")
+        .bind(entity).bind(timestamp()).execute(&mut **tx).await?;
+    Ok(())
+}
