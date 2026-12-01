@@ -1,4 +1,4 @@
-use belladonna::application::Application;
+use belladonna::application::{AccountType, Application};
 
 fn statement_file(directory: &std::path::Path) -> std::path::PathBuf {
     write_statement(directory, "20260328", "-250.00")
@@ -393,4 +393,148 @@ async fn card_lifecycle_keeps_the_historical_assignment() {
     let assigned = entries.iter().find(|row| row.id == entry.id).unwrap();
     assert_eq!(assigned.bank_card_id.as_deref(), Some(original.id.as_str()));
     assert_eq!(assigned.card_origin, Some(BankCardOrigin::Manual));
+}
+
+#[rstest::rstest]
+#[case(AccountType::Expense, 25_000)]
+#[case(AccountType::Asset, 0)]
+#[case(AccountType::Liability, 0)]
+#[tokio::test]
+async fn cash_basis_uses_payment_date_and_keeps_reconciled_posting(
+    #[case] account_type: AccountType,
+    #[case] expected_expense: i64,
+) {
+    use belladonna::application::{BankAllocationDraft, BankAllocationPart};
+
+    let (dir, app, book, bank, entry, payment) = posted_payment().await;
+    let sources = app.get_transaction_sources(&book, &payment).await.unwrap();
+    let posting = &sources[0].posting_id;
+    let at = app
+        .reconcile_bank_posting(&book, posting, &entry)
+        .await
+        .unwrap();
+    let target = ledger_account(&app, &book, "Назначение", account_type).await;
+    let draft = BankAllocationDraft {
+        command_id: "confirmation-in-april".into(),
+        expected_revision: 0,
+        confirmed_on: "2026-04-03".into(),
+        parts: vec![BankAllocationPart {
+            account_id: target,
+            amount_minor: 25_000,
+        }],
+    };
+    let confirmed = app
+        .confirm_bank_allocation(&book, &entry, &draft)
+        .await
+        .unwrap();
+    assert_eq!(confirmed.accounting_date, "2026-03-28");
+    assert_eq!(confirmed.confirmed_on, "2026-04-03");
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    assert_eq!(
+        reopened
+            .confirm_bank_allocation(&book, &entry, &draft)
+            .await
+            .unwrap(),
+        confirmed
+    );
+    assert_eq!(
+        reopened
+            .get_book_expense_report(&book, "2026-03-01", "2026-03-31")
+            .await
+            .unwrap()
+            .total_minor,
+        expected_expense
+    );
+    assert_eq!(
+        reopened
+            .get_book_expense_report(&book, "2026-04-01", "2026-04-30")
+            .await
+            .unwrap()
+            .total_minor,
+        0
+    );
+    assert_eq!(
+        reopened.account_balance(&bank, "2026-04-03").await.unwrap(),
+        75_000
+    );
+    let unchanged = reopened
+        .get_transaction_sources(&book, &payment)
+        .await
+        .unwrap();
+    assert_eq!(&unchanged[0].posting_id, posting);
+    assert_eq!(unchanged[0].reconciled_at, Some(at));
+    let journal = reopened.book_journal(&book).await.unwrap();
+    assert_eq!(
+        journal
+            .iter()
+            .filter(|row| row.transaction_kind == "bank_movement")
+            .count(),
+        1
+    );
+    assert_eq!(
+        journal
+            .iter()
+            .filter(|row| row.transaction_kind == "allocation")
+            .count(),
+        1
+    );
+}
+
+async fn posted_payment() -> (
+    tempfile::TempDir,
+    Application,
+    String,
+    String,
+    String,
+    String,
+) {
+    use belladonna::application::AccountDraft;
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let path = statement_file(dir.path());
+    let source = app.add_ofx_connection("Выписка", &path).await.unwrap();
+    app.set_selected_connections(&[source]).await.unwrap();
+    app.sync_run().await.unwrap();
+    let entry = app.list_bank_entries().await.unwrap().pop().unwrap();
+    let book = app.create_book("Дом").await.unwrap().id;
+    let bank = app
+        .configure_account(AccountDraft {
+            book_id: book.clone(),
+            name: "Банк".into(),
+            account_type: AccountType::Asset,
+            starts_on: "2026-03-01".into(),
+            opening_minor: Some(100_000),
+        })
+        .await
+        .unwrap()
+        .id;
+    app.map_bank_account(&book, &entry.bank_account_id, &bank)
+        .await
+        .unwrap();
+    let payment = app
+        .post_saved_bank_entries(&book, std::slice::from_ref(&entry.id))
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    (dir, app, book, bank, entry.id, payment)
+}
+
+async fn ledger_account(
+    app: &Application,
+    book: &str,
+    name: &str,
+    account_type: AccountType,
+) -> String {
+    app.configure_account(belladonna::application::AccountDraft {
+        book_id: book.into(),
+        name: name.into(),
+        account_type,
+        starts_on: "2026-03-01".into(),
+        opening_minor: None,
+    })
+    .await
+    .unwrap()
+    .id
 }

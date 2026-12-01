@@ -2,6 +2,7 @@ mod account_history;
 mod anytype;
 mod anytype_import;
 mod bank;
+mod bank_allocations;
 mod bank_cards;
 mod connections;
 mod delivery;

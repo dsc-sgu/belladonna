@@ -137,8 +137,12 @@ impl SqliteStore {
         let mut tx = self.pool.begin().await?;
         check_book(&mut tx, book_id).await?;
         let mut entries: Vec<JournalEntry> = sqlx::query_as(
-            "SELECT id, accounting_date, transaction_kind, description
-             FROM ledger_transactions WHERE book_id = ? ORDER BY accounting_date, id",
+            "SELECT t.id, t.accounting_date, t.description,
+                    CASE WHEN a.revision = 1 THEN 'allocation'
+                         WHEN a.revision > 1 THEN 'allocation_adjustment'
+                         ELSE t.transaction_kind END AS transaction_kind
+             FROM ledger_transactions t LEFT JOIN bank_allocations a ON a.transaction_id = t.id
+             WHERE t.book_id = ? ORDER BY t.accounting_date, t.id",
         )
         .bind(book_id)
         .fetch_all(&mut *tx)
