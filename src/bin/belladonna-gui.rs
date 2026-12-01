@@ -124,6 +124,7 @@ impl Desktop {
         let handle = self.get_thread_handle();
         context.runtime.spawn(async move {
             let result = perform(&app, &action, &arguments).await;
+            let editing_connection = arguments["id"].is_string();
             let refresh_after = matches!(
                 action.as_str(),
                 "select"
@@ -154,6 +155,14 @@ impl Desktop {
                         .borrow()
                         .get_thread_handle()
                         .invoke_mut(move |model| model.replace(&expenses));
+                }
+                if action == "save_connection" && error.is_empty() {
+                    desktop.notice = if editing_connection {
+                        "Настройки подключения обновлены".into()
+                    } else {
+                        "Подключение добавлено".into()
+                    };
+                    desktop.notice_changed();
                 }
                 if request.is_empty() {
                     desktop.notice = error;
@@ -300,9 +309,14 @@ async fn connection_command(app: &Application, action: &str, input: &Value) -> R
         AnytypeCredential::Saved(input["id"].as_str().unwrap_or_default())
     };
     match action {
-        "settings" => Ok(serde_json::to_value(
-            app.get_connection_settings(required(input, "id")?).await?,
-        )?),
+        "settings" => {
+            let settings = app.get_connection_settings(required(input, "id")?).await?;
+            // QtBridge converts JSON numbers from QML to floats. Keep the revision exact.
+            let revision = settings.config_revision.to_string();
+            let mut data = serde_json::to_value(settings)?;
+            data["config_revision"] = revision.into();
+            Ok(data)
+        }
         "spaces" => Ok(serde_json::to_value(
             app.inspect_anytype(required(input, "base_url")?, credential)
                 .await?,
@@ -336,8 +350,21 @@ async fn save_connection(
 ) -> Result<Value> {
     let provider = required(input, "provider")?;
     let name = required(input, "name")?;
+    let connection = input["id"]
+        .as_str()
+        .map(|id| {
+            let revision = input["expected_revision"]
+                .as_str()
+                .and_then(|value| value.parse::<i64>().ok())
+                .filter(|revision| *revision > 0)
+                .ok_or(Error::Invalid("Обновите настройки подключения"))?;
+            Ok::<_, Error>((id, revision))
+        })
+        .transpose()?;
     if provider == "anytype" {
-        let draft = serde_json::from_value(input.clone())?;
+        let mut input = input.clone();
+        input["expected_revision"] = json!(connection.map(|(_, revision)| revision));
+        let draft = serde_json::from_value(input)?;
         return Ok(serde_json::to_value(
             app.save_anytype(&draft, credential).await?,
         )?);
@@ -347,24 +374,12 @@ async fn save_connection(
             .as_str()
             .filter(|token| !token.trim().is_empty())
     {
-        let connection = input["id"]
-            .as_str()
-            .map(|id| {
-                let revision = input["expected_revision"]
-                    .as_i64()
-                    .ok_or(Error::Invalid("Обновите настройки подключения"))?;
-                Ok::<_, Error>((id, revision))
-            })
-            .transpose()?;
         return Ok(serde_json::to_value(
             app.save_fns_token(connection, name, required(input, "phone")?, token)
                 .await?,
         )?);
     }
-    if let Some(id) = input["id"].as_str() {
-        let revision = input["expected_revision"]
-            .as_i64()
-            .ok_or(Error::Invalid("Обновите настройки подключения"))?;
+    if let Some((id, revision)) = connection {
         let revision = app
             .edit_local_connection(
                 id,
@@ -498,6 +513,7 @@ unsafe extern "C" {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+    use belladonna::application::{FirefoxAuthenticator, FnsHttpReader};
     use qtbridge::qtbridge_type_lib::QString;
 
     #[test]
@@ -509,20 +525,31 @@ mod tests {
         let anytype_url = runtime.block_on(async {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let address = listener.local_addr().unwrap();
-            let router = axum::Router::new().route(
-                "/v2/spaces",
-                axum::routing::get(|| async {
-                    axum::Json(json!({
-                        "data": [{"id": "test-space", "name": "Test"}], "has_more": false
-                    }))
-                }),
-            );
+            let router = axum::Router::new()
+                .route(
+                    "/v2/spaces",
+                    axum::routing::get(|| async {
+                        axum::Json(json!({
+                            "data": [{"id": "test-space", "name": "Test"}], "has_more": false
+                        }))
+                    }),
+                )
+                .route(
+                    "/api/v1/receipt",
+                    axum::routing::post(|| async {
+                        axum::Json(json!({"receipts": [], "brands": [], "hasMore": false}))
+                    }),
+                );
             tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
             format!("http://{address}")
         });
         let application = runtime
             .block_on(Application::open(directory.path(), true))
-            .unwrap();
+            .unwrap()
+            .with_fns(
+                std::sync::Arc::new(FirefoxAuthenticator::default()),
+                std::sync::Arc::new(FnsHttpReader::new(&anytype_url).unwrap()),
+            );
         let mut window = create_window(
             application.clone(),
             &runtime,
@@ -537,5 +564,14 @@ mod tests {
         assert_eq!(connections.len(), 2);
         assert!(connections.iter().any(|row| row.provider_key == "fns"));
         assert!(connections.iter().any(|row| row.provider_key == "anytype"));
+        let fns = connections
+            .iter()
+            .find(|row| row.provider_key == "fns")
+            .unwrap();
+        let settings = runtime
+            .block_on(application.get_connection_settings(&fns.connection_id))
+            .unwrap();
+        assert_eq!(settings.config_revision, 2);
+        assert!(settings.has_secret);
     }
 }

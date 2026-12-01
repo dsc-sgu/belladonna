@@ -10,7 +10,7 @@ Dialog {
     property int serial: 0
     property string pending: ""
     property string draftId: ""
-    property int revision: 0
+    property string revision: ""
     property string provider: "fns"
     property string spaceId: ""
     property var availableSpaces: []
@@ -47,7 +47,7 @@ Dialog {
 
     function openFor(connection) {
         draftId = connection ? connection.connection_id : ""
-        revision = 0
+        revision = ""
         provider = connection ? connection.provider_key : "fns"
         step = connection ? 1 : 0
         nameField.text = connection ? connection.name : ""
@@ -357,7 +357,8 @@ Dialog {
             Button {
                 text: wizard.step === 4 || (wizard.provider !== "anytype" && wizard.step === 1) ?
                     qsTr("Сохранить") : qsTr("Далее")
-                enabled: !wizard.pending && (wizard.step !== 2 || wizard.spaceId !== "")
+                enabled: !wizard.pending && (!wizard.draftId || wizard.revision !== "")
+                         && (wizard.step !== 2 || wizard.spaceId !== "")
                 onClicked: wizard.next()
             }
         }

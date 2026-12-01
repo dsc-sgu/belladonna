@@ -28,7 +28,7 @@ ApplicationWindow {
                         mappings: []
                     }))
                 } else if (text === "Anytype test" && enabled && window.fnsRendered) {
-                    Qt.callLater(() => Qt.exit(0))
+                    Qt.callLater(() => window.desktop.command("settings-fns", "settings", {id: window.fnsId}))
                 }
             }
         }
@@ -40,9 +40,21 @@ ApplicationWindow {
             if (error) {
                 console.error(request, error)
                 Qt.callLater(() => Qt.exit(1))
+            } else if (request === "save-fns") {
+                window.fnsId = data.connection_id
+            } else if (request === "settings-fns") {
+                Qt.callLater(() => window.desktop.command("replace-fns-token", "save_connection", {
+                    id: window.fnsId, provider: "fns", name: data.name,
+                    phone: data.settings.phone, expected_revision: data.config_revision,
+                    token: "fixture.eyJzdWIiOnsiaWQiOiJmaXh0dXJlLWFjY291bnQifX0.signature"
+                }))
+            } else if (request === "replace-fns-token") {
+                Qt.callLater(() => Qt.exit(0))
             }
         }
     }
+
+    property string fnsId: ""
 
     Timer {
         running: true
