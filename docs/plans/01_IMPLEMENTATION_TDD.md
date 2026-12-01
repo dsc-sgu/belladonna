@@ -54,17 +54,17 @@ ID A1–E3 задают порядок работы. ID из строки «По
 **Красный.** На временном каталоге подготовить синтетический архив формата JavaScript `version: 1` с одной списочной записью и фискальной детализацией по тому же ключу. Чек содержит позиции на **199,99 ₽** и **50,01 ₽**. Запустить через один каталог:
 
 ```text
-belladona --data-dir DATA --format json init
-belladona --data-dir DATA --format json connections add fns --name "Архив ФНС" --account-id fixture-account
-belladona --data-dir DATA --format json connections add json --name "Выгрузка" --output OUTPUT
-belladona --data-dir DATA --format json import fns-archive --connection FNS_ID --input ARCHIVE
-belladona --data-dir DATA --format json connections select JSON_ID
-belladona --data-dir DATA --format json sync run
+belladonna --data-dir DATA --format json init
+belladonna --data-dir DATA --format json connections add fns --name "Архив ФНС" --account-id fixture-account
+belladonna --data-dir DATA --format json connections add json --name "Выгрузка" --output OUTPUT
+belladonna --data-dir DATA --format json import fns-archive --connection FNS_ID --input ARCHIVE
+belladonna --data-dir DATA --format json connections select JSON_ID
+belladonna --data-dir DATA --format json sync run
 ```
 
 Взять `FNS_ID` и `JSON_ID` из результатов команд. Проверить код выхода `0`, успешное направление записи, один опубликованный чек, две траты с разными ID и ссылкой на этот чек, суммы `19999` и `5001` и итог `25000`.
 
-**Зелёный.** Создать Cargo-пакет `belladona` с библиотекой и CLI на `clap`. Добавить нужные миграции, чтение минимального архива, модели денег, чека и траты, сохранение через SQLx и последовательный запуск JSON-назначения. Провести данные через прикладную команду и опубликовать файл. [SQL-черновик](../architecture/sqlite/0001_draft.sql) · [Контракт импорта и запуска](../architecture/10_CLI.md#2-команды)
+**Зелёный.** Создать Cargo-пакет `belladonna` с библиотекой и CLI на `clap`. Добавить нужные миграции, чтение минимального архива, модели денег, чека и траты, сохранение через SQLx и последовательный запуск JSON-назначения. Провести данные через прикладную команду и опубликовать файл. [SQL-черновик](../architecture/sqlite/0001_draft.sql) · [Контракт импорта и запуска](../architecture/10_CLI.md#2-команды)
 
 ### A2. Безопасный повтор инициализации и импорта
 

@@ -38,7 +38,7 @@
     </packagedElement>
     <packagedElement name="platform" xmi:id="_bell_c_platform" xmi:type="uml:Component">
       <ownedComment xmi:id="_bell_c_platform_doc" xmi:type="uml:Comment">
-        <body>Firefox, секреты, часы и уведомления. WindowActivator активирует существующее окно или запускает belladona-gui для того же каталога.</body>
+        <body>Firefox, секреты, часы и уведомления. WindowActivator активирует существующее окно или запускает belladonna-gui для того же каталога.</body>
       </ownedComment>
     </packagedElement>
     <packagedElement name="SQLite" xmi:id="_bell_c_sqlite" xmi:type="uml:Component">
@@ -1147,7 +1147,7 @@
         </ownedOperation>
         <ownedOperation name="open_sync_tab" visibility="public" xmi:id="_bell_r_gui_desktopapp_open_sync_tab" xmi:type="uml:Operation"/>
         <ownedComment xmi:id="_bell_r_gui_desktopapp_doc" xmi:type="uml:Comment">
-          <body>Точка входа belladona-gui. Создаёт QApp и передаёт экземпляры контроллеров в Main.qml. Рабочие задачи исполняет Tokio. Запрос активации соответствует каталогу данных.</body>
+          <body>Точка входа belladonna-gui. Создаёт QApp и передаёт экземпляры контроллеров в Main.qml. Рабочие задачи исполняет Tokio. Запрос активации соответствует каталогу данных.</body>
         </ownedComment>
       </packagedElement>
       <packagedElement name="SyncController" xmi:id="_bell_r_gui_synccontroller" xmi:type="uml:Class">

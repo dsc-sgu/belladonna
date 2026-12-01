@@ -187,6 +187,12 @@ install -Dm755 target/release/belladonna-gui "$HOME/.local/bin/belladonna-gui"
 
 Добавьте `~/.local/bin` в `PATH`, если это необходимо. Эти способы установки не создают ярлык в меню приложений и не регистрируют планировщик напоминаний автоматически.
 
+### Установка с напоминаниями
+
+В Linux скрипт устанавливает ярлык, комплект Playwright с Firefox и пользовательский таймер systemd. Передайте каталог сборки и выбранный каталог данных. [Установщик Linux](packaging/linux/install-user.sh)
+
+Установщики Windows и macOS вызываются на целевой ОС после сборки. Третий параметр — каталог драйвера с node или node.exe и package/cli.js. [Windows](packaging/windows/install-user.ps1) · [macOS](packaging/macos/install-user.sh) · [Результаты проверок](docs/plans/02_VERIFICATION.md)
+
 ### Сборка только CLI
 
 Если графический интерфейс не нужен, устанавливать Qt не требуется:
