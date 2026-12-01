@@ -1,5 +1,5 @@
-use belladona::application::Application;
-use belladona::{Error, Result};
+use belladonna::application::Application;
+use belladonna::{Error, Result};
 use clap::{Parser, Subcommand, ValueEnum, error::ErrorKind};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -31,6 +31,11 @@ enum Command {
     Gui {
         #[command(subcommand)]
         command: Gui,
+    },
+    #[cfg(target_os = "windows")]
+    #[command(hide = true)]
+    ReminderOpen {
+        uri: String,
     },
     #[cfg(target_os = "linux")]
     #[command(hide = true)]
@@ -126,18 +131,23 @@ enum Sync {
 }
 
 async fn execute(cli: Cli) -> Result<Value> {
+    #[cfg(target_os = "windows")]
+    if let Command::ReminderOpen { uri } = &cli.command {
+        belladonna::application::activate_notification(uri)?;
+        return Ok(Value::Null);
+    }
     let directory = cli
         .data_dir
-        .or_else(belladona::application::default_data_directory)
+        .or_else(belladonna::application::default_data_directory)
         .ok_or(Error::Invalid("Укажите каталог данных через --data-dir"))?;
     let directory = std::path::absolute(directory)?;
     if matches!(cli.command, Command::Gui { command: Gui::Open }) {
-        belladona::application::open_window(&directory)?;
+        belladonna::application::open_window(&directory)?;
         return Ok(json!({"opened": true}));
     }
     #[cfg(target_os = "linux")]
     if matches!(cli.command, Command::ReminderAction) {
-        belladona::application::run_notification_action(&directory)?;
+        belladonna::application::run_notification_action(&directory)?;
         return Ok(Value::Null);
     }
     if let Command::Reminders {
@@ -147,13 +157,15 @@ async fn execute(cli: Cli) -> Result<Value> {
         return Ok(serde_json::to_value(Application::preview_schedule(
             cron,
             chrono::Utc::now(),
-            belladona::application::system_timezone()?,
+            belladonna::application::system_timezone()?,
             *count,
         )?)?);
     }
     let app = Application::open(&directory, matches!(cli.command, Command::Init)).await?;
     match cli.command {
         Command::Gui { .. } => Err(Error::DesktopUnavailable),
+        #[cfg(target_os = "windows")]
+        Command::ReminderOpen { .. } => Err(Error::DesktopUnavailable),
         #[cfg(target_os = "linux")]
         Command::ReminderAction => Err(Error::DesktopUnavailable),
         Command::Reminders { command } => execute_reminders(&app, command).await,
@@ -190,7 +202,7 @@ async fn execute(cli: Cli) -> Result<Value> {
 }
 
 async fn execute_reminders(app: &Application, command: Reminders) -> Result<Value> {
-    use belladona::application::{DesktopNotifier, system_timezone};
+    use belladonna::application::{DesktopNotifier, system_timezone};
     let schedule = match command {
         Reminders::Show => {
             let schedule = app.get_reminder_schedule().await?;
@@ -219,7 +231,7 @@ async fn execute_reminders(app: &Application, command: Reminders) -> Result<Valu
     Ok(serde_json::to_value(schedule)?)
 }
 
-async fn wait_for_cli_run(app: &Application) -> Result<belladona::application::RunStatus> {
+async fn wait_for_cli_run(app: &Application) -> Result<belladonna::application::RunStatus> {
     let id = app.start_sync().await?;
     tokio::select! {
         result = app.wait_for_sync(&id) => result,
@@ -246,8 +258,24 @@ fn requests_json() -> bool {
     false
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
+    #[cfg(unix)]
+    {
+        // SAFETY: this is the entry point, before the runtime or any other thread starts.
+        // The coordinator owns SIGINT so it can persist the interrupted run.
+        unsafe { std::env::set_var("PLAYWRIGHT_NO_SIGNAL_HANDLER", "1") };
+    }
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    runtime.block_on(run_cli())
+}
+
+async fn run_cli() -> ExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(error)

@@ -38,6 +38,11 @@ pub trait WriteDriver: Send + Sync {
         operation.clone()
     }
 
+    /// Bounds network writes. Synchronous file replacement waits for the underlying operation.
+    fn write_timeout(&self) -> Option<Duration> {
+        Some(WRITE_TIMEOUT)
+    }
+
     /// Sends the finalized request. A rejection certifies the request had no effect.
     async fn write(&self, context: &WriteContext, request: &Value) -> WriteAttempt;
 
@@ -86,6 +91,11 @@ impl Application {
         connection: &SelectedConnection,
         cancel: &CancellationToken,
     ) -> std::result::Result<(), Incomplete> {
+        if connection.provider_key == "json"
+            && let Some(scope) = &connection.external_scope_id
+        {
+            self.json_output_path(std::path::Path::new(scope)).await?;
+        }
         let mut anytype = if connection.provider_key == "anytype" {
             Some(self.anytype_writer(connection).await?)
         } else {
@@ -203,10 +213,14 @@ impl Application {
                 .await?;
             return Err(Error::Cancelled);
         }
-        match tokio::time::timeout(WRITE_TIMEOUT, writer.write(context, request))
-            .await
-            .unwrap_or(WriteAttempt::Unknown)
-        {
+        let attempt = if let Some(timeout) = writer.write_timeout() {
+            tokio::time::timeout(timeout, writer.write(context, request))
+                .await
+                .unwrap_or(WriteAttempt::Unknown)
+        } else {
+            writer.write(context, request).await
+        };
+        match attempt {
             WriteAttempt::Confirmed(ack) => {
                 self.store
                     .confirm_operation(&context.connection_id, key, &ack)

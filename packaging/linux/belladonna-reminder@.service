@@ -1,0 +1,9 @@
+[Unit]
+Description=Проверка расписания Белладоны (%I)
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+# The notification action handler must outlive the one-shot process.
+KillMode=process
+ExecStart=belladonna --data-dir "%f" reminders tick

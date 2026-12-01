@@ -1,8 +1,8 @@
 #[path = "desktop/models.rs"]
 mod models;
 
-use belladona::application::{Application, RunStatus, system_timezone};
-use belladona::{Error, Result};
+use belladonna::application::{Application, RunStatus, system_timezone};
+use belladonna::{Error, Result};
 use clap::Parser;
 use qtbridge::{QApp, QmlObject, qobject};
 use serde_json::{Value, json};
@@ -280,7 +280,7 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
 }
 
 async fn connection_command(app: &Application, action: &str, input: &Value) -> Result<Value> {
-    use belladona::application::AnytypeCredential;
+    use belladonna::application::AnytypeCredential;
 
     let credential = if let Some(token) = input["token"].as_str().filter(|token| !token.is_empty())
     {
@@ -321,7 +321,7 @@ async fn connection_command(app: &Application, action: &str, input: &Value) -> R
 async fn save_connection(
     app: &Application,
     input: &Value,
-    credential: belladona::application::AnytypeCredential<'_>,
+    credential: belladonna::application::AnytypeCredential<'_>,
 ) -> Result<Value> {
     let provider = required(input, "provider")?;
     let name = required(input, "name")?;
@@ -357,7 +357,34 @@ async fn save_connection(
     Ok(json!({"connection_id":id}))
 }
 
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn configure_bundled_browser() {
+    let Ok(executable) = std::env::current_exe() else {
+        return;
+    };
+    let Some(directory) = executable.parent() else {
+        return;
+    };
+    let resources = if cfg!(target_os = "macos") {
+        directory.join("../Resources")
+    } else {
+        directory.to_owned()
+    };
+    for (variable, name) in [
+        ("PLAYWRIGHT_DRIVER_PATH", "playwright"),
+        ("PLAYWRIGHT_BROWSERS_PATH", "browsers"),
+    ] {
+        let path = resources.join(name);
+        if path.is_dir() && std::env::var_os(variable).is_none() {
+            // SAFETY: this is called from main before Qt or Tokio starts any threads.
+            unsafe { std::env::set_var(variable, path) };
+        }
+    }
+}
+
 fn main() -> std::process::ExitCode {
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    configure_bundled_browser();
     match run() {
         Ok(code) => std::process::ExitCode::from(u8::try_from(code).unwrap_or(1)),
         Err(error) => {
@@ -371,7 +398,7 @@ fn run() -> Result<i32> {
     let args = Arguments::parse();
     let data = args
         .data_dir
-        .or_else(belladona::application::default_data_directory)
+        .or_else(belladonna::application::default_data_directory)
         .ok_or(Error::Invalid("Укажите каталог данных через --data-dir"))?;
     let data = std::path::absolute(data)?;
     std::fs::create_dir_all(&data)?;
@@ -415,7 +442,7 @@ fn run() -> Result<i32> {
     let mut window = QApp::new();
     if !qtbridge::qresource::register_bytes(include_bytes!(concat!(
         env!("OUT_DIR"),
-        "/belladona.rcc"
+        "/belladonna.rcc"
     ))) {
         return Err(Error::Invalid("Не удалось загрузить ресурсы Qt"));
     }

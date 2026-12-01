@@ -68,6 +68,32 @@ Pane {
             Label { text: qsTr("Всего · %1").arg(page.money(page.report.total_cents)); Layout.fillWidth: true }
         }
         Label { visible: page.status !== ""; text: page.status; wrapMode: Text.Wrap; Layout.fillWidth: true }
+        RowLayout {
+            visible: (page.report.unallocated_receipts || []).length > 0
+            Label { text: qsTr("Чеки без позиций") }
+            ComboBox {
+                id: unallocated
+                Layout.fillWidth: true
+                model: (page.report.unallocated_receipts || []).map(row => ({
+                    id: row.id, display: row.occurred_at.substring(0, 10) + " · " +
+                        (row.store_name || "") + " · " + page.money(row.reported_total_cents)
+                }))
+                valueRole: "id"
+                textRole: "display"
+            }
+            Button {
+                text: qsTr("Открыть чек")
+                enabled: unallocated.currentIndex >= 0
+                onClicked: {
+                    page.current = null
+                    page.receipt = null
+                    page.owners = []
+                    page.candidates = []
+                    details.open()
+                    page.request("receipt", {id:unallocated.currentValue})
+                }
+            }
+        }
         HorizontalHeaderView {
             Layout.fillWidth: true
             syncView: table
@@ -104,7 +130,7 @@ Pane {
         anchors.centerIn: parent
         modal: true
         width: Math.min(560, parent.width - 35)
-        title: page.current ? page.current.title : qsTr("Трата")
+        title: page.current ? page.current.title : qsTr("Чек")
         standardButtons: Dialog.Close
         contentItem: ColumnLayout {
             Label {
@@ -137,6 +163,7 @@ Pane {
                 }
             }
             RowLayout {
+                visible: page.current !== null
                 ComboBox {
                     id: field
                     textRole: "name"

@@ -8,7 +8,9 @@ mod merge;
 mod reminders;
 mod sync;
 
-use crate::application::{ConnectionView, ExpenseSummary, ExpenseView, ReceiptView, Snapshot};
+use crate::application::{
+    ConnectionView, ExpenseSummary, ExpenseView, ReceiptView, Snapshot, UnallocatedReceipt,
+};
 use crate::domain::{FiscalIdentity, FiscalOperation, MoneyCents, StoreLocation};
 use crate::drivers::fns::IncomingReceipt;
 use crate::{Error, Result};
@@ -53,12 +55,20 @@ impl SqliteStore {
         if initialize {
             tokio::fs::create_dir_all(directory).await?;
         }
+        let current = directory.join("belladonna.sqlite");
+        let legacy = directory.join("belladona.sqlite");
+        let filename =
+            if !tokio::fs::try_exists(&current).await? && tokio::fs::try_exists(&legacy).await? {
+                legacy
+            } else {
+                current
+            };
         let pool = SqlitePoolOptions::new()
             .max_connections(4)
             .acquire_timeout(Duration::from_secs(8))
             .connect_with(
                 SqliteConnectOptions::new()
-                    .filename(directory.join("belladona.sqlite"))
+                    .filename(filename)
                     .create_if_missing(initialize)
                     .foreign_keys(true)
                     .journal_mode(SqliteJournalMode::Wal)
@@ -92,8 +102,9 @@ impl SqliteStore {
         &self,
         from: Option<&str>,
         to: Option<&str>,
-    ) -> Result<Vec<ExpenseSummary>> {
-        Ok(sqlx::query_as(
+    ) -> Result<(Vec<ExpenseSummary>, Vec<UnallocatedReceipt>)> {
+        let mut tx = self.pool.begin().await?;
+        let expenses = sqlx::query_as(
             "WITH confirmed AS (
                 SELECT m.manual_expense_id, m.receipt_item_id FROM expense_matches m
                 JOIN entities manual ON manual.id = m.manual_expense_id
@@ -110,7 +121,21 @@ impl SqliteStore {
                AND NOT EXISTS (SELECT 1 FROM confirmed WHERE manual_expense_id = ex.id)
                AND (?1 IS NULL OR ex.expense_date >= ?1) AND (?2 IS NULL OR ex.expense_date <= ?2)
              ORDER BY ex.expense_date DESC, ex.id"
-        ).bind(from).bind(to).fetch_all(&self.pool).await?)
+        ).bind(from).bind(to).fetch_all(&mut *tx).await?;
+        let missing = sqlx::query_as(
+            "SELECT r.id, r.occurred_at, r.reported_total_cents, s.name AS store_name
+             FROM receipts r JOIN entities e USING(id) LEFT JOIN stores s ON s.id = r.store_id
+             WHERE e.archived_at IS NULL AND r.item_total_cents IS NULL
+               AND (?1 IS NULL OR substr(r.occurred_at, 1, 10) >= ?1)
+               AND (?2 IS NULL OR substr(r.occurred_at, 1, 10) <= ?2)
+             ORDER BY r.occurred_at DESC, r.id",
+        )
+        .bind(from)
+        .bind(to)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok((expenses, missing))
     }
 
     pub(crate) async fn receipt(&self, id: &str) -> Result<ReceiptView> {

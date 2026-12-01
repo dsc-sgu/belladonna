@@ -1,0 +1,12 @@
+[Unit]
+Description=Напоминания Белладоны (%I)
+PartOf=graphical-session.target
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=1s
+Persistent=false
+Unit=belladonna-reminder@%i.service
+
+[Install]
+WantedBy=graphical-session.target

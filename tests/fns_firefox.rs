@@ -1,5 +1,5 @@
 use axum::{Router, response::Html, routing::get};
-use belladona::application::{FirefoxAuthenticator, FnsAuthenticator};
+use belladonna::application::{FirefoxAuthenticator, FnsAuthenticator};
 use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
@@ -11,7 +11,7 @@ async fn firefox_fills_the_phone_and_reads_the_completed_session() {
         Html(r#"<input type="tel" aria-label="Телефон">
         <script>
         document.querySelector("input").addEventListener("input", (event) => {
-            if (event.target.value === "+79000000001") {
+            if (event.target.value === "+79000000001" && !localStorage.getItem("sourceDeviceId")) {
                 localStorage.setItem("sourceDeviceId", "browser-fixture");
                 sessionStorage.setItem("auth.token", "header.eyJzdWIiOnsiaWQiOiJmaXh0dXJlLWFjY291bnQifX0.signature");
             }
@@ -26,6 +26,11 @@ async fn firefox_fills_the_phone_and_reads_the_completed_session() {
         .await
         .unwrap();
     assert_eq!(result.account_id(), "fixture-account");
+    let next = browser
+        .sign_in("79000000001", &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(next.account_id(), "fixture-account");
     server.abort();
 }
 
@@ -69,6 +74,6 @@ async fn cancelling_an_open_login_closes_firefox_and_returns_interrupted() {
         cancel.cancel();
     };
     let (result, ()) = tokio::join!(request, cancel_login);
-    assert!(matches!(result, Err(belladona::Error::Cancelled)));
+    assert!(matches!(result, Err(belladonna::Error::Cancelled)));
     server.abort();
 }

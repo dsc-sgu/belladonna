@@ -189,7 +189,7 @@ impl Application {
             }
             "json" => {
                 if let Some(output) = output {
-                    let path = std::path::absolute(output)?;
+                    let path = self.json_output_path(std::path::Path::new(output)).await?;
                     settings["output"] = path
                         .to_str()
                         .ok_or(Error::Invalid("Путь к файлу должен быть в UTF-8"))?

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Белладона
+Comment=Локальная история расходов
+Exec=belladonna-gui
+Icon=belladonna
+Terminal=false
+Categories=Office;Finance;

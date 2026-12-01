@@ -42,6 +42,10 @@ pub(crate) struct JsonFile;
 
 #[async_trait::async_trait]
 impl WriteDriver for JsonFile {
+    fn write_timeout(&self) -> Option<std::time::Duration> {
+        None
+    }
+
     async fn write(&self, context: &WriteContext, request: &Value) -> WriteAttempt {
         let path = context.scope.clone();
         let Ok(bytes) = snapshot_bytes(request) else {

@@ -1,4 +1,4 @@
-use belladona::application::{
+use belladonna::application::{
     Application, Reconciliation, WriteAttempt, WriteContext, WriteDriver,
 };
 use serde_json::{Value, json};
@@ -153,4 +153,68 @@ async fn an_explicitly_rejected_plan_can_be_replaced_after_a_revision_change() {
             .collect::<Vec<_>>(),
         [1, 1, 2, 2]
     );
+}
+
+#[derive(Default)]
+struct CrashReceiver {
+    applied: Mutex<BTreeMap<String, Value>>,
+    observed: tokio::sync::Notify,
+}
+
+#[async_trait::async_trait]
+impl WriteDriver for CrashReceiver {
+    async fn write(&self, context: &WriteContext, request: &Value) -> WriteAttempt {
+        self.applied
+            .lock()
+            .unwrap()
+            .insert(context.operation_key.clone(), request.clone());
+        self.observed.notify_one();
+        std::future::pending().await
+    }
+
+    async fn reconcile(&self, context: &WriteContext, request: &Value) -> Reconciliation {
+        let objects = self.applied.lock().unwrap();
+        assert_eq!(objects.get(&context.operation_key), Some(request));
+        Reconciliation::Confirmed(Value::Null)
+    }
+}
+
+#[test]
+fn an_in_flight_operation_survives_abrupt_coordinator_shutdown() {
+    let directory = tempfile::tempdir().unwrap();
+    let writer = Arc::new(CrashReceiver::default());
+    let first_runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let id = first_runtime.block_on(async {
+        let app = Application::open(directory.path(), true)
+            .await
+            .unwrap()
+            .with_json_writer(writer.clone());
+        let target = app
+            .add_json("Тест", &directory.path().join("export.json"))
+            .await
+            .unwrap();
+        app.set_selected_connections(&[target]).await.unwrap();
+        let id = app.start_sync().await.unwrap();
+        writer.observed.notified().await;
+        id
+    });
+    drop(first_runtime);
+
+    let second_runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    second_runtime.block_on(async {
+        let app = Application::open(directory.path(), false)
+            .await
+            .unwrap()
+            .with_json_writer(writer.clone());
+        assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+        let previous = app.get_sync_status(Some(&id)).await.unwrap().unwrap();
+        assert_eq!(previous.state, "interrupted");
+        assert_eq!(writer.applied.lock().unwrap().len(), 1);
+    });
 }

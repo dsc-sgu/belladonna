@@ -8,8 +8,8 @@ rust-version = "1.88"
 desktop = ["dep:qtbridge"]
 
 [[bin]]
-name = "belladona-gui"
-path = "src/bin/belladona-gui.rs"
+name = "belladonna-gui"
+path = "src/bin/belladonna-gui.rs"
 required-features = ["desktop"]
 
 [dependencies]

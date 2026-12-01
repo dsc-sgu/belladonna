@@ -15,18 +15,23 @@ Dialog {
     width: 490
     title: qsTr("Расписание напоминаний")
 
+    function setVisual(rule) {
+        const visual = /^(\d+) (\d+) (\*|\d+) \* (\*|[0-7](?:,[0-7])*)$/.exec(rule)
+        if (!visual || (visual[3] !== "*" && visual[4] !== "*"))
+            return false
+        minute.value = Number(visual[1])
+        hour.value = Number(visual[2])
+        frequency.currentIndex = visual[3] !== "*" ? 2 : visual[4] !== "*" ? 1 : 0
+        dayOfMonth.value = Number(visual[3]) || 1
+        const weekdays = visual[4].split(",").map(value => Number(value) % 7)
+        for (let i = 0; i < days.count; ++i)
+            days.itemAt(i).checked = weekdays.includes((i + 1) % 7)
+        return true
+    }
+
     function openRule(rule) {
-        const visual = /^(\d+) (\d+) (\*|\d+) \* (\*|[0-6](?:,[0-6])*)$/.exec(rule)
-        manual = !visual || (visual[3] !== "*" && visual[4] !== "*")
+        manual = !setVisual(rule)
         expression.text = rule
-        if (!manual) {
-            minute.value = Number(visual[1])
-            hour.value = Number(visual[2])
-            frequency.currentIndex = visual[3] !== "*" ? 2 : visual[4] !== "*" ? 1 : 0
-            dayOfMonth.value = Number(visual[3]) || 1
-            for (let i = 0; i < days.count; ++i)
-                days.itemAt(i).checked = visual[4].split(",").includes(String((i + 1) % 7))
-        }
         open()
         validate()
     }
@@ -101,6 +106,7 @@ Dialog {
             SpinBox { id: dayOfMonth; from: 1; to: 31; editable: true; onValueModified: editor.validate() }
         }
         TextField {
+            objectName: "cronExpression"
             id: expression
             visible: editor.manual
             Layout.fillWidth: true
@@ -108,11 +114,19 @@ Dialog {
             onTextEdited: editor.validate()
         }
         Button {
-            visible: !editor.manual
-            text: qsTr("Редактировать cron")
+            objectName: "editManualCron"
+            text: editor.manual ? qsTr("Конструктор") : qsTr("Редактировать cron")
             onClicked: {
-                expression.text = editor.rule()
-                editor.manual = true
+                if (editor.manual) {
+                    if (!editor.preview || !editor.setVisual(expression.text)) {
+                        editor.validationError = qsTr("Это выражение редактируется вручную.")
+                        return
+                    }
+                    editor.manual = false
+                } else {
+                    expression.text = editor.rule()
+                    editor.manual = true
+                }
                 editor.validate()
             }
         }
@@ -126,7 +140,8 @@ Dialog {
             Layout.alignment: Qt.AlignRight
             Button { text: qsTr("Отмена"); onClicked: editor.close() }
             Button {
-                text: qsTr("Сохранить")
+                objectName: "saveSchedule"
+            text: qsTr("Сохранить")
                 enabled: editor.preview !== null
                 onClicked: {
                     editor.pending = "schedule-save-" + ++editor.serial

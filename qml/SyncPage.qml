@@ -17,7 +17,7 @@ Pane {
             return ""
         if (row.error)
             return row.error.message
-        const value = row.write_status || row.read_status
+        const value = row.read_status === "running" ? row.read_status : (row.write_status || row.read_status)
         switch (value) {
         case "running": return row.write_status === "running" ? qsTr("Запись") : qsTr("Чтение")
         case "pending": return qsTr("Ожидает")
@@ -34,6 +34,7 @@ Pane {
         anchors.fill: parent
         RowLayout {
             CheckBox {
+                objectName: "selectAllConnections"
                 tristate: true
                 enabled: !page.desktop.busy && page.rows.length > 0
                 Accessible.name: qsTr("Выбрать все подключения")
@@ -136,6 +137,7 @@ Pane {
             Label { text: page.desktop.notice; wrapMode: Text.Wrap; Layout.fillWidth: true }
             BusyIndicator { running: page.desktop.busy; visible: running }
             Button {
+                objectName: "runSynchronization"
                 text: page.desktop.busy ? qsTr("Остановить") : qsTr("Синхронизировать выбранные")
                 enabled: page.desktop.busy ? page.run.local === true : page.selected.length > 0
                 onClicked: page.desktop.busy ? page.desktop.cancel_sync() : page.desktop.start_sync()
@@ -153,7 +155,10 @@ Pane {
         modal: true
         title: qsTr("Удалить подключение?")
         standardButtons: Dialog.Yes | Dialog.No
-        Label { text: confirmation.connection ? confirmation.connection.name : "" }
+        ColumnLayout {
+            Label { text: confirmation.connection ? confirmation.connection.name : "" }
+            Label { text: qsTr("Локальная история и опубликованные объекты сохранятся.") }
+        }
         onAccepted: page.desktop.command("", "remove", {id: connection.connection_id})
     }
 }

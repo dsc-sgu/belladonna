@@ -1,5 +1,5 @@
-use belladona::Result;
-use belladona::application::{Application, FnsAuthenticator, FnsPage, FnsReader, FnsSession};
+use belladonna::Result;
+use belladonna::application::{Application, FnsAuthenticator, FnsPage, FnsReader, FnsSession};
 use rstest::rstest;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

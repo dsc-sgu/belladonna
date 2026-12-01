@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 fn invoke(data: &Path, args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_belladona"))
+    Command::new(env!("CARGO_BIN_EXE_belladonna"))
         .args(["--data-dir", data.to_str().unwrap(), "--format", "json"])
         .args(args)
         .output()
@@ -365,7 +365,7 @@ async fn the_report_subtracts_refunds_from_expenses() {
     fixture.import(&refund);
 
     let app =
-        belladona::application::Application::open(&fixture.temporary.path().join("data"), false)
+        belladonna::application::Application::open(&fixture.temporary.path().join("data"), false)
             .await
             .unwrap();
     let report = app.get_expense_report(None, None).await.unwrap();
@@ -600,7 +600,7 @@ async fn a_sqlite_constraint_failure_rolls_back_the_whole_archive_batch() {
     let before = fixture.published();
     let db = sqlx::SqlitePool::connect_with(
         sqlx::sqlite::SqliteConnectOptions::new()
-            .filename(fixture.temporary.path().join("data/belladona.sqlite")),
+            .filename(fixture.temporary.path().join("data/belladonna.sqlite")),
     )
     .await
     .unwrap();
@@ -642,4 +642,72 @@ async fn a_sqlite_constraint_failure_rolls_back_the_whole_archive_batch() {
     assert_eq!(fixture.import(&batch)["applied"], 2);
     fixture.run(&["sync", "run"]);
     assert_eq!(fixture.published()["receipts"].as_array().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn the_report_lists_unallocated_receipts_separately_from_expenses() {
+    let fixture = Fixture::new();
+    let mut input = archive();
+    input["fiscalData"] = json!({});
+    fixture.import(&input);
+    let app =
+        belladonna::application::Application::open(&fixture.temporary.path().join("data"), false)
+            .await
+            .unwrap();
+    let report = app
+        .get_expense_report(Some("2026-11-28"), Some("2026-11-28"))
+        .await
+        .unwrap();
+    assert_eq!(report.total_cents, 0);
+    assert_eq!(report.unallocated_receipts.len(), 1);
+    assert_eq!(report.unallocated_receipts[0].reported_total_cents, 25000);
+    assert!(
+        app.get_expense_report(Some("2026-11-29"), None)
+            .await
+            .unwrap()
+            .unallocated_receipts
+            .is_empty()
+    );
+}
+
+#[test]
+fn the_cli_reopens_a_database_saved_under_its_previous_filename() {
+    let fixture = Fixture::new();
+    fixture.import(&archive());
+    fixture.run(&["sync", "run"]);
+    let old = fixture.published();
+    let data = fixture.temporary.path().join("data");
+    for suffix in ["", "-wal", "-shm"] {
+        let path = data.join(format!("belladonna.sqlite{suffix}"));
+        if path.exists() {
+            std::fs::rename(path, data.join(format!("belladona.sqlite{suffix}"))).unwrap();
+        }
+    }
+
+    fixture.run(&["init"]);
+    fixture.run(&["sync", "run"]);
+    assert_eq!(fixture.published(), old);
+    assert!(!data.join("belladonna.sqlite").exists());
+}
+
+#[test]
+fn the_sqlite_database_cannot_be_chosen_as_a_json_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    run(data, &["init"]);
+    let path = data.join("belladonna.sqlite");
+    let result = invoke(
+        data,
+        &[
+            "connections",
+            "add",
+            "json",
+            "--name",
+            "JSON",
+            "--output",
+            path.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(result.status.code(), Some(2));
+    assert_eq!(run(data, &["connections", "list"]), json!([]));
 }

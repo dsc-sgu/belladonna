@@ -1,0 +1,141 @@
+import QtQuick
+import QtTest
+import "../../qml" as Belladona
+
+Item {
+    width: 900
+    height: 600
+
+    QtObject {
+        id: application
+        property var selected: ["initial"]
+        property var snapshot: ({
+            connections: [
+                {connection_id: "initial", name: "Первое", provider_key: "fns", selected: true},
+                {connection_id: "second", name: "Второе", provider_key: "json", selected: false}
+            ],
+            schedule: {enabled:true, cron:"0 18 * * 0"},
+            run: {local:false}
+        })
+        property bool busy: false
+        property string notice: ""
+        property string savedRule: ""
+        property var savedConnection: null
+        property int launches: 0
+        property int stops: 0
+        signal reply(string request, var data, string error)
+
+        function select_connections(ids) {
+            selected = ids
+            snapshot = Object.assign({}, snapshot, {
+                connections: snapshot.connections.map(row => Object.assign({}, row, {selected: ids.includes(row.connection_id)}))
+            })
+        }
+        function start_sync() {
+            ++launches
+            snapshot = Object.assign({}, snapshot, {run: {local:true}})
+            busy = true
+        }
+        function cancel_sync() {
+            ++stops
+            busy = false
+        }
+        function command(request, command, argument) {
+            Qt.callLater(() => {
+                if (command === "preview")
+                    reply(request, {description:"cron", timezone:"UTC", next:["2026-12-06"]}, argument.cron === "wrong" ? "Ошибка cron" : "")
+                else if (command === "save_schedule") {
+                    savedRule = argument.cron
+                    reply(request, {}, "")
+                } else if (command === "spaces") {
+                    reply(request, [{id:"space", name:"Тестовый спейс"}], "")
+                } else if (command === "types") {
+                    reply(request, [{key:"expense", name:"Расход"}], "")
+                } else if (command === "fields") {
+                    reply(request, [{key:"amount", name:"Сумма", format:"number"}], "")
+                } else if (command === "save_connection") {
+                    savedConnection = argument
+                    reply(request, {connection_id:"anytype"}, "")
+                }
+            })
+        }
+    }
+
+    ListModel {
+        id: connections
+        ListElement { connection_id: "initial"; name: "Первое"; provider_key: "fns"; selected: true }
+        ListElement { connection_id: "second"; name: "Второе"; provider_key: "json"; selected: false }
+    }
+
+    Belladona.SyncPage { id: page; desktop: application; connectionsModel: connections; anchors.fill: parent }
+    Belladona.ScheduleDialog { id: schedule; desktop: application }
+    Belladona.ConnectionDialog { id: wizard; desktop: application }
+
+    TestCase {
+        name: "Рабочие сценарии"
+        when: windowShown
+
+        function test_anytypePartialMapping() {
+            wizard.openFor(null)
+            wizard.provider = "anytype"
+            wizard.next()
+            compare(wizard.step, 1)
+            wizard.next()
+            tryCompare(wizard, "step", 2)
+            wizard.next()
+            tryCompare(wizard, "step", 3)
+            wizard.chooseType("expense", "expense")
+            wizard.next()
+            tryCompare(wizard, "pending", "")
+            compare(wizard.step, 4)
+            compare(wizard.availableFields.expense.length, 1)
+            wizard.chooseField("expense", "amount_cents", "amount", "both", "rubles")
+            wizard.next()
+            tryCompare(wizard, "visible", false)
+            compare(application.savedConnection.mappings.length, 1)
+            compare(application.savedConnection.mappings[0].fields[0].conversion, "rubles")
+        }
+
+        function test_selectionAndRun() {
+            const all = findChild(page, "selectAllConnections")
+            const run = findChild(page, "runSynchronization")
+            compare(all.checkState, Qt.PartiallyChecked)
+            mouseClick(all)
+            compare(application.selected.length, 2)
+            mouseClick(all)
+            compare(application.selected.length, 0)
+            compare(run.enabled, false)
+            mouseClick(all)
+            mouseClick(run)
+            compare(application.launches, 1)
+            compare(run.text, "Остановить")
+            mouseClick(run)
+            compare(application.stops, 1)
+        }
+
+        function test_visualAndManualSchedule() {
+            schedule.openRule("0 18 * * 0")
+            tryCompare(schedule, "visible", true)
+            compare(schedule.manual, false)
+            const manual = findChild(schedule, "editManualCron")
+            mouseClick(manual)
+            compare(schedule.manual, true)
+            const field = findChild(schedule, "cronExpression")
+            const save = findChild(schedule, "saveSchedule")
+            compare(field.text, "0 18 * * 0")
+            field.text = "wrong"
+            field.textEdited()
+            tryCompare(save, "enabled", false)
+            field.text = "0,30 18-21 * * 0"
+            field.textEdited()
+            tryCompare(save, "enabled", true)
+            mouseClick(save)
+            tryCompare(schedule, "visible", false)
+            compare(application.savedRule, "0,30 18-21 * * 0")
+            schedule.openRule(application.savedRule)
+            compare(schedule.manual, true)
+            compare(field.text, application.savedRule)
+            schedule.close()
+        }
+    }
+}

@@ -3,8 +3,8 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::get,
 };
-use belladona::Result;
-use belladona::application::{AnytypeCredential, AnytypeDraft, Application, SecretStore};
+use belladonna::Result;
+use belladonna::application::{AnytypeCredential, AnytypeDraft, Application, SecretStore};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -26,7 +26,7 @@ impl SecretStore for MemorySecrets {
             .unwrap()
             .get(id)
             .cloned()
-            .ok_or(belladona::Error::SecretUnavailable)
+            .ok_or(belladonna::Error::SecretUnavailable)
     }
 
     async fn remove(&self, id: &str) -> Result<()> {
@@ -205,17 +205,17 @@ async fn patch_object(
     Json(json!({"etag":"fixture"}))
 }
 
-fn field(local: &str, external: &str) -> belladona::application::AnytypeFieldMapping {
-    belladona::application::AnytypeFieldMapping {
+fn field(local: &str, external: &str) -> belladonna::application::AnytypeFieldMapping {
+    belladonna::application::AnytypeFieldMapping {
         local_field: local.to_owned(),
         external_field: external.to_owned(),
-        direction: belladona::application::FieldDirection::Export,
+        direction: belladonna::application::FieldDirection::Export,
         conversion: None,
     }
 }
 
 fn mapped_export(base: String) -> AnytypeDraft {
-    use belladona::application::AnytypeMapping;
+    use belladonna::application::AnytypeMapping;
 
     let mut draft = draft(base);
     draft.read = false;
@@ -365,7 +365,7 @@ async fn search_objects(
 }
 
 fn mapped_expenses(base: String) -> AnytypeDraft {
-    use belladona::application::{AnytypeMapping, FieldDirection};
+    use belladonna::application::{AnytypeMapping, FieldDirection};
 
     let mut draft = draft(base);
     let mut fields = vec![
@@ -913,7 +913,7 @@ async fn confirming_a_match_counts_the_receipt_item_once() {
     config.write = false;
     for mapping in &mut config.mappings {
         for field in &mut mapping.fields {
-            field.direction = belladona::application::FieldDirection::Import;
+            field.direction = belladonna::application::FieldDirection::Import;
         }
     }
     let connection = app
@@ -953,7 +953,7 @@ async fn confirming_a_match_counts_the_receipt_item_once() {
 
 #[tokio::test]
 async fn imported_expenses_resolve_categories_shops_and_counterparties() {
-    use belladona::application::{AnytypeMapping, FieldDirection};
+    use belladonna::application::{AnytypeMapping, FieldDirection};
 
     let remote = Arc::new(RemoteObjects::default());
     remote.rows.lock().unwrap().extend([

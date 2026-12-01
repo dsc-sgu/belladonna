@@ -22,17 +22,30 @@ fn main() {
         .expect("Qt resource compiler rcc");
     let status = Command::new(rcc)
         .args(["--binary", "qml/belladona.qrc", "-o"])
-        .arg(output.join("belladona.rcc"))
+        .arg(output.join("belladonna.rcc"))
         .status()
         .expect("run Qt resource compiler");
     assert!(status.success(), "Qt resource compilation failed");
 
     let headers = query_qt("QT_INSTALL_HEADERS");
     let libs = query_qt("QT_INSTALL_LIBS");
+    #[cfg(windows)]
+    {
+        println!("cargo:rerun-if-changed=assets/icons/coin_purse.ico");
+        println!("cargo:rerun-if-changed=src/qt/window_icon.rc");
+        embed_resource::compile_for(
+            "src/qt/window_icon.rc",
+            &["belladonna-gui"],
+            embed_resource::NONE,
+        )
+        .manifest_optional()
+        .expect("Windows application icon");
+    }
     let mut compiler = cc::Build::new();
     compiler
         .cpp(true)
         .std("c++17")
+        .flag_if_supported("/Zc:__cplusplus")
         .file("src/qt/window_icon.cpp")
         .include(&headers)
         .include(headers.join("QtCore"))

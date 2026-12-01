@@ -1,4 +1,4 @@
-use belladona::application::{
+use belladonna::application::{
     AnytypeCredential, AnytypeDraft, AnytypeFieldMapping, AnytypeMapping, Application,
     FieldDirection,
 };

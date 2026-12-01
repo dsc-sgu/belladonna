@@ -4,8 +4,8 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
-use belladona::Result;
-use belladona::application::{Application, FnsAuthenticator, FnsHttpReader, FnsSession};
+use belladonna::Result;
+use belladonna::application::{Application, FnsAuthenticator, FnsHttpReader, FnsSession};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;

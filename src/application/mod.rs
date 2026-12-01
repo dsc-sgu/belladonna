@@ -1,6 +1,8 @@
 #[cfg(target_os = "linux")]
 pub use crate::platform::desktop::run_notification_action;
 pub use crate::platform::desktop::{DesktopNotifier, open_window};
+#[cfg(target_os = "windows")]
+pub use crate::platform::desktop_windows::activate as activate_notification;
 mod reminders;
 pub use reminders::{NotificationSink, ReminderSchedule, SchedulePreview, system_timezone};
 mod anytype_sync;
@@ -109,6 +111,15 @@ pub struct ExpenseSummary {
 pub struct ExpenseReport {
     pub total_cents: i64,
     pub expenses: Vec<ExpenseSummary>,
+    pub unallocated_receipts: Vec<UnallocatedReceipt>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct UnallocatedReceipt {
+    pub id: String,
+    pub occurred_at: String,
+    pub reported_total_cents: i64,
+    pub store_name: Option<String>,
 }
 
 impl Application {
@@ -178,7 +189,7 @@ impl Application {
     /// # Errors
     /// Returns an error if the output path cannot be resolved or saved.
     pub async fn add_json(&self, name: &str, path: &Path) -> Result<String> {
-        let path = std::path::absolute(path)?;
+        let path = self.json_output_path(path).await?;
         let path = path
             .to_str()
             .ok_or(Error::Invalid("Путь к файлу должен быть в UTF-8"))?;
@@ -188,6 +199,37 @@ impl Application {
             .bind(&id).bind(name).bind(path).bind(json!({"output": path}).to_string())
             .execute(&self.store.pool).await?;
         Ok(id)
+    }
+
+    async fn json_output_path(&self, path: &Path) -> Result<PathBuf> {
+        let output = std::path::absolute(path)?;
+        let name = output
+            .file_name()
+            .and_then(std::ffi::OsStr::to_str)
+            .ok_or(Error::Invalid("Укажите файл выгрузки JSON"))?;
+        let reserved = [
+            "belladonna.sqlite",
+            "belladonna.sqlite-wal",
+            "belladonna.sqlite-shm",
+            "belladona.sqlite",
+            "belladona.sqlite-wal",
+            "belladona.sqlite-shm",
+            "sync.lock",
+            "window.lock",
+            "window.activate",
+        ];
+        if reserved
+            .iter()
+            .any(|entry| name.eq_ignore_ascii_case(entry))
+            && let Some(parent) = output.parent()
+            && let Ok(parent) = tokio::fs::canonicalize(parent).await
+            && parent == tokio::fs::canonicalize(&self.directory).await?
+        {
+            return Err(Error::Invalid(
+                "Этот файл используется хранилищем Белладонны",
+            ));
+        }
+        Ok(output)
     }
 
     /// Updates the name of an active connection and returns the new revision.
@@ -274,7 +316,12 @@ impl Application {
                 "Начало периода должно предшествовать его концу",
             ));
         }
-        let expenses = self.store.report_expenses(from, to).await?;
+        let format = time::macros::format_description!("[year]-[month]-[day]");
+        for date in [from, to].into_iter().flatten() {
+            time::Date::parse(date, format)
+                .map_err(|_| Error::Invalid("Укажите дату в формате ГГГГ-ММ-ДД"))?;
+        }
+        let (expenses, unallocated_receipts) = self.store.report_expenses(from, to).await?;
         let total_cents = expenses.iter().try_fold(0i64, |total, expense| {
             total
                 .checked_add(expense.amount_cents)
@@ -283,6 +330,7 @@ impl Application {
         Ok(ExpenseReport {
             total_cents,
             expenses,
+            unallocated_receipts,
         })
     }
 }
@@ -291,7 +339,7 @@ impl Application {
 pub fn default_data_directory() -> Option<PathBuf> {
     for name in ["XDG_DATA_HOME", "LOCALAPPDATA"] {
         if let Some(path) = std::env::var_os(name).filter(|path| !path.is_empty()) {
-            return Some(PathBuf::from(path).join("belladona"));
+            return Some(PathBuf::from(path).join("belladonna"));
         }
     }
     let home = PathBuf::from(std::env::var_os("HOME")?);
@@ -300,5 +348,5 @@ pub fn default_data_directory() -> Option<PathBuf> {
     } else {
         ".local/share"
     };
-    Some(home.join(directory).join("belladona"))
+    Some(home.join(directory).join("belladonna"))
 }

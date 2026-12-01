@@ -98,7 +98,7 @@ Dialog {
     }
 
     function loadFields() {
-        const rule = mappings.find(item => !Object.hasOwn(availableFields, item.external_type))
+        const rule = mappings.find(item => !Object.prototype.hasOwnProperty.call(availableFields, item.external_type))
         if (rule)
             request("fields", {type: rule.external_type})
     }
@@ -162,7 +162,7 @@ Dialog {
                 wizard.availableFields = ({})
                 wizard.step = 3
             } else if (request.endsWith("-fields")) {
-                const rule = wizard.mappings.find(item => !Object.hasOwn(wizard.availableFields, item.external_type))
+                const rule = wizard.mappings.find(item => !Object.prototype.hasOwnProperty.call(wizard.availableFields, item.external_type))
                 if (rule)
                     wizard.availableFields = Object.assign({}, wizard.availableFields, {[rule.external_type]: data})
                 wizard.loadFields()
@@ -295,7 +295,7 @@ Dialog {
                                 }
                                 ComboBox {
                                     id: direction
-                                    enabled: external.currentValue !== ""
+                                    enabled: !!external.currentValue
                                     textRole: "name"
                                     valueRole: "key"
                                     model: {
@@ -314,9 +314,9 @@ Dialog {
                                 CheckBox {
                                     id: conversion
                                     visible: /_cents$/.test(fieldRow.modelData)
-                                    enabled: external.currentValue !== ""
+                                    enabled: !!external.currentValue
                                     text: qsTr("₽")
-                                    checked: fieldRow.existing && fieldRow.existing.conversion === "rubles"
+                                    checked: !!fieldRow.existing && fieldRow.existing.conversion === "rubles"
                                     onClicked: fieldRow.save(external.currentValue, direction.currentValue, checked ? "rubles" : null)
                                 }
                             }

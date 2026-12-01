@@ -1,5 +1,5 @@
-use belladona::Result;
-use belladona::application::{Application, NotificationSink};
+use belladonna::Result;
+use belladonna::application::{Application, NotificationSink};
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use rstest::rstest;
