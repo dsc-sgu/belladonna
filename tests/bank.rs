@@ -538,3 +538,99 @@ async fn ledger_account(
     .unwrap()
     .id
 }
+
+#[tokio::test]
+async fn revising_a_bank_allocation_posts_only_the_difference_in_an_open_period() {
+    use belladonna::Error;
+    use belladonna::application::PostingSide;
+
+    let (dir, app, book, _, entry, _) = posted_payment().await;
+    let food = ledger_account(&app, &book, "Еда", AccountType::Expense).await;
+    let home = ledger_account(&app, &book, "Дом", AccountType::Expense).await;
+    let initial = allocation_draft("classify", 0, &[(&food, 25_000)]);
+    app.confirm_bank_allocation(&book, &entry, &initial)
+        .await
+        .unwrap();
+    let revision = allocation_draft("revise", 1, &[(&food, 20_000), (&home, 5_000)]);
+    let competing = allocation_draft("competing", 1, &[(&food, 20_000), (&home, 5_000)]);
+
+    let period = app
+        .close_accounting_period(&book, "2026-03-01", "2026-03-31")
+        .await
+        .unwrap();
+    assert!(
+        matches!(app.confirm_bank_allocation(&book, &entry, &revision).await,
+        Err(Error::ClosedPeriods(ids)) if ids == vec![period.clone()])
+    );
+    assert_eq!(app.book_journal(&book).await.unwrap().len(), 3);
+    app.reopen_accounting_period(&book, &period).await.unwrap();
+    let other = Application::open(dir.path(), false).await.unwrap();
+    let (a, b) = tokio::join!(
+        app.confirm_bank_allocation(&book, &entry, &revision),
+        other.confirm_bank_allocation(&book, &entry, &competing)
+    );
+    let (success, failure) = if a.is_ok() { (a, b) } else { (b, a) };
+    let revised = success.unwrap();
+    assert!(matches!(
+        failure,
+        Err(Error::RevisionConflict {
+            expected_revision: 1,
+            current_revision: 2,
+            ..
+        })
+    ));
+    let journal = other.book_journal(&book).await.unwrap();
+    let adjustment = journal
+        .iter()
+        .find(|row| row.transaction_kind == "allocation_adjustment")
+        .unwrap();
+    assert_eq!(
+        revised.transaction_id.as_deref(),
+        Some(adjustment.id.as_str())
+    );
+    assert_eq!(adjustment.postings.len(), 2);
+    for posting in &adjustment.postings {
+        assert_eq!(posting.amount_minor, 5_000);
+        if posting.account_id == food {
+            assert_eq!(posting.side, PostingSide::Credit);
+        } else {
+            assert_eq!(posting.account_id, home);
+            assert_eq!(posting.side, PostingSide::Debit);
+        }
+    }
+    let unchanged = allocation_draft("confirm-no-delta", 2, &[(&food, 20_000), (&home, 5_000)]);
+    let unchanged = other
+        .confirm_bank_allocation(&book, &entry, &unchanged)
+        .await
+        .unwrap();
+    assert_eq!(unchanged.transaction_id, None);
+    assert_eq!(unchanged.revision, 3);
+    assert_eq!(other.book_journal(&book).await.unwrap().len(), 4);
+    let history = other
+        .get_bank_allocation_history(&book, &entry)
+        .await
+        .unwrap();
+    assert_eq!(history.len(), 3);
+    assert_eq!(history[0].parts[0].amount_minor, 25_000);
+    assert_eq!(history[2].parts, history[1].parts);
+}
+
+fn allocation_draft(
+    command: &str,
+    expected_revision: i64,
+    parts: &[(&str, i64)],
+) -> belladonna::application::BankAllocationDraft {
+    use belladonna::application::{BankAllocationDraft, BankAllocationPart};
+    BankAllocationDraft {
+        command_id: command.into(),
+        expected_revision,
+        confirmed_on: "2026-04-04".into(),
+        parts: parts
+            .iter()
+            .map(|(account, amount)| BankAllocationPart {
+                account_id: (*account).into(),
+                amount_minor: *amount,
+            })
+            .collect(),
+    }
+}

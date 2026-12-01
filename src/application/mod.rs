@@ -5,7 +5,9 @@ pub use crate::platform::desktop::{DesktopNotifier, open_window};
 pub use crate::platform::desktop_windows::activate as activate_notification;
 mod bank;
 mod bank_allocations;
-pub use bank_allocations::{BankAllocationDraft, BankAllocationOutcome, BankAllocationPart};
+pub use bank_allocations::{
+    BankAllocationDraft, BankAllocationOutcome, BankAllocationPart, BankAllocationVersion,
+};
 mod bank_cards;
 pub use bank::{
     AccountHistoryExtension, AccountHistoryPreview, BankEntryView, BankPostingSource,

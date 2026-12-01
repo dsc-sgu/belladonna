@@ -1,10 +1,39 @@
-use super::{SqliteStore, ledger::post_transaction, timestamp};
-use crate::application::{BankAllocationDraft, BankAllocationOutcome, PostingDraft, PostingSide};
+use super::{
+    SqliteStore,
+    ledger::{closed_period_ids, post_transaction},
+    timestamp,
+};
+use crate::application::{
+    BankAllocationDraft, BankAllocationOutcome, BankAllocationPart, BankAllocationVersion,
+    PostingDraft, PostingSide,
+};
 use crate::{Error, Result};
 use sha2::{Digest, Sha256};
 use sqlx::SqliteConnection;
+use std::collections::BTreeMap;
 
 impl SqliteStore {
+    pub(crate) async fn bank_allocation_history(
+        &self,
+        book: &str,
+        entry: &str,
+    ) -> Result<Vec<BankAllocationVersion>> {
+        let mut tx = self.pool.begin().await?;
+        let mut versions: Vec<BankAllocationVersion> = sqlx::query_as(
+            "SELECT revision, transaction_id, confirmed_on, confirmed_at
+             FROM bank_allocations WHERE book_id = ? AND bank_entry_id = ? ORDER BY revision",
+        )
+        .bind(book)
+        .bind(entry)
+        .fetch_all(&mut *tx)
+        .await?;
+        for version in &mut versions {
+            version.parts = allocation_parts(&mut tx, book, entry, version.revision).await?;
+        }
+        tx.commit().await?;
+        Ok(versions)
+    }
+
     pub(crate) async fn confirm_bank_allocation(
         &self,
         book: &str,
@@ -76,45 +105,45 @@ async fn apply_bank_allocation(
             current_revision: revision,
         });
     }
-    if revision != 0 {
-        return Err(Error::Invalid("Списание уже разнесено"));
+    let periods =
+        closed_period_ids(db, book, &payment.accounting_date, &payment.accounting_date).await?;
+    if !periods.is_empty() {
+        return Err(Error::ClosedPeriods(periods));
     }
-
-    let mut remaining = payment.available_minor;
-    let mut postings = Vec::with_capacity(draft.parts.len() + 1);
-    for part in &draft.parts {
-        check_allocation_account(db, book, &payment, &part.account_id).await?;
-        remaining = remaining
-            .checked_sub(part.amount_minor)
-            .filter(|value| *value >= 0)
-            .ok_or(Error::Invalid("Сумма частей превышает сумму списания"))?;
-        postings.push(PostingDraft {
-            account_id: part.account_id.clone(),
-            side: PostingSide::Debit,
-            amount_minor: part.amount_minor,
-        });
-    }
-    postings.push(PostingDraft {
-        account_id: payment.clearing_account_id,
-        side: PostingSide::Credit,
-        amount_minor: payment.available_minor - remaining,
-    });
-    let transaction_id = post_transaction(
-        db,
-        book,
-        &payment.accounting_date,
-        "manual",
-        "Разнесение списания",
-        &postings,
-    )
-    .await?;
+    let previous = allocation_parts(db, book, entry, revision).await?;
+    let (postings, remaining) =
+        allocation_delta(db, book, &payment, previous, &draft.parts).await?;
+    let transaction_id = if postings.is_empty() {
+        None
+    } else {
+        let description = if revision == 0 {
+            "Разнесение списания"
+        } else {
+            "Уточнение разнесения"
+        };
+        Some(
+            post_transaction(
+                db,
+                book,
+                &payment.accounting_date,
+                "manual",
+                description,
+                &postings,
+            )
+            .await?,
+        )
+    };
+    let revision = revision
+        .checked_add(1)
+        .ok_or(Error::Invalid("Переполнение версии разнесения"))?;
     sqlx::query(
         "INSERT INTO bank_allocations(book_id, bank_entry_id, revision, currency_code,
                                       transaction_id, confirmed_on, confirmed_at)
-         VALUES (?, ?, 1, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(book)
     .bind(entry)
+    .bind(revision)
     .bind(&payment.currency_code)
     .bind(&transaction_id)
     .bind(&draft.confirmed_on)
@@ -124,17 +153,78 @@ async fn apply_bank_allocation(
     for part in &draft.parts {
         sqlx::query(
             "INSERT INTO bank_allocation_parts(book_id, bank_entry_id, revision, currency_code, account_id, amount_minor)
-             VALUES (?, ?, 1, ?, ?, ?)",
-        ).bind(book).bind(entry).bind(&payment.currency_code).bind(&part.account_id)
+             VALUES (?, ?, ?, ?, ?, ?)",
+        ).bind(book).bind(entry).bind(revision).bind(&payment.currency_code).bind(&part.account_id)
             .bind(part.amount_minor).execute(&mut *db).await?;
     }
     Ok(BankAllocationOutcome {
-        revision: 1,
-        transaction_id: Some(transaction_id),
+        revision,
+        transaction_id,
         accounting_date: payment.accounting_date,
         confirmed_on: draft.confirmed_on.clone(),
         unallocated_minor: remaining,
     })
+}
+
+async fn allocation_parts(
+    db: &mut SqliteConnection,
+    book: &str,
+    entry: &str,
+    revision: i64,
+) -> Result<Vec<BankAllocationPart>> {
+    Ok(sqlx::query_as(
+        "SELECT account_id, amount_minor FROM bank_allocation_parts
+         WHERE book_id = ? AND bank_entry_id = ? AND revision = ? ORDER BY account_id",
+    )
+    .bind(book)
+    .bind(entry)
+    .bind(revision)
+    .fetch_all(db)
+    .await?)
+}
+
+async fn allocation_delta(
+    db: &mut SqliteConnection,
+    book: &str,
+    payment: &PostedPayment,
+    previous: Vec<BankAllocationPart>,
+    parts: &[BankAllocationPart],
+) -> Result<(Vec<PostingDraft>, i64)> {
+    let previous_total: i64 = previous.iter().map(|part| part.amount_minor).sum();
+    let mut changes: BTreeMap<String, i64> = previous
+        .into_iter()
+        .map(|part| (part.account_id, -part.amount_minor))
+        .collect();
+    let mut remaining = payment.available_minor;
+    for part in parts {
+        check_allocation_account(db, book, payment, &part.account_id).await?;
+        remaining = remaining
+            .checked_sub(part.amount_minor)
+            .filter(|value| *value >= 0)
+            .ok_or(Error::Invalid("Сумма частей превышает сумму списания"))?;
+        *changes.entry(part.account_id.clone()).or_default() += part.amount_minor;
+    }
+    changes.insert(
+        payment.clearing_account_id.clone(),
+        previous_total - (payment.available_minor - remaining),
+    );
+    let postings = changes
+        .into_iter()
+        .filter(|(_, delta)| *delta != 0)
+        .map(|(account_id, delta)| {
+            let side = if delta.is_positive() {
+                PostingSide::Debit
+            } else {
+                PostingSide::Credit
+            };
+            PostingDraft {
+                account_id,
+                side,
+                amount_minor: delta.abs(),
+            }
+        })
+        .collect();
+    Ok((postings, remaining))
 }
 
 async fn check_allocation_account(

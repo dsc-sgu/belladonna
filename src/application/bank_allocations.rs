@@ -28,7 +28,29 @@ pub struct BankAllocationOutcome {
     pub unallocated_minor: i64,
 }
 
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct BankAllocationVersion {
+    pub revision: i64,
+    pub transaction_id: Option<String>,
+    pub confirmed_on: String,
+    pub confirmed_at: i64,
+    #[sqlx(skip)]
+    pub parts: Vec<BankAllocationPart>,
+}
+
 impl Application {
+    /// Reads confirmed allocation versions and their parts in revision order.
+    ///
+    /// # Errors
+    /// Returns an error if storage cannot be read.
+    pub async fn get_bank_allocation_history(
+        &self,
+        book: &str,
+        entry: &str,
+    ) -> Result<Vec<BankAllocationVersion>> {
+        self.store.bank_allocation_history(book, entry).await
+    }
+
     /// Recognizes the confirmed allocation of a posted bank payment at its accounting date.
     ///
     /// # Errors
@@ -46,7 +68,7 @@ impl Application {
             ));
         }
         let mut accounts = BTreeSet::new();
-        if draft.parts.is_empty()
+        if (draft.parts.is_empty() && draft.expected_revision == 0)
             || draft
                 .parts
                 .iter()
