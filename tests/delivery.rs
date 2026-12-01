@@ -68,3 +68,89 @@ async fn a_lost_acknowledgement_resumes_the_saved_plan_without_writing_duplicate
     assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
     assert_eq!(receiver.attempts.lock().unwrap().len(), 2);
 }
+
+struct Unverifiable(std::sync::atomic::AtomicUsize);
+
+#[async_trait::async_trait]
+impl WriteDriver for Unverifiable {
+    async fn write(&self, _: &WriteContext, _: &Value) -> WriteAttempt {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        WriteAttempt::Unknown
+    }
+}
+
+#[tokio::test]
+async fn an_unknown_write_remains_pending_when_the_driver_cannot_reconcile() {
+    let directory = tempfile::tempdir().unwrap();
+    let writer = Arc::new(Unverifiable(std::sync::atomic::AtomicUsize::new(0)));
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_json_writer(writer.clone());
+    let id = app
+        .add_json("Тест", &directory.path().join("export.json"))
+        .await
+        .unwrap();
+    app.set_selected_connections(&[id]).await.unwrap();
+    for _ in 0..2 {
+        let run = app.sync_run().await.unwrap();
+        assert_eq!(run.state, "failed");
+        assert_eq!(
+            run.connections[0].error.as_ref().unwrap()["code"],
+            "delivery_unknown"
+        );
+    }
+    assert_eq!(writer.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+struct RevisionReceiver(Mutex<Vec<(i64, Value)>>);
+
+#[async_trait::async_trait]
+impl WriteDriver for RevisionReceiver {
+    fn prepare(&self, _: &Value) -> Vec<Value> {
+        vec![json!({"part": 1}), json!({"part": 2})]
+    }
+
+    async fn write(&self, context: &WriteContext, request: &Value) -> WriteAttempt {
+        self.0
+            .lock()
+            .unwrap()
+            .push((context.config_revision, request.clone()));
+        if context.config_revision == 1 && request["part"] == 2 {
+            WriteAttempt::Rejected
+        } else {
+            WriteAttempt::Confirmed(json!({"part": request["part"]}))
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_explicitly_rejected_plan_can_be_replaced_after_a_revision_change() {
+    let directory = tempfile::tempdir().unwrap();
+    let writer = Arc::new(RevisionReceiver(Mutex::new(Vec::new())));
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_json_writer(writer.clone());
+    let id = app
+        .add_json("Тест", &directory.path().join("export.json"))
+        .await
+        .unwrap();
+    app.set_selected_connections(std::slice::from_ref(&id))
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "partial");
+
+    app.rename_connection(&id, "Другая настройка", 1)
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let attempts = writer.0.lock().unwrap();
+    assert_eq!(
+        attempts
+            .iter()
+            .map(|(revision, _)| *revision)
+            .collect::<Vec<_>>(),
+        [1, 1, 2, 2]
+    );
+}

@@ -144,6 +144,31 @@ impl Application {
         Ok(id)
     }
 
+    /// Updates the name of an active connection and returns the new revision.
+    ///
+    /// # Errors
+    /// Returns an error if the name is empty, the revision is stale or storage fails.
+    pub async fn rename_connection(
+        &self,
+        id: &str,
+        name: &str,
+        expected_revision: i64,
+    ) -> Result<i64> {
+        if name.trim().is_empty() {
+            return Err(Error::Invalid("Укажите название подключения"));
+        }
+        let revision: Option<i64> = sqlx::query_scalar(
+            "UPDATE connections SET name = ?, config_revision = config_revision + 1
+             WHERE id = ? AND removed_at IS NULL AND config_revision = ? RETURNING config_revision",
+        )
+        .bind(name)
+        .bind(id)
+        .bind(expected_revision)
+        .fetch_optional(&self.store.pool)
+        .await?;
+        revision.ok_or(Error::Invalid("Настройки подключения уже изменились"))
+    }
+
     /// # Errors
     /// Returns an error if the configured connections cannot be read.
     pub async fn list_connections(&self) -> Result<Vec<ConnectionView>> {

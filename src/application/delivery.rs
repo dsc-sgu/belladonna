@@ -82,6 +82,7 @@ impl Application {
         connection: &SelectedConnection,
     ) -> std::result::Result<(), Incomplete> {
         let writer = self.json_writer.as_ref();
+        self.store.supersede_rejected_plan(connection).await?;
         if let Some(plan) = self.store.pending_plan(&connection.id).await? {
             self.send_plan(connection, &plan, writer).await?;
         }

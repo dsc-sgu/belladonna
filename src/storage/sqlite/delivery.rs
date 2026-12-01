@@ -18,6 +18,22 @@ impl SqliteStore {
             .await?)
     }
 
+    pub(crate) async fn supersede_rejected_plan(
+        &self,
+        connection: &SelectedConnection,
+    ) -> Result<()> {
+        sqlx::query(
+            "UPDATE delivery_plans AS p SET state = 'superseded', finished_at = ?
+             WHERE state = 'pending' AND connection_id = ? AND config_revision <> ?
+               AND EXISTS (SELECT 1 FROM delivery_operations WHERE plan_id = p.id AND state = 'failed')
+               AND NOT EXISTS (
+                 SELECT 1 FROM delivery_operations WHERE plan_id = p.id AND state IN ('in_flight', 'unknown')
+               )"
+        ).bind(timestamp()).bind(&connection.id).bind(connection.config_revision)
+            .execute(&self.pool).await?;
+        Ok(())
+    }
+
     pub(crate) async fn prepare_plan(
         &self,
         connection: &SelectedConnection,
