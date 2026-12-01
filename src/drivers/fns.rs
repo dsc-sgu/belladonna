@@ -1,7 +1,7 @@
-use crate::domain::{FiscalOperation, MoneyCents, Receipt, ReceiptItem};
+use crate::domain::{FiscalIdentity, FiscalOperation, MoneyCents, Receipt, ReceiptItem};
 use crate::{Error, Result};
 use serde::Deserialize;
-use serde_json::value::RawValue;
+use serde_json::{Value, value::RawValue};
 use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
@@ -21,6 +21,8 @@ struct Header {
     key: Option<String>,
     created_date: String,
     total_sum: String,
+    #[serde(flatten)]
+    fiscal: FiscalFields,
 }
 
 #[derive(Deserialize)]
@@ -30,6 +32,46 @@ struct Detail {
     operation_type: Option<u8>,
     date_time: Option<String>,
     items: Option<Vec<Item>>,
+    #[serde(flatten)]
+    fiscal: FiscalFields,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FiscalFields {
+    #[serde(rename = "fiscalDriveNumber")]
+    drive_number: Option<Value>,
+    #[serde(rename = "fiscalDocumentNumber")]
+    document_number: Option<Value>,
+    #[serde(
+        rename = "fiscalSign",
+        alias = "fiscalDocumentSign",
+        alias = "fiscalSignNumber"
+    )]
+    sign: Option<Value>,
+}
+
+fn fiscal_number(field: Option<&Value>) -> Option<String> {
+    let digits = match field? {
+        Value::String(value) => value.clone(),
+        Value::Number(value) => value.to_string(),
+        _ => return None,
+    };
+    (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(digits)
+}
+
+impl FiscalFields {
+    fn identity(&self, header: &Self) -> Option<FiscalIdentity> {
+        Some(FiscalIdentity {
+            drive: fiscal_number(self.drive_number.as_ref().or(header.drive_number.as_ref()))?,
+            document: fiscal_number(
+                self.document_number
+                    .as_ref()
+                    .or(header.document_number.as_ref()),
+            )?,
+            sign: fiscal_number(self.sign.as_ref().or(header.sign.as_ref()))?,
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -81,6 +123,10 @@ impl Archive {
                 .as_ref()
                 .and_then(|value| value.date_time.clone())
                 .unwrap_or(header.created_date);
+            let identity = detail.as_ref().map_or_else(
+                || header.fiscal.identity(&header.fiscal),
+                |value| value.fiscal.identity(&header.fiscal),
+            );
             let items = detail
                 .and_then(|value| value.items)
                 .map(|items| {
@@ -98,6 +144,7 @@ impl Archive {
             Ok(IncomingReceipt {
                 receipt: Receipt {
                     key: key.clone(),
+                    identity,
                     occurred_at,
                     reported_total,
                     detail: items,

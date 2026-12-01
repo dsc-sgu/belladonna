@@ -56,8 +56,15 @@ impl MoneyCents {
     }
 }
 
+pub(crate) struct FiscalIdentity {
+    pub(crate) drive: String,
+    pub(crate) document: String,
+    pub(crate) sign: String,
+}
+
 pub(crate) struct Receipt {
     pub(crate) key: String,
+    pub(crate) identity: Option<FiscalIdentity>,
     pub(crate) occurred_at: String,
     pub(crate) reported_total: MoneyCents,
     pub(crate) detail: Option<Vec<ReceiptItem>>,

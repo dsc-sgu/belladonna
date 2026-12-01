@@ -1,5 +1,7 @@
+mod merge;
+
 use crate::application::{ConnectionView, ExpenseView, ReceiptView, Snapshot};
-use crate::domain::{FiscalOperation, MoneyCents};
+use crate::domain::{FiscalIdentity, FiscalOperation, MoneyCents};
 use crate::drivers::fns::IncomingReceipt;
 use crate::{Error, Result};
 use serde_json::value::RawValue;
@@ -114,21 +116,35 @@ pub(crate) async fn insert_receipt(
     {
         return Ok(false);
     }
-    let id = previous
-        .as_ref()
-        .map_or_else(new_id, |(id, _, _)| id.clone());
-    if previous.is_none() {
+    let fiscal_match = find_fiscal_receipt(tx, receipt.identity.as_ref()).await?;
+    let id = fiscal_match
+        .clone()
+        .or_else(|| previous.as_ref().map(|(id, _, _)| id.clone()))
+        .unwrap_or_else(new_id);
+    if previous.is_none() && fiscal_match.is_none() {
         sqlx::query("INSERT INTO entities(id, kind) VALUES (?, 'receipt')")
             .bind(&id)
             .execute(&mut **tx)
             .await?;
     }
-    if previous
-        .as_ref()
-        .is_none_or(|(_, detail, _)| detail.is_none())
-        || raw_detail.is_some()
+    if let Some((duplicate, _, _)) = &previous
+        && duplicate != &id
     {
+        merge::receipts(tx, &id, duplicate).await?;
+    }
+    let stored_detail: Option<String> =
+        sqlx::query_scalar("SELECT fiscal_json FROM receipts WHERE id = ?")
+            .bind(&id)
+            .fetch_optional(&mut **tx)
+            .await?
+            .flatten();
+    let update_detail = raw_detail.is_some() && stored_detail.as_deref() != raw_detail;
+    if stored_detail.is_none() || update_detail {
         save_receipt(tx, &id, incoming).await?;
+        save_positions(tx, &id, incoming).await?;
+    }
+    if let Some(identity) = &receipt.identity {
+        save_fiscal_identity(tx, &id, identity).await?;
     }
     if previous.is_none() {
         sqlx::query(
@@ -155,8 +171,50 @@ pub(crate) async fn insert_receipt(
         record_source(tx, connection, &id, "receipt_detail", &receipt.key, detail).await?;
     }
     record_change(tx, &id).await?;
-    save_positions(tx, &id, incoming).await?;
     Ok(true)
+}
+
+async fn find_fiscal_receipt(
+    tx: &mut Transaction<'_, Sqlite>,
+    identity: Option<&FiscalIdentity>,
+) -> Result<Option<String>> {
+    let Some(identity) = identity else {
+        return Ok(None);
+    };
+    Ok(sqlx::query_scalar(
+        "SELECT receipt_id FROM receipt_fiscal_ids
+         WHERE drive_number = ? AND document_number = ? AND fiscal_sign = ?",
+    )
+    .bind(&identity.drive)
+    .bind(&identity.document)
+    .bind(&identity.sign)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+async fn save_fiscal_identity(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: &str,
+    identity: &FiscalIdentity,
+) -> Result<()> {
+    let result = sqlx::query(
+        "INSERT INTO receipt_fiscal_ids(receipt_id, drive_number, document_number, fiscal_sign)
+         VALUES (?, ?, ?, ?) ON CONFLICT(receipt_id) DO UPDATE SET receipt_id = excluded.receipt_id
+         WHERE drive_number = excluded.drive_number AND document_number = excluded.document_number
+           AND fiscal_sign = excluded.fiscal_sign",
+    )
+    .bind(id)
+    .bind(&identity.drive)
+    .bind(&identity.document)
+    .bind(&identity.sign)
+    .execute(&mut **tx)
+    .await?;
+    if result.rows_affected() != 1 {
+        return Err(Error::Invalid(
+            "Фискальные реквизиты противоречат сохранённому чеку",
+        ));
+    }
+    Ok(())
 }
 
 async fn save_receipt(

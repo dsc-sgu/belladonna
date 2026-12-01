@@ -70,16 +70,35 @@ impl Fixture {
     }
 
     fn import(&self, archive: &Value) -> Value {
+        self.import_for(&self.fns, archive)
+    }
+
+    fn import_for(&self, connection: &str, archive: &Value) -> Value {
         let path = self.temporary.path().join("archive.json");
         std::fs::write(&path, archive.to_string()).unwrap();
         self.run(&[
             "import",
             "fns-archive",
             "--connection",
-            &self.fns,
+            connection,
             "--input",
             path.to_str().unwrap(),
         ])
+    }
+
+    fn other_account(&self) -> String {
+        self.run(&[
+            "connections",
+            "add",
+            "fns",
+            "--name",
+            "Второй архив",
+            "--account-id",
+            "second-account",
+        ])["connection_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
     }
 
     fn published(&self) -> Value {
@@ -259,4 +278,64 @@ fn details_arriving_later_extend_the_original_receipt() {
             .iter()
             .all(|row| &row["receipt_id"] == id)
     );
+}
+
+fn identified_archive(key: &str, sign: &str) -> Value {
+    let source = archive();
+    let mut header = source["receipts"]["receipt-1"].clone();
+    header["key"] = json!(key);
+    let mut detail = source["fiscalData"]["receipt-1"].clone();
+    detail["fiscalDriveNumber"] = json!("000987654321");
+    detail["fiscalDocumentNumber"] = json!(12);
+    detail["fiscalSign"] = json!(sign);
+    json!({"version": 1, "receipts": {key: header}, "fiscalData": {key: detail}})
+}
+
+#[test]
+fn the_same_fiscal_receipt_from_two_accounts_has_one_local_representation() {
+    let fixture = Fixture::new();
+    let second = fixture.other_account();
+    fixture.import(&identified_archive("key-1", "00123"));
+    fixture.run(&["sync", "run"]);
+    let first = fixture.published();
+
+    fixture.import_for(&second, &identified_archive("other-key", "00123"));
+    fixture.run(&["sync", "run"]);
+    assert_eq!(fixture.published(), first);
+    assert_eq!(
+        fixture.import_for(&second, &identified_archive("other-key", "00123"))["unchanged"],
+        1
+    );
+}
+
+#[test]
+fn separate_receipts_are_merged_when_both_fiscal_identities_are_confirmed() {
+    let fixture = Fixture::new();
+    let second = fixture.other_account();
+    let first = identified_archive("key-1", "00123");
+    let other = identified_archive("other-key", "00123");
+    for (account, mut archive) in [(&fixture.fns, first.clone()), (&second, other.clone())] {
+        archive["fiscalData"] = json!({});
+        fixture.import_for(account, &archive);
+    }
+    fixture.run(&["sync", "run"]);
+    assert_eq!(fixture.published()["receipts"].as_array().unwrap().len(), 2);
+
+    fixture.import(&first);
+    fixture.import_for(&second, &other);
+    fixture.run(&["sync", "run"]);
+    let snapshot = fixture.published();
+    assert_eq!(snapshot["receipts"].as_array().unwrap().len(), 1);
+    assert_eq!(snapshot["expenses"].as_array().unwrap().len(), 2);
+    assert_eq!(fixture.import_for(&second, &other)["unchanged"], 1);
+}
+
+#[test]
+fn different_fiscal_signs_keep_receipts_separate() {
+    let fixture = Fixture::new();
+    let second = fixture.other_account();
+    fixture.import(&identified_archive("key-1", "00123"));
+    fixture.import_for(&second, &identified_archive("other-key", "00124"));
+    fixture.run(&["sync", "run"]);
+    assert_eq!(fixture.published()["receipts"].as_array().unwrap().len(), 2);
 }
