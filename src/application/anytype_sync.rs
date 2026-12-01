@@ -131,3 +131,32 @@ impl Application {
         Ok(())
     }
 }
+
+impl Application {
+    /// Assigns the only connection allowed to import an editable expense field.
+    ///
+    /// # Errors
+    /// Returns an error when the entity or the eligible mapped connection is unavailable.
+    pub async fn assign_field_owner(
+        &self,
+        entity: &str,
+        field: &str,
+        connection: &str,
+    ) -> Result<()> {
+        self.store
+            .assign_field_owner(entity, field, connection)
+            .await
+    }
+
+    /// Lists the Anytype connections eligible to import the given expense field.
+    ///
+    /// # Errors
+    /// Returns an error when storage cannot be read.
+    pub async fn eligible_field_owners(
+        &self,
+        entity: &str,
+        field: &str,
+    ) -> Result<Vec<super::ConnectionView>> {
+        self.store.eligible_field_owners(entity, field).await
+    }
+}

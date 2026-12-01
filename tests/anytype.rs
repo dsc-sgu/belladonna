@@ -805,3 +805,84 @@ async fn only_an_explicit_anytype_deletion_archives_a_standalone_expense(
     );
     server.abort();
 }
+
+fn edit_expenses_routes(remote: Arc<RemoteObjects>) -> Router {
+    Router::new()
+        .route("/v2/spaces", get(spaces))
+        .route("/v2/spaces/s1/types/{key}", get(object_type))
+        .route("/v2/spaces/s1/search", axum::routing::post(search_objects))
+        .route("/v2/spaces/s1/objects", axum::routing::post(create_object))
+        .route(
+            "/v2/spaces/s1/objects/{id}",
+            get(get_object).patch(patch_object),
+        )
+        .with_state(remote)
+}
+
+#[tokio::test]
+async fn only_the_chosen_space_can_change_a_shared_field() {
+    let source = Arc::new(RemoteObjects::default());
+    source.rows.lock().unwrap().insert(
+        "standalone".into(),
+        json!({
+            "name":"Трата", "type":"spending", "properties":{"amount":3333,"note":"Старая заметка"}
+        }),
+    );
+    let copy = Arc::new(RemoteObjects::default());
+    let (one, source_server) = serve(edit_expenses_routes(source.clone())).await;
+    let (two, copy_server) = serve(edit_expenses_routes(copy.clone())).await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()));
+    let left = app
+        .save_anytype(
+            &mapped_expenses(one),
+            AnytypeCredential::Input("fixture-token"),
+        )
+        .await
+        .unwrap();
+    let right = app
+        .save_anytype(
+            &mapped_expenses(two),
+            AnytypeCredential::Input("fixture-token"),
+        )
+        .await
+        .unwrap();
+    app.set_selected_connections(&[left.connection_id, right.connection_id.clone()])
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let history = app.get_expense_report(None, None).await.unwrap();
+    let entity = &history.expenses[0].id;
+
+    source.rows.lock().unwrap().get_mut("standalone").unwrap()["properties"]["note"] =
+        json!("Из первого");
+    copy.rows.lock().unwrap().get_mut("object-1").unwrap()["properties"]["note"] =
+        json!("Из второго");
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    assert_eq!(
+        app.get_expense_report(None, None).await.unwrap().expenses[0]
+            .note
+            .as_deref(),
+        Some("Из первого")
+    );
+
+    app.assign_field_owner(entity, "note", &right.connection_id)
+        .await
+        .unwrap();
+    source.rows.lock().unwrap().get_mut("standalone").unwrap()["properties"]["note"] =
+        json!("Чужая правка");
+    copy.rows.lock().unwrap().get_mut("object-1").unwrap()["properties"]["note"] =
+        json!("Новый владелец");
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    assert_eq!(
+        app.get_expense_report(None, None).await.unwrap().expenses[0]
+            .note
+            .as_deref(),
+        Some("Новый владелец")
+    );
+    source_server.abort();
+    copy_server.abort();
+}

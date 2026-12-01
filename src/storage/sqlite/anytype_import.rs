@@ -367,3 +367,69 @@ impl SqliteStore {
         Ok(())
     }
 }
+
+#[derive(sqlx::FromRow)]
+struct OwnerCandidate {
+    id: String,
+    external_field: String,
+    last_synced_fields_json: Option<sqlx::types::Json<Map<String, Value>>>,
+}
+
+impl SqliteStore {
+    pub(crate) async fn assign_field_owner(
+        &self,
+        entity: &str,
+        field: &str,
+        connection: &str,
+    ) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let candidate: Option<OwnerCandidate> = sqlx::query_as(
+            "SELECT b.id, fm.external_field, b.last_synced_fields_json
+             FROM entity_bindings b JOIN entities e ON e.id = b.entity_id
+             JOIN expenses ex ON ex.id = e.id JOIN connections c ON c.id = b.connection_id
+             JOIN type_mappings tm ON tm.connection_id = c.id AND tm.local_type = 'expense' AND tm.external_type = b.external_type
+             JOIN field_mappings fm ON fm.type_mapping_id = tm.id AND fm.local_field = ?
+             WHERE b.entity_id = ? AND b.connection_id = ? AND b.state = 'active' AND e.archived_at IS NULL
+               AND c.provider_key = 'anytype' AND c.read_enabled = 1 AND c.removed_at IS NULL
+               AND fm.direction IN ('import', 'both')
+               AND (ex.origin_kind = 'standalone' OR fm.local_field IN ('note', 'category_id'))
+             LIMIT 1",
+        ).bind(field).bind(entity).bind(connection).fetch_optional(&mut *tx).await?;
+        let candidate = candidate.ok_or(Error::Invalid(
+            "Подключение не может импортировать выбранное поле этой траты",
+        ))?;
+        sqlx::query(
+            "INSERT INTO entity_field_owners(entity_id, field_key, connection_id) VALUES (?, ?, ?)
+             ON CONFLICT(entity_id, field_key) DO UPDATE SET connection_id = excluded.connection_id",
+        ).bind(entity).bind(field).bind(connection).execute(&mut *tx).await?;
+        if let Some(mut baseline) = candidate.last_synced_fields_json {
+            baseline.0.remove(&candidate.external_field);
+            sqlx::query("UPDATE entity_bindings SET last_synced_fields_json = ? WHERE id = ?")
+                .bind(Value::Object(baseline.0).to_string())
+                .bind(candidate.id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub(crate) async fn eligible_field_owners(
+        &self,
+        entity: &str,
+        field: &str,
+    ) -> Result<Vec<crate::application::ConnectionView>> {
+        Ok(sqlx::query_as(
+            "SELECT DISTINCT c.id AS connection_id, c.name, c.provider_key, c.selected, c.read_enabled, c.write_enabled
+             FROM entity_bindings b JOIN entities e ON e.id = b.entity_id
+             JOIN expenses ex ON ex.id = e.id JOIN connections c ON c.id = b.connection_id
+             JOIN type_mappings tm ON tm.connection_id = c.id AND tm.local_type = 'expense' AND tm.external_type = b.external_type
+             JOIN field_mappings fm ON fm.type_mapping_id = tm.id AND fm.local_field = ?
+             WHERE b.entity_id = ? AND b.state = 'active' AND e.archived_at IS NULL
+               AND c.provider_key = 'anytype' AND c.read_enabled = 1 AND c.removed_at IS NULL
+               AND fm.direction IN ('import', 'both')
+               AND (ex.origin_kind = 'standalone' OR fm.local_field IN ('note', 'category_id'))
+             ORDER BY c.name, c.id",
+        ).bind(field).bind(entity).fetch_all(&self.pool).await?)
+    }
+}
