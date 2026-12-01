@@ -12,7 +12,7 @@ Item {
         property var snapshot: ({
             connections: [
                 {connection_id: "initial", name: "Первое", provider_key: "fns", selected: true},
-                {connection_id: "second", name: "Второе", provider_key: "json", selected: false}
+                {connection_id: "second", name: "Второе", provider_key: "anytype", selected: false}
             ],
             schedule: {enabled:true, cron:"0 18 * * 0"},
             run: {local:false}
@@ -56,6 +56,8 @@ Item {
                 } else if (command === "save_connection") {
                     savedConnection = argument
                     reply(request, {connection_id:"anytype"}, "")
+                } else if (command === "anytype_delivery_details") {
+                    reply(request, {operation_key:"fixture", diagnostic:{status:503, reason:"Сбой сервера"}}, "")
                 }
             })
         }
@@ -64,7 +66,7 @@ Item {
     ListModel {
         id: connections
         ListElement { connection_id: "initial"; name: "Первое"; provider_key: "fns"; selected: true }
-        ListElement { connection_id: "second"; name: "Второе"; provider_key: "json"; selected: false }
+        ListElement { connection_id: "second"; name: "Второе"; provider_key: "anytype"; selected: false }
     }
 
     Belladona.SyncPage { id: page; desktop: application; connectionsModel: connections; anchors.fill: parent }
@@ -131,6 +133,25 @@ Item {
             verify(text.text.includes("<invalid>"))
             diagnostics.close()
             application.busy = false
+            application.snapshot = previous
+        }
+
+        function test_anytypeDetailsPreserveStatusAlignment() {
+            const previous = application.snapshot
+            application.snapshot = Object.assign({}, previous, {run: {connections: [
+                {connection_id:"initial", read_status:"succeeded"},
+                {connection_id:"second", error:{code:"delivery_unknown", message:"Исход отправки требует сверки"}}
+            ]}})
+            const first = findChild(page, "syncStatus-initial")
+            const second = findChild(page, "syncStatus-second")
+            verify(first)
+            verify(second)
+            tryVerify(() => first.mapToItem(page, 0, 0).x === second.mapToItem(page, 0, 0).x)
+            mouseClick(findChild(page, "anytypeDetails"))
+            const diagnostics = findChild(page, "anytypeDiagnostics")
+            tryCompare(diagnostics, "visible", true)
+            tryVerify(() => diagnostics.operation?.diagnostic?.status === 503)
+            diagnostics.close()
             application.snapshot = previous
         }
 

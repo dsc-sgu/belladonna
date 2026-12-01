@@ -328,25 +328,63 @@ impl AnytypeWriter {
             }
             (Method::POST, body)
         };
-        let Ok(response) = self.client.request(method, &path, &[], Some(&body)).await else {
-            return WriteAttempt::Unknown;
+        let response = match self
+            .client
+            .request(method.clone(), &path, &[], Some(&body))
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                let reason = match &error {
+                    crate::Error::Http { source, .. } => source.to_string(),
+                    _ => error.to_string(),
+                };
+                return WriteAttempt::UnknownWithDiagnostic(json!({
+                    "method": method.as_str(), "endpoint": format!("/v2/{}", path.join("/")),
+                    "request": body, "reason": reason,
+                }));
+            }
         };
         let status = response.status();
-        if status.is_success() {
-            if let Some(id) = &operation.external_id {
-                return WriteAttempt::Confirmed(acknowledgement(operation, id));
+        if status.is_success()
+            && let Some(id) = &operation.external_id
+        {
+            return WriteAttempt::Confirmed(acknowledgement(operation, id));
+        }
+        let response = response.text().await;
+        if status.is_success()
+            && let Ok(text) = &response
+            && let Ok(created) = serde_json::from_str::<Created>(text)
+            && !created.id.is_empty()
+        {
+            return WriteAttempt::Confirmed(acknowledgement(operation, &created.id));
+        }
+        let reason = match &response {
+            Err(error) => error.to_string(),
+            Ok(_) if status.is_success() => "В ответе Anytype нет ID созданного объекта".to_owned(),
+            Ok(_) => status
+                .canonical_reason()
+                .unwrap_or("Ответ Anytype")
+                .to_owned(),
+        };
+        let response = response.ok().map(|text| {
+            const MAX_RESPONSE_CHARS: usize = 8192;
+            let mut chars = text.chars();
+            let mut excerpt: String = chars.by_ref().take(MAX_RESPONSE_CHARS).collect();
+            if chars.next().is_some() {
+                excerpt.push_str("\n[…]");
             }
-            return match decode::<Created>(response).await {
-                Ok(created) if !created.id.is_empty() => {
-                    WriteAttempt::Confirmed(acknowledgement(operation, &created.id))
-                }
-                _ => WriteAttempt::Unknown,
-            };
-        }
+            excerpt
+        });
+        let diagnostic = json!({
+            "method": method.as_str(), "endpoint": format!("/v2/{}", path.join("/")),
+            "status": status.as_u16(), "request": body, "response": response, "reason": reason,
+        });
         if status.is_client_error() && !matches!(status.as_u16(), 408 | 429) {
-            return WriteAttempt::Rejected;
+            WriteAttempt::RejectedWithDiagnostic(diagnostic)
+        } else {
+            WriteAttempt::UnknownWithDiagnostic(diagnostic)
         }
-        WriteAttempt::Unknown
     }
     async fn send_archive(&self, operation: &ObjectOperation) -> WriteAttempt {
         let Some(id) = operation.external_id.as_deref() else {

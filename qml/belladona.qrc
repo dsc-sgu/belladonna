@@ -4,6 +4,7 @@
     <file>SyncPage.qml</file>
     <file>ModalDialog.qml</file>
     <file>FnsDiagnosticsWindow.qml</file>
+    <file>AnytypeDeliveryWindow.qml</file>
     <file>ScheduleDialog.qml</file>
     <file>ConnectionDialog.qml</file>
     <file>ExpensesPage.qml</file>

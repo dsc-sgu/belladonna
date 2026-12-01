@@ -53,6 +53,7 @@ pub struct ConnectionView {
     pub selected: bool,
     pub read_enabled: bool,
     pub write_enabled: bool,
+    pub delivery_issue: Option<String>,
 }
 
 #[derive(Serialize)]

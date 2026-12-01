@@ -274,6 +274,7 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
         "receipt" => Ok(serde_json::to_value(
             app.get_receipt(required(input, "id")?).await?,
         )?),
+        "anytype_delivery_details" => app.anytype_delivery_details(required(input, "id")?).await,
         "matches" => Ok(serde_json::to_value(
             app.find_expense_matches(required(input, "id")?).await?,
         )?),
@@ -428,6 +429,8 @@ fn configure_bundled_browser() {
 }
 
 fn main() -> std::process::ExitCode {
+    // SAFETY: style selection only touches the environment before Qt and Tokio start.
+    unsafe { belladona_select_kde_style() };
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     configure_bundled_browser();
     match run() {
@@ -508,6 +511,7 @@ fn create_window(application: Application, runtime: &Runtime, activation: PathBu
 
 unsafe extern "C" {
     fn belladona_set_window_icon();
+    fn belladona_select_kde_style();
 }
 
 #[cfg(all(test, target_os = "linux"))]

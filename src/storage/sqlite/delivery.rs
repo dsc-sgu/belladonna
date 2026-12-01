@@ -141,17 +141,50 @@ impl SqliteStore {
         Ok(())
     }
 
-    pub(crate) async fn mark_unconfirmed(&self, key: &str, state: &str) -> Result<()> {
+    pub(crate) async fn mark_unconfirmed(
+        &self,
+        key: &str,
+        state: &str,
+        diagnostic: Option<&Value>,
+    ) -> Result<()> {
         sqlx::query(
-            "UPDATE delivery_operations SET state = ?, updated_at = ?
+            "UPDATE delivery_operations SET state = ?, updated_at = ?, diagnostic_json = COALESCE(?, diagnostic_json)
              WHERE operation_key = ? AND state = 'in_flight'",
         )
         .bind(state)
         .bind(timestamp())
+        .bind(diagnostic.map(Value::to_string))
         .bind(key)
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    pub(crate) async fn anytype_delivery_details(&self, connection: &str) -> Result<Value> {
+        let result: Option<sqlx::types::Json<Value>> = sqlx::query_scalar(
+            "SELECT json_object(
+                'plan_id', p.id, 'operation_key', d.operation_key, 'ordinal', d.ordinal,
+                'connection_name', c.name, 'scope', p.destination_scope, 'state', d.state,
+                'revision', p.config_revision, 'request', json(COALESCE(d.request_json, d.payload_json)),
+                'diagnostic', json(d.diagnostic_json),
+                'receipt', CASE WHEN r.id IS NOT NULL THEN json_object(
+                    'date', r.occurred_at, 'total_cents', r.reported_total_cents,
+                    'seller', json_extract(r.seller_json, '$.name'),
+                    'drive', f.drive_number, 'document', f.document_number, 'sign', f.fiscal_sign
+                ) END, 'expense_title', e.title)
+             FROM delivery_operations d JOIN delivery_plans p ON p.id = d.plan_id
+             JOIN connections c ON c.id = p.connection_id
+             LEFT JOIN receipts r ON r.id = json_extract(d.payload_json, '$.entity')
+             LEFT JOIN receipt_fiscal_ids f ON f.receipt_id = r.id
+             LEFT JOIN expenses e ON e.id = json_extract(d.payload_json, '$.entity')
+             WHERE p.connection_id = ? AND c.provider_key = 'anytype' AND p.state = 'pending'
+               AND d.state IN ('unknown', 'failed', 'in_flight')
+             ORDER BY d.ordinal LIMIT 1",
+        )
+        .bind(connection)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(result.map_or(Value::Null, |row| row.0))
     }
 
     pub(crate) async fn complete_plan(

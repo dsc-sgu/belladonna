@@ -1,7 +1,7 @@
 use super::Application;
 use super::sync::SelectedConnection;
 use crate::{Error, Result};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
@@ -18,6 +18,8 @@ pub enum WriteAttempt {
     Confirmed(Value),
     Rejected,
     Unknown,
+    RejectedWithDiagnostic(Value),
+    UnknownWithDiagnostic(Value),
 }
 
 pub enum Reconciliation {
@@ -86,6 +88,14 @@ impl From<Error> for Incomplete {
 }
 
 impl Application {
+    /// Returns the unconfirmed operation blocking the pending plan for an Anytype connection.
+    ///
+    /// # Errors
+    /// Returns an error if the local plan cannot be read.
+    pub async fn anytype_delivery_details(&self, connection: &str) -> Result<Value> {
+        self.store.anytype_delivery_details(connection).await
+    }
+
     pub(crate) async fn write_destination(
         &self,
         connection: &SelectedConnection,
@@ -209,6 +219,7 @@ impl Application {
                     } else {
                         "failed"
                     },
+                    None,
                 )
                 .await?;
             return Err(Error::Cancelled);
@@ -216,7 +227,11 @@ impl Application {
         let attempt = if let Some(timeout) = writer.write_timeout() {
             tokio::time::timeout(timeout, writer.write(context, request))
                 .await
-                .unwrap_or(WriteAttempt::Unknown)
+                .unwrap_or_else(|_| {
+                    WriteAttempt::UnknownWithDiagnostic(json!({
+                        "reason": "Истекло время ожидания отправки"
+                    }))
+                })
         } else {
             writer.write(context, request).await
         };
@@ -227,14 +242,34 @@ impl Application {
                     .await?;
                 Ok(ack)
             }
-            WriteAttempt::Rejected => {
-                self.store.mark_unconfirmed(key, "failed").await?;
-                Err(Error::DeliveryRejected)
-            }
-            WriteAttempt::Unknown => {
-                self.store.mark_unconfirmed(key, "unknown").await?;
-                Err(Error::DeliveryUnknown)
-            }
+            failure => self.record_delivery_failure(key, failure).await,
         }
+    }
+
+    async fn record_delivery_failure(&self, key: &str, failure: WriteAttempt) -> Result<Value> {
+        let (error, state, diagnostic) = match failure {
+            WriteAttempt::Rejected => (Error::DeliveryRejected, "failed", None),
+            WriteAttempt::Unknown => (Error::DeliveryUnknown, "unknown", None),
+            WriteAttempt::RejectedWithDiagnostic(diagnostic) => {
+                (Error::DeliveryRejected, "failed", Some(diagnostic))
+            }
+            WriteAttempt::UnknownWithDiagnostic(diagnostic) => {
+                (Error::DeliveryUnknown, "unknown", Some(diagnostic))
+            }
+            WriteAttempt::Confirmed(ack) => return Ok(ack),
+        };
+        self.store
+            .mark_unconfirmed(key, state, diagnostic.as_ref())
+            .await?;
+        if let Some(diagnostic) = diagnostic {
+            eprintln!(
+                "Отправка {key}: {error}. {}",
+                json!({
+                    "method": diagnostic["method"], "endpoint": diagnostic["endpoint"],
+                    "status": diagnostic["status"], "reason": diagnostic["reason"],
+                })
+            );
+        }
+        Err(error)
     }
 }

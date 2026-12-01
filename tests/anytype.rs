@@ -330,7 +330,7 @@ async fn an_unconfirmed_create_is_not_replayed_when_anytype_cannot_identify_the_
         )
         .await
         .unwrap();
-    app.set_selected_connections(&[connection.connection_id])
+    app.set_selected_connections(std::slice::from_ref(&connection.connection_id))
         .await
         .unwrap();
     let initial = app.sync_run().await.unwrap();
@@ -338,6 +338,15 @@ async fn an_unconfirmed_create_is_not_replayed_when_anytype_cannot_identify_the_
         initial.connections[0].error.as_ref().unwrap()["code"],
         "delivery_unknown"
     );
+    let details = app
+        .anytype_delivery_details(&connection.connection_id)
+        .await
+        .unwrap();
+    assert_eq!(details["receipt"]["total_cents"], 25000);
+    assert_eq!(details["diagnostic"]["method"], "POST");
+    assert_eq!(details["diagnostic"]["status"], 503);
+    assert_eq!(details["diagnostic"]["request"]["type"], "invoice");
+    assert_eq!(details["diagnostic"]["response"], "null");
     drop(app);
     let restored = Application::open(directory.path(), false)
         .await
@@ -349,6 +358,13 @@ async fn an_unconfirmed_create_is_not_replayed_when_anytype_cannot_identify_the_
         "delivery_unknown"
     );
     assert_eq!(remote.rows.lock().unwrap().len(), 1);
+    assert_eq!(
+        restored
+            .anytype_delivery_details(&connection.connection_id)
+            .await
+            .unwrap(),
+        details
+    );
     server.abort();
 }
 

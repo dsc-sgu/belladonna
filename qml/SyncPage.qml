@@ -69,6 +69,9 @@ Pane {
                 required property bool selected
                 readonly property var result: page.connectionResult(connection_id)
                 readonly property var diagnostics: result?.error?.details?.fns_details || []
+                readonly property bool anytypeDiagnostic: provider_key === "anytype"
+                    && (page.rows.some(row => row.connection_id === connection_id && row.delivery_issue)
+                        || ["delivery_unknown", "delivery_rejected"].includes(result?.error?.code))
                 readonly property var connection: ({
                     connection_id: connection_id, name: name, provider_key: provider_key
                 })
@@ -87,25 +90,41 @@ Pane {
                         }
                     }
                     Label {
+                        Layout.preferredWidth: 24
+                        horizontalAlignment: Text.AlignHCenter
                         text: delegate.provider_key === "fns" ? "▤" :
                             delegate.provider_key === "anytype" ? "◈" : "◫"
                         Accessible.ignored: true
                     }
                     Label {
-                        Layout.fillWidth: true
+                        Layout.preferredWidth: Math.round(delegate.width * 0.25)
                         text: delegate.name
                         elide: Text.ElideRight
                     }
                     Label {
+                        objectName: "syncStatus-" + delegate.connection_id
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 0
                         text: page.status(delegate.result)
                         wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignLeft
                     }
-                    Button {
-                        objectName: "fnsDetails"
-                        text: qsTr("Подробности…")
-                        visible: delegate.diagnostics.length > 0
-                        onClicked: detailDiagnostics.showReports(delegate.diagnostics)
+                    Item {
+                        implicitWidth: detailsButton.implicitWidth
+                        implicitHeight: detailsButton.implicitHeight
+                        Button {
+                            id: detailsButton
+                            anchors.fill: parent
+                            objectName: delegate.anytypeDiagnostic ? "anytypeDetails" : "fnsDetails"
+                            text: qsTr("Подробности…")
+                            visible: delegate.anytypeDiagnostic || delegate.diagnostics.length > 0
+                            onClicked: {
+                                if (delegate.anytypeDiagnostic)
+                                    anytypeDetails.inspect(delegate.connection_id)
+                                else
+                                    detailDiagnostics.showReports(delegate.diagnostics)
+                            }
+                        }
                     }
                     Button {
                         text: qsTr("Настроить")
@@ -159,10 +178,12 @@ Pane {
     ConnectionDialog { id: wizard; desktop: page.desktop }
     ScheduleDialog { id: editor; desktop: page.desktop }
     FnsDiagnosticsWindow { id: detailDiagnostics; objectName: "fnsDiagnostics" }
+    AnytypeDeliveryWindow { id: anytypeDetails; desktop: page.desktop; objectName: "anytypeDiagnostics" }
 
     ModalDialog {
         id: confirmation
         property var connection
+        width: Math.min(460, page.width - 32)
         title: qsTr("Удалить подключение?")
         standardButtons: Dialog.Yes | Dialog.No
         ColumnLayout {

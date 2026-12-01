@@ -75,9 +75,7 @@ impl SqliteStore {
                     .busy_timeout(Duration::from_secs(5)),
             )
             .await?;
-        if initialize {
-            sqlx::migrate!().run(&pool).await?;
-        }
+        sqlx::migrate!().run(&pool).await?;
         Ok(Self { pool })
     }
 
@@ -91,8 +89,13 @@ impl SqliteStore {
 
     pub(crate) async fn connections(&self) -> Result<Vec<ConnectionView>> {
         Ok(sqlx::query_as(
-            "SELECT id AS connection_id, name, provider_key, selected, read_enabled, write_enabled
-             FROM connections WHERE removed_at IS NULL ORDER BY name, id",
+            "SELECT c.id AS connection_id, c.name, c.provider_key, c.selected, c.read_enabled, c.write_enabled,
+                    (SELECT d.state FROM delivery_plans p JOIN delivery_operations d ON d.plan_id = p.id
+                        WHERE c.provider_key = 'anytype' AND p.connection_id = c.id AND p.state = 'pending'
+                          AND d.state IN ('unknown', 'failed')
+                        ORDER BY d.ordinal LIMIT 1
+                    ) AS delivery_issue
+             FROM connections c WHERE c.removed_at IS NULL ORDER BY c.name, c.id",
         )
         .fetch_all(&self.pool)
         .await?)
