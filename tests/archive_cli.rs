@@ -19,36 +19,19 @@ fn run(data: &Path, args: &[&str]) -> Value {
     response["data"].clone()
 }
 
-#[test]
-fn archive_reaches_json_with_a_receipt_and_two_linked_expenses() {
-    let temporary = tempfile::tempdir().unwrap();
-    let data = temporary.path().join("data");
-    let archive = temporary.path().join("archive.json");
-    let published = temporary.path().join("published.json");
-    std::fs::write(
-        &archive,
-        json!({
-            "version": 1,
-            "receipts": {"receipt-1": {
-                "key": "receipt-1", "createdDate": "2026-11-28T15:22:30",
-                "totalSum": "250.00"
-            }},
-            "fiscalData": {"receipt-1": {
-                "totalSum": 25000, "operationType": 1,
-                "items": [
-                    {"name": "Сыр", "sum": 19999},
-                    {"name": "Хлеб", "sum": 5001}
-                ]
-            }}
-        })
-        .to_string(),
-    )
-    .unwrap();
+struct Fixture {
+    temporary: tempfile::TempDir,
+    fns: String,
+}
 
-    run(&data, &["init"]);
-    let fns = run(
-        &data,
-        &[
+impl Fixture {
+    fn new() -> Self {
+        let mut fixture = Self {
+            temporary: tempfile::tempdir().unwrap(),
+            fns: String::new(),
+        };
+        fixture.run(&["init"]);
+        fixture.run(&[
             "connections",
             "add",
             "fns",
@@ -56,44 +39,77 @@ fn archive_reaches_json_with_a_receipt_and_two_linked_expenses() {
             "Архив ФНС",
             "--account-id",
             "fixture-account",
-        ],
-    );
-    let json_connection = run(
-        &data,
-        &[
+        ])["connection_id"]
+            .as_str()
+            .unwrap()
+            .clone_into(&mut fixture.fns);
+        let output = fixture.temporary.path().join("published.json");
+        let json = fixture.run(&[
             "connections",
             "add",
             "json",
             "--name",
             "Выгрузка",
             "--output",
-            published.to_str().unwrap(),
-        ],
-    );
-    run(
-        &data,
-        &[
+            output.to_str().unwrap(),
+        ]);
+        fixture.run(&[
+            "connections",
+            "select",
+            json["connection_id"].as_str().unwrap(),
+        ]);
+        fixture
+    }
+
+    fn run(&self, args: &[&str]) -> Value {
+        run(&self.temporary.path().join("data"), args)
+    }
+
+    fn import(&self, archive: &Value) -> Value {
+        let path = self.temporary.path().join("archive.json");
+        std::fs::write(&path, archive.to_string()).unwrap();
+        self.run(&[
             "import",
             "fns-archive",
             "--connection",
-            fns["connection_id"].as_str().unwrap(),
+            &self.fns,
             "--input",
-            archive.to_str().unwrap(),
-        ],
-    );
-    run(
-        &data,
-        &[
-            "connections",
-            "select",
-            json_connection["connection_id"].as_str().unwrap(),
-        ],
-    );
-    let result = run(&data, &["sync", "run"]);
+            path.to_str().unwrap(),
+        ])
+    }
+
+    fn published(&self) -> Value {
+        let path = self.temporary.path().join("published.json");
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    }
+}
+
+fn archive() -> Value {
+    json!({
+        "version": 1,
+        "receipts": {"receipt-1": {
+            "key": "receipt-1", "createdDate": "2026-11-28T15:22:30",
+            "totalSum": "250.00"
+        }},
+        "fiscalData": {"receipt-1": {
+            "totalSum": 25000, "operationType": 1,
+            "items": [
+                {"name": "Сыр", "sum": 19999},
+                {"name": "Хлеб", "sum": 5001}
+            ]
+        }}
+    })
+}
+
+#[test]
+fn archive_reaches_json_with_a_receipt_and_two_linked_expenses() {
+    let fixture = Fixture::new();
+    fixture.import(&archive());
+    let result = fixture.run(&["sync", "run"]);
     assert_eq!(result["state"], "succeeded");
     assert_eq!(result["connections"][0]["write_status"], "succeeded");
 
-    let export: Value = serde_json::from_slice(&std::fs::read(published).unwrap()).unwrap();
+    let export = fixture.published();
     assert_eq!(export["schema_version"], 1);
     let receipts = export["receipts"].as_array().unwrap();
     assert_eq!(receipts.len(), 1);
@@ -117,4 +133,29 @@ fn archive_reaches_json_with_a_receipt_and_two_linked_expenses() {
         .collect();
     amounts.sort_unstable();
     assert_eq!(amounts, [5001, 19999]);
+}
+
+#[test]
+fn reinitializing_the_directory_keeps_the_schema_and_history() {
+    let fixture = Fixture::new();
+    fixture.import(&archive());
+    fixture.run(&["sync", "run"]);
+    let before = fixture.published();
+
+    assert_eq!(fixture.run(&["init"])["schema_version"], 1);
+    fixture.run(&["sync", "run"]);
+    assert_eq!(fixture.published(), before);
+}
+
+#[test]
+fn reimporting_the_same_archive_keeps_local_ids() {
+    let fixture = Fixture::new();
+    assert_eq!(fixture.import(&archive())["applied"], 1);
+    fixture.run(&["sync", "run"]);
+    let before = fixture.published();
+
+    let result = fixture.import(&archive());
+    assert_eq!(result, json!({"applied": 0, "unchanged": 1, "skipped": 0}));
+    fixture.run(&["sync", "run"]);
+    assert_eq!(fixture.published(), before);
 }

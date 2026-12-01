@@ -2,6 +2,8 @@ use crate::application::{ConnectionView, ExpenseView, ReceiptView, Snapshot};
 use crate::domain::{FiscalOperation, MoneyCents};
 use crate::drivers::fns::IncomingReceipt;
 use crate::{Error, Result};
+use serde_json::value::RawValue;
+use sha2::{Digest, Sha256};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::path::Path;
@@ -91,8 +93,23 @@ pub(crate) async fn insert_receipt(
     tx: &mut Transaction<'_, Sqlite>,
     connection: &str,
     incoming: &IncomingReceipt<'_>,
-) -> Result<()> {
+) -> Result<bool> {
     let receipt = &incoming.receipt;
+    let previous: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT s.payload_json, r.fiscal_json
+         FROM source_records s
+         JOIN entity_bindings b ON b.connection_id = s.connection_id AND b.external_id = s.record_key
+         JOIN receipts r ON r.id = b.entity_id
+         WHERE s.connection_id = ? AND s.record_kind = 'receipt_header'
+           AND s.record_key = ? AND b.external_type = 'receipt'
+         ORDER BY s.id DESC LIMIT 1"
+    ).bind(connection).bind(&receipt.key).fetch_optional(&mut **tx).await?;
+    if let Some((header, detail)) = previous
+        && header == incoming.header.get()
+        && detail.as_deref() == incoming.detail.map(RawValue::get)
+    {
+        return Ok(false);
+    }
     let id = new_id();
     sqlx::query("INSERT INTO entities(id, kind) VALUES (?, 'receipt')")
         .bind(&id)
@@ -125,9 +142,18 @@ pub(crate) async fn insert_receipt(
     .bind(&id)
     .execute(&mut **tx)
     .await?;
-    sqlx::query("INSERT INTO source_records(connection_id, record_kind, record_key, content_hash, observed_at, payload_json) VALUES (?, 'receipt_header', ?, ?, ?, ?)")
-        .bind(connection).bind(&receipt.key).bind(incoming.header.get()).bind(timestamp()).bind(incoming.header.get())
-        .execute(&mut **tx).await?;
+    record_source(
+        tx,
+        connection,
+        &id,
+        "receipt_header",
+        &receipt.key,
+        incoming.header,
+    )
+    .await?;
+    if let Some(detail) = incoming.detail {
+        record_source(tx, connection, &id, "receipt_detail", &receipt.key, detail).await?;
+    }
     record_change(tx, &id).await?;
     if let Some(items) = &receipt.detail {
         for (index, item) in items.iter().enumerate() {
@@ -154,6 +180,33 @@ pub(crate) async fn insert_receipt(
             record_change(tx, &expense_id).await?;
         }
     }
+    Ok(true)
+}
+
+async fn record_source(
+    tx: &mut Transaction<'_, Sqlite>,
+    connection: &str,
+    entity: &str,
+    kind: &str,
+    key: &str,
+    raw: &RawValue,
+) -> Result<()> {
+    let hash = format!("{:x}", Sha256::digest(raw.get().as_bytes()));
+    let record: i64 = sqlx::query_scalar(
+        "INSERT INTO source_records(connection_id, record_kind, record_key, content_hash, observed_at, payload_json)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(connection_id, record_kind, record_key, content_hash)
+         DO UPDATE SET observed_at = excluded.observed_at RETURNING id"
+    ).bind(connection).bind(kind).bind(key).bind(hash).bind(timestamp()).bind(raw.get())
+        .fetch_one(&mut **tx).await?;
+    sqlx::query(
+        "INSERT INTO source_entity_links(source_record_id, entity_id) VALUES (?, ?)
+         ON CONFLICT(source_record_id, entity_id) DO NOTHING",
+    )
+    .bind(record)
+    .bind(entity)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 

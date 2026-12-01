@@ -137,14 +137,18 @@ impl Application {
             tx.rollback().await?;
             return Err(Error::Invalid("Архив принадлежит другому аккаунту ФНС"));
         }
+        let mut applied = 0;
         for receipt in &receipts {
-            if let Err(error) = insert_receipt(&mut tx, connection, receipt).await {
-                tx.rollback().await?;
-                return Err(error);
+            match insert_receipt(&mut tx, connection, receipt).await {
+                Ok(changed) => applied += usize::from(changed),
+                Err(error) => {
+                    tx.rollback().await?;
+                    return Err(error);
+                }
             }
         }
         tx.commit().await?;
-        Ok(json!({"applied": receipts.len(), "unchanged": 0, "skipped": 0}))
+        Ok(json!({"applied": applied, "unchanged": receipts.len() - applied, "skipped": 0}))
     }
 
     /// Publishes the local history to the selected JSON destinations.
