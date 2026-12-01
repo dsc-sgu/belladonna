@@ -9,6 +9,11 @@ pub use evidence::{
 };
 mod purchases;
 pub use purchases::{PurchaseDraft, PurchaseEvidence, PurchaseEvidenceDraft, PurchaseView};
+mod settlement;
+pub use settlement::{
+    ObligationDirection, ObligationDraft, ObligationView, PaymentDirection, PaymentDraft,
+    PaymentView, RepaymentPart, SettlementDraft, SettlementOutcome,
+};
 mod reminders;
 pub use reminders::{NotificationSink, ReminderSchedule, SchedulePreview, system_timezone};
 mod anytype_sync;

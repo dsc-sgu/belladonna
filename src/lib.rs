@@ -44,6 +44,16 @@ pub enum Error {
         expected_revision: i64,
         current_revision: i64,
     },
+    #[error("Сумма превышает доступный остаток")]
+    AllocationLimit {
+        obligation: bool,
+        entity_id: String,
+        available_minor: i64,
+        requested_minor: i64,
+        currency_code: String,
+    },
+    #[error("Идентификатор команды уже использован для другого действия")]
+    CommandIdConflict,
     #[error("Не удалось выполнить операцию с данными")]
     Database(#[from] sqlx::Error),
     #[error("Не удалось применить миграции")]
@@ -88,7 +98,9 @@ impl Error {
             | Self::Json(_)
             | Self::FnsPayload { .. }
             | Self::DuplicateAccount(_)
-            | Self::RevisionConflict { .. } => 2,
+            | Self::RevisionConflict { .. }
+            | Self::AllocationLimit { .. }
+            | Self::CommandIdConflict => 2,
             Self::SyncBusy(_) => 4,
             _ => 1,
         }
@@ -99,6 +111,13 @@ impl Error {
         let code = match self {
             Self::Invalid(_) => "invalid_input",
             Self::RevisionConflict { .. } => "revision_conflict",
+            Self::AllocationLimit {
+                obligation: true, ..
+            } => "allocation_exceeds_obligation",
+            Self::AllocationLimit {
+                obligation: false, ..
+            } => "allocation_exceeds_payment",
+            Self::CommandIdConflict => "command_id_conflict",
             Self::ProviderStatus { .. } | Self::Http { .. } => "provider_error",
             Self::Browser(_) => "browser_authentication_error",
             Self::AccountMismatch => "account_mismatch",
@@ -128,6 +147,21 @@ impl Error {
             } => json!({
                 "entity_id": entity_id, "expected_revision": expected_revision, "current_revision": current_revision
             }),
+            Self::AllocationLimit {
+                obligation,
+                entity_id,
+                available_minor,
+                requested_minor,
+                currency_code,
+            } => {
+                let key = if *obligation {
+                    "obligation_id"
+                } else {
+                    "payment_id"
+                };
+                json!({ (key): entity_id, "available_minor": available_minor,
+                    "requested_minor": requested_minor, "currency_code": currency_code })
+            }
             Self::SyncBusy(Some(id)) => json!({"run_id": id}),
             Self::FnsDetailDiagnostics(reports) => json!({"fns_details": reports}),
             _ => json!({}),

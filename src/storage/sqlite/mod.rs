@@ -8,6 +8,7 @@ mod fns;
 mod merge;
 mod purchases;
 mod reminders;
+mod settlement;
 mod sync;
 
 use crate::application::{

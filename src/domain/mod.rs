@@ -1,4 +1,5 @@
 pub(crate) mod cron;
+pub(crate) mod economy;
 use crate::{Error, Result};
 use serde::Serialize;
 
