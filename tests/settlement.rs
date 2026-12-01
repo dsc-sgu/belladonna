@@ -91,3 +91,75 @@ async fn a_second_payment_can_only_consume_the_remaining_obligation() {
         .unwrap();
     assert_eq!(repeated, result);
 }
+
+#[tokio::test]
+async fn two_clients_cannot_spend_the_same_open_balance() {
+    let directory = tempfile::tempdir().unwrap();
+    let (app, obligation) = purchase_with_debt(directory.path()).await;
+    let initial = pay(&app, 80_000).await;
+    app.confirm_settlement(&initial, draft("initial", &obligation, 1, 80_000))
+        .await
+        .unwrap();
+
+    let first = pay(&app, 70_000).await;
+    let second = pay(&app, 70_000).await;
+    let other = Application::open(directory.path(), false).await.unwrap();
+    let (left, right) = tokio::join!(
+        app.confirm_settlement(&first, draft("left", &obligation, 2, 20_000)),
+        other.confirm_settlement(&second, draft("right", &obligation, 2, 20_000)),
+    );
+    let (success, rejected) = match (left, right) {
+        (Ok(success), Err(rejected)) | (Err(rejected), Ok(success)) => (success, rejected),
+        pair => panic!("Ожидалось ровно одно погашение: {pair:?}"),
+    };
+    assert_eq!(success.remaining_payment_minor, 50_000);
+    assert_eq!(rejected.response()["code"], "revision_conflict");
+    let reopened = Application::open(directory.path(), false).await.unwrap();
+    assert_eq!(
+        reopened
+            .get_obligation(&obligation)
+            .await
+            .unwrap()
+            .remaining_minor,
+        0
+    );
+}
+
+#[tokio::test]
+async fn failure_of_the_last_part_keeps_the_first_obligation_unchanged() {
+    let directory = tempfile::tempdir().unwrap();
+    let (app, obligation) = purchase_with_debt(directory.path()).await;
+    let another = app
+        .register_obligation(ObligationDraft {
+            purchase_id: None,
+            counterparty_id: app.register_counterparty("Поставщик").await.unwrap(),
+            direction: ObligationDirection::Payable,
+            currency_code: "RUB".into(),
+            amount_minor: 50_000,
+        })
+        .await
+        .unwrap();
+    let payment = pay(&app, 30_000).await;
+    let mut command = draft("split", &obligation, 1, 20_000);
+    command.parts.push(RepaymentPart {
+        obligation_id: another.id,
+        obligation_revision: 1,
+        amount_minor: 11_000,
+    });
+    let error = app.confirm_settlement(&payment, command).await.unwrap_err();
+    assert_eq!(error.response()["code"], "allocation_exceeds_payment");
+    let reopened = Application::open(directory.path(), false).await.unwrap();
+    assert_eq!(
+        reopened
+            .get_obligation(&obligation)
+            .await
+            .unwrap()
+            .remaining_minor,
+        100_000
+    );
+    let result = reopened
+        .confirm_settlement(&payment, draft("whole", &obligation, 1, 30_000))
+        .await
+        .unwrap();
+    assert_eq!(result.remaining_payment_minor, 0);
+}
