@@ -46,3 +46,31 @@ impl AnytypeClient {
         Ok(page)
     }
 }
+
+impl AnytypeClient {
+    pub(crate) async fn explicitly_deleted(&self, space: &str, external_id: &str) -> Result<bool> {
+        let response = self
+            .request(
+                Method::GET,
+                &["spaces", space, "objects", external_id],
+                &[],
+                None,
+            )
+            .await?;
+        let status = response.status().as_u16();
+        match status {
+            404 => Ok(false),
+            409 | 410 => {
+                let body: Value = response.json().await.map_err(super::http_error)?;
+                Ok(matches!(
+                    (status, body["code"].as_str()),
+                    (409, Some("object_archived")) | (410, Some("object_deleted"))
+                ))
+            }
+            _ => {
+                let body: Value = decode(response).await?;
+                Ok(body["archived"] == true || body["properties"]["is_archived"] == true)
+            }
+        }
+    }
+}

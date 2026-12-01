@@ -107,6 +107,26 @@ impl Application {
                     .checked_add(parsed.len())
                     .ok_or(Error::Invalid("Превышен размер истории Anytype"))?;
             }
+            for external_id in self
+                .store
+                .anytype_external_ids(&source.id, &rule.external_type)
+                .await?
+            {
+                if seen.contains(&external_id) {
+                    continue;
+                }
+                let deleted = tokio::select! {
+                    biased;
+                    () = cancel.cancelled() => return Err(Error::Cancelled),
+                    deleted = writer.client.explicitly_deleted(&writer.space, &external_id) => deleted?,
+                };
+                if deleted {
+                    self.store
+                        .apply_anytype_deletion(&source.id, &rule.external_type, &external_id)
+                        .await?;
+                    *applied = true;
+                }
+            }
         }
         Ok(())
     }

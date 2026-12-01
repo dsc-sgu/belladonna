@@ -37,6 +37,16 @@ pub(super) async fn populate_plan_projection(
     .fetch_all(&mut **tx)
     .await?;
     projection["bindings"] = serde_json::to_value(bindings)?;
+    let archived: Vec<String> = sqlx::query_scalar(
+        "SELECT entity_id FROM entity_bindings b JOIN entities e ON e.id = b.entity_id
+         JOIN expenses ex ON ex.id = b.entity_id
+         WHERE b.connection_id = ? AND b.state = 'active' AND e.archived_at IS NOT NULL
+           AND e.merged_into_id IS NULL AND ex.origin_kind = 'standalone'",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    projection["archived_expenses"] = serde_json::to_value(archived)?;
     if !is_initial && !requires_refresh(tx, id, from, through).await? {
         let ids: Vec<String> = sqlx::query_scalar(
             "SELECT DISTINCT COALESCE(e.merged_into_id, ch.entity_id, b.entity_id)
@@ -95,6 +105,7 @@ struct ConfirmedBinding {
     external_type: String,
     external_id: String,
     fields: serde_json::Map<String, Value>,
+    archived: Option<bool>,
 }
 
 impl SqliteStore {
@@ -119,12 +130,13 @@ impl SqliteStore {
         .unwrap_or_default();
         current.0.extend(binding.fields);
         sqlx::query(
-            "INSERT INTO entity_bindings(id, connection_id, external_type, external_id, entity_id, last_synced_fields_json)
-             VALUES (?, ?, ?, ?, (SELECT COALESCE(merged_into_id, id) FROM entities WHERE id = ?), ?)
+            "INSERT INTO entity_bindings(id, connection_id, external_type, external_id, entity_id, last_synced_fields_json, state)
+             VALUES (?, ?, ?, ?, (SELECT COALESCE(merged_into_id, id) FROM entities WHERE id = ?), ?, ?)
              ON CONFLICT(connection_id, external_type, external_id)
-             DO UPDATE SET entity_id = excluded.entity_id, last_synced_fields_json = excluded.last_synced_fields_json"
+             DO UPDATE SET entity_id = excluded.entity_id, last_synced_fields_json = excluded.last_synced_fields_json,
+                 state = CASE WHEN excluded.state = 'archived' THEN 'archived' ELSE entity_bindings.state END"
         ).bind(new_id()).bind(connection).bind(binding.external_type).bind(binding.external_id).bind(binding.entity_id)
-            .bind(serde_json::to_string(&current.0)?).execute(&mut **tx).await?;
+            .bind(serde_json::to_string(&current.0)?).bind(if binding.archived == Some(true) { "archived" } else { "active" }).execute(&mut **tx).await?;
         Ok(())
     }
 }

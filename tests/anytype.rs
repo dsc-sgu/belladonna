@@ -153,6 +153,7 @@ struct RemoteObjects {
     rows: Mutex<BTreeMap<String, Value>>,
     lose_next_create: std::sync::atomic::AtomicBool,
     hide_note_schema: std::sync::atomic::AtomicBool,
+    deleted: Mutex<std::collections::BTreeSet<String>>,
 }
 
 async fn object_type() -> Json<Value> {
@@ -712,6 +713,95 @@ async fn adding_import_rules_revisits_previously_unmapped_objects_after_restart(
             .unwrap()
             .total_cents,
         3333
+    );
+    server.abort();
+}
+
+async fn get_object(
+    axum::extract::State(remote): axum::extract::State<Arc<RemoteObjects>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> (StatusCode, Json<Value>) {
+    if remote.deleted.lock().unwrap().contains(&id) {
+        return (StatusCode::GONE, Json(json!({"code":"object_deleted"})));
+    }
+    let rows = remote.rows.lock().unwrap();
+    rows.get(&id).map_or_else(
+        || (StatusCode::NOT_FOUND, Json(json!({"code":"not_found"}))),
+        |row| (StatusCode::OK, Json(row.clone())),
+    )
+}
+
+#[rstest::rstest]
+#[case::confirmed_delete(true, 0)]
+#[case::unconfirmed_absence(false, 3333)]
+#[tokio::test]
+async fn only_an_explicit_anytype_deletion_archives_a_standalone_expense(
+    #[case] explicitly_deleted: bool,
+    #[case] expected_total: i64,
+) {
+    use axum::routing::post;
+
+    let remote = Arc::new(RemoteObjects::default());
+    remote.rows.lock().unwrap().insert(
+        "standalone".into(),
+        json!({
+            "name":"Трата", "type":"spending", "properties":{"amount":3333}
+        }),
+    );
+    let (base, server) = serve(
+        Router::new()
+            .route("/v2/spaces", get(spaces))
+            .route("/v2/spaces/s1/types/{key}", get(object_type))
+            .route("/v2/spaces/s1/search", post(search_objects))
+            .route(
+                "/v2/spaces/s1/objects/{id}",
+                get(get_object).patch(patch_object),
+            )
+            .with_state(remote.clone()),
+    )
+    .await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()));
+    let output = directory.path().join("export.json");
+    let json_connection = app.add_json("Выгрузка", &output).await.unwrap();
+    let anytype = app
+        .save_anytype(
+            &mapped_expenses(base),
+            AnytypeCredential::Input("fixture-token"),
+        )
+        .await
+        .unwrap();
+    app.set_selected_connections(&[json_connection, anytype.connection_id])
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    assert_eq!(
+        app.get_expense_report(None, None)
+            .await
+            .unwrap()
+            .total_cents,
+        3333
+    );
+
+    remote.rows.lock().unwrap().remove("standalone");
+    if explicitly_deleted {
+        remote.deleted.lock().unwrap().insert("standalone".into());
+    }
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    assert_eq!(
+        app.get_expense_report(None, None)
+            .await
+            .unwrap()
+            .total_cents,
+        expected_total
+    );
+    let output: Value = serde_json::from_slice(&std::fs::read(output).unwrap()).unwrap();
+    assert_eq!(
+        output["expenses"].as_array().unwrap().is_empty(),
+        explicitly_deleted
     );
     server.abort();
 }

@@ -22,6 +22,8 @@ struct ObjectOperation {
     fields: Map<String, Value>,
     #[serde(default)]
     links: BTreeMap<String, String>,
+    #[serde(default)]
+    archive: bool,
 }
 
 impl AnytypeWriter {
@@ -88,6 +90,32 @@ impl AnytypeWriter {
                 }
             }
         }
+        if let Some(archived) = current["archived_expenses"].as_array() {
+            operations.extend(
+                bindings
+                    .iter()
+                    .filter(|binding| {
+                        binding.state == "active"
+                            && archived.iter().any(|id| id == &binding.entity_id)
+                            && self.mappings.iter().any(|mapping| {
+                                mapping.local_type == "expense"
+                                    && mapping.external_type == binding.external_type
+                                    && mapping.fields.iter().any(|field| {
+                                        matches!(
+                                            field.direction,
+                                            FieldDirection::Both | FieldDirection::Export
+                                        )
+                                    })
+                            })
+                    })
+                    .map(|binding| {
+                        json!({
+                            "entity":binding.entity_id, "external_type":binding.external_type,
+                            "external_id":binding.external_id, "fields":{}, "archive":true,
+                        })
+                    }),
+            );
+        }
         operations
     }
 }
@@ -115,6 +143,7 @@ fn prepare_object(
         external_id: current.map(|binding| binding.external_id.clone()),
         fields: Map::new(),
         links: BTreeMap::new(),
+        archive: false,
     };
     for field in mapping.fields.iter().filter(|field| {
         matches!(
@@ -179,7 +208,7 @@ fn outgoing_value(field: &AnytypeFieldMapping, value: &Value) -> Value {
 fn acknowledgement(operation: &ObjectOperation, external_id: &str) -> Value {
     json!({"binding": {
         "entity_id": operation.entity, "external_type": operation.external_type,
-        "external_id": external_id, "fields": operation.fields,
+        "external_id": external_id, "fields": operation.fields, "archived": operation.archive,
     }})
 }
 
@@ -216,7 +245,7 @@ impl WriteDriver for AnytypeWriter {
         let Ok(operation) = serde_json::from_value::<ObjectOperation>(request.clone()) else {
             return WriteAttempt::Rejected;
         };
-        if operation.fields.is_empty() {
+        if !operation.archive && operation.fields.is_empty() {
             return WriteAttempt::Confirmed(Value::Null);
         }
         self.send(&operation).await
@@ -229,6 +258,16 @@ impl WriteDriver for AnytypeWriter {
         let Some(id) = operation.external_id.as_deref() else {
             return Reconciliation::Unknown;
         };
+        if operation.archive {
+            return if matches!(
+                self.client.explicitly_deleted(&self.space, id).await,
+                Ok(true)
+            ) {
+                Reconciliation::Confirmed(acknowledgement(&operation, id))
+            } else {
+                Reconciliation::Unknown
+            };
+        }
         let response = self
             .client
             .request(
@@ -257,6 +296,9 @@ impl WriteDriver for AnytypeWriter {
 
 impl AnytypeWriter {
     async fn send(&self, operation: &ObjectOperation) -> WriteAttempt {
+        if operation.archive {
+            return self.send_archive(operation).await;
+        }
         let mut path = vec!["spaces", &self.space, "objects"];
         let (method, body) = if let Some(external_id) = &operation.external_id {
             path.push(external_id);
@@ -305,5 +347,41 @@ impl AnytypeWriter {
             return WriteAttempt::Rejected;
         }
         WriteAttempt::Unknown
+    }
+    async fn send_archive(&self, operation: &ObjectOperation) -> WriteAttempt {
+        let Some(id) = operation.external_id.as_deref() else {
+            return WriteAttempt::Rejected;
+        };
+        let response = self
+            .client
+            .request(
+                Method::DELETE,
+                &["spaces", &self.space, "objects", id],
+                &[],
+                None,
+            )
+            .await;
+        match response {
+            Ok(response) if response.status().is_success() => {
+                WriteAttempt::Confirmed(acknowledgement(operation, id))
+            }
+            Ok(response) if matches!(response.status().as_u16(), 409 | 410) => {
+                if matches!(
+                    self.client.explicitly_deleted(&self.space, id).await,
+                    Ok(true)
+                ) {
+                    WriteAttempt::Confirmed(acknowledgement(operation, id))
+                } else {
+                    WriteAttempt::Rejected
+                }
+            }
+            Ok(response)
+                if response.status().is_client_error()
+                    && !matches!(response.status().as_u16(), 408 | 429) =>
+            {
+                WriteAttempt::Rejected
+            }
+            _ => WriteAttempt::Unknown,
+        }
     }
 }

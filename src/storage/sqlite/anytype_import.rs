@@ -310,3 +310,60 @@ fn parse_date(value: &Value) -> Result<Option<String>> {
         .map(|date| Some(date.to_string()))
         .map_err(|_| Error::Invalid("Некорректная дата в Anytype"))
 }
+
+impl SqliteStore {
+    pub(crate) async fn anytype_external_ids(
+        &self,
+        connection: &str,
+        external_type: &str,
+    ) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT external_id FROM entity_bindings WHERE connection_id = ? AND external_type = ? AND state = 'active'"
+        ).bind(connection).bind(external_type).fetch_all(&self.pool).await?)
+    }
+
+    pub(crate) async fn apply_anytype_deletion(
+        &self,
+        connection: &str,
+        external_type: &str,
+        external_id: &str,
+    ) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let binding: Option<(String, String, bool)> = sqlx::query_as(
+            "SELECT b.id, b.entity_id, COALESCE(ex.origin_kind = 'standalone', 0)
+             FROM entity_bindings b LEFT JOIN expenses ex ON ex.id = b.entity_id
+             WHERE b.connection_id = ? AND b.external_type = ? AND b.external_id = ? AND b.state = 'active'"
+        ).bind(connection).bind(external_type).bind(external_id).fetch_optional(&mut *tx).await?;
+        if let Some((binding, entity, standalone)) = binding {
+            let state = if standalone { "archived" } else { "hidden" };
+            sqlx::query("UPDATE entity_bindings SET state = ? WHERE id = ?")
+                .bind(state)
+                .bind(&binding)
+                .execute(&mut *tx)
+                .await?;
+            let now = super::timestamp();
+            if standalone {
+                let changed = sqlx::query(
+                    "UPDATE entities SET archived_at = ? WHERE id = ? AND archived_at IS NULL",
+                )
+                .bind(now)
+                .bind(&entity)
+                .execute(&mut *tx)
+                .await?;
+                if changed.rows_affected() != 0 {
+                    sqlx::query(
+                        "INSERT INTO change_log(operation, entity_id, binding_id, recorded_at, payload_json)
+                         VALUES ('archive', ?, ?, ?, '{}')"
+                    ).bind(entity).bind(binding).bind(now).execute(&mut *tx).await?;
+                }
+            } else {
+                sqlx::query(
+                    "INSERT INTO change_log(operation, binding_id, destination_connection_id, recorded_at, payload_json)
+                     VALUES ('upsert', ?, ?, ?, '{}')"
+                ).bind(binding).bind(connection).bind(now).execute(&mut *tx).await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+}
