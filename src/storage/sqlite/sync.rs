@@ -1,9 +1,13 @@
 use super::{SqliteStore, new_id, timestamp};
 use crate::application::sync::{ConnectionResult, RunStatus, SelectedConnection};
 use crate::{Error, Result};
+use sqlx::{Sqlite, Transaction};
 
 impl SqliteStore {
     pub(crate) async fn prepare_run(&self) -> Result<(String, Vec<SelectedConnection>)> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        recover_run(&mut tx).await?;
+        tx.commit().await?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let selected: Vec<SelectedConnection> = sqlx::query_as(
             "SELECT id, provider_key, external_scope_id, read_enabled, write_enabled,
@@ -35,6 +39,14 @@ impl SqliteStore {
         }
         tx.commit().await?;
         Ok((id, selected))
+    }
+
+    pub(crate) async fn active_run_id(&self) -> Result<Option<String>> {
+        Ok(
+            sqlx::query_scalar("SELECT id FROM sync_runs WHERE state = 'running'")
+                .fetch_optional(&self.pool)
+                .await?,
+        )
     }
 
     pub(crate) async fn load_run(&self, id: Option<&str>) -> Result<Option<RunStatus>> {
@@ -131,4 +143,21 @@ impl SqliteStore {
             .await?
             .ok_or(Error::Invalid("Запуск синхронизации не найден"))
     }
+}
+
+async fn recover_run(tx: &mut Transaction<'_, Sqlite>) -> Result<()> {
+    sqlx::query("UPDATE delivery_operations SET state = 'unknown', updated_at = ? WHERE state = 'in_flight'")
+        .bind(timestamp()).execute(&mut **tx).await?;
+    sqlx::query(
+        "UPDATE sync_run_connections SET
+             read_status = CASE WHEN read_status IN ('running', 'pending') THEN 'interrupted' ELSE read_status END,
+             write_status = CASE WHEN write_status IN ('running', 'pending') THEN 'interrupted' ELSE write_status END,
+             error_json = json_object('code', 'process_interrupted', 'message', 'Процесс синхронизации завершился')
+         WHERE run_id IN (SELECT id FROM sync_runs WHERE state = 'running')
+           AND (read_status IN ('running', 'pending') OR write_status IN ('running', 'pending'))"
+    ).execute(&mut **tx).await?;
+    sqlx::query(
+        "UPDATE sync_runs SET state = 'interrupted', phase = 'finished', finished_at = ? WHERE state = 'running'"
+    ).bind(timestamp()).execute(&mut **tx).await?;
+    Ok(())
 }

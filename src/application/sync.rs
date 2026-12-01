@@ -49,6 +49,7 @@ impl Application {
     /// # Errors
     /// Returns an error if no run can be started or its state cannot be saved.
     pub async fn sync_run(&self) -> Result<RunStatus> {
+        let _lock = self.acquire_sync_lock().await?;
         let (id, selected) = self.store.prepare_run().await?;
         for source in selected.iter().filter(|connection| connection.read_enabled) {
             let error = Error::Invalid("Для архивного подключения используйте import fns-archive");
@@ -73,5 +74,22 @@ impl Application {
                 .await?;
         }
         self.store.finish_run(&id).await
+    }
+    async fn acquire_sync_lock(&self) -> Result<std::fs::File> {
+        let path = self.directory.join("sync.lock");
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)?;
+        match fs2::FileExt::try_lock_exclusive(&file) {
+            Ok(()) => Ok(file),
+            Err(error) if error.raw_os_error() == fs2::lock_contended_error().raw_os_error() => {
+                let active = self.store.active_run_id().await?;
+                Err(Error::SyncBusy(active))
+            }
+            Err(error) => Err(Error::Io(error)),
+        }
     }
 }

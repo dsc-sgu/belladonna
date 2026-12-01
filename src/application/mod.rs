@@ -10,11 +10,12 @@ use crate::storage::sqlite::{SqliteStore, insert_receipt, new_id};
 use crate::{Error, Result};
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub struct Application {
     store: SqliteStore,
+    directory: PathBuf,
     json_writer: Arc<dyn WriteDriver>,
 }
 
@@ -91,6 +92,7 @@ impl Application {
     pub async fn open(directory: &Path, initialize: bool) -> Result<Self> {
         Ok(Self {
             store: SqliteStore::open(directory, initialize).await?,
+            directory: std::path::absolute(directory)?,
             json_writer: Arc::new(crate::drivers::json_file::JsonFile),
         })
     }

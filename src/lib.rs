@@ -21,6 +21,8 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("Некорректный JSON или неподдерживаемый формат записи")]
     Json(#[from] serde_json::Error),
+    #[error("В этом каталоге уже идёт синхронизация")]
+    SyncBusy(Option<String>),
     #[error("Назначение отклонило запись")]
     DeliveryRejected,
     #[error("Исход отправки требует сверки")]
@@ -34,6 +36,7 @@ impl Error {
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::Invalid(_) | Self::Json(_) | Self::DuplicateAccount(_) => 2,
+            Self::SyncBusy(_) => 4,
             _ => 1,
         }
     }
@@ -47,11 +50,13 @@ impl Error {
             Self::Io(_) => "file_error",
             Self::Database(_) | Self::Migration(_) => "database_error",
             Self::Task(_) => "task_error",
+            Self::SyncBusy(_) => "sync_busy",
             Self::DeliveryRejected => "delivery_rejected",
             Self::DeliveryUnknown => "delivery_unknown",
         };
         let details = match self {
             Self::DuplicateAccount(id) => json!({"connection_id": id}),
+            Self::SyncBusy(Some(id)) => json!({"run_id": id}),
             _ => json!({}),
         };
         json!({"code": code, "message": self.to_string(), "details": details})
