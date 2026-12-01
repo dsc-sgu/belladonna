@@ -562,3 +562,31 @@ fn one_failed_destination_does_not_stop_an_independent_destination() {
     let recovered: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     assert_eq!(recovered, fixture.published());
 }
+
+#[cfg(unix)]
+#[test]
+fn failed_file_publication_leaves_the_previous_snapshot_readable() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = Fixture::new();
+    fixture.import(&archive());
+    fixture.run(&["sync", "run"]);
+    let before = fixture.published();
+    fixture.import(&identified_archive("next", "123"));
+
+    let directory = fixture.temporary.path();
+    let permissions = std::fs::metadata(directory).unwrap().permissions();
+    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o500)).unwrap();
+    // Privileged runners bypass mode bits and cannot reproduce this OS failure.
+    if tempfile::NamedTempFile::new_in(directory).is_ok() {
+        std::fs::set_permissions(directory, permissions).unwrap();
+        return;
+    }
+    let result = invoke(&directory.join("data"), &["sync", "run"]);
+    std::fs::set_permissions(directory, permissions).unwrap();
+
+    assert_eq!(result.status.code(), Some(1));
+    assert_eq!(fixture.published(), before);
+    fixture.run(&["sync", "run"]);
+    assert_eq!(fixture.published()["receipts"].as_array().unwrap().len(), 2);
+}
