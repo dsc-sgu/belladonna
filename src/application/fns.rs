@@ -2,7 +2,7 @@ use super::Application;
 use super::sync::SelectedConnection;
 use crate::drivers::fns::Archive;
 use crate::{Error, Result};
-use serde_json::value::RawValue;
+use serde_json::{Value, value::RawValue};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -11,12 +11,19 @@ use tokio_util::sync::CancellationToken;
 pub struct FnsSession {
     account_id: String,
     token: String,
+    refresh_token: Option<String>,
+    device: Value,
 }
 
 impl FnsSession {
     #[must_use]
     pub fn new(account_id: String, token: String) -> Self {
-        Self { account_id, token }
+        Self {
+            account_id,
+            token,
+            refresh_token: None,
+            device: Value::Null,
+        }
     }
 
     #[must_use]
@@ -27,6 +34,21 @@ impl FnsSession {
     #[must_use]
     pub fn token(&self) -> &str {
         &self.token
+    }
+    pub(crate) fn with_device(mut self, refresh: Option<String>, device: Value) -> Self {
+        self.refresh_token = refresh;
+        self.device = device;
+        self
+    }
+
+    #[must_use]
+    pub fn refresh_token(&self) -> Option<&str> {
+        self.refresh_token.as_deref()
+    }
+
+    #[must_use]
+    pub fn device(&self) -> &Value {
+        &self.device
     }
 }
 

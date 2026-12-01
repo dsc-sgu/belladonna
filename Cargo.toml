@@ -6,8 +6,10 @@ rust-version = "1.88"
 
 [dependencies]
 async-trait = "0.1"
+base64 = "0.22"
 clap = { version = "4.5", features = ["derive"] }
 fs2 = "0.4"
+playwright-rs = "=0.18.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
 sha2 = "0.10"
@@ -15,9 +17,11 @@ sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-toki
 tempfile = "3"
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "signal", "sync", "time"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "signal", "sync", "time", "net"] }
 tokio-util = "0.7"
 uuid = { version = "1", features = ["v4"] }
+url = "2"
 
 [dev-dependencies]
+axum = "0.8"
 rstest = "0.26"

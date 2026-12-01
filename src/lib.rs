@@ -1,6 +1,7 @@
 pub mod application;
 mod domain;
 mod drivers;
+mod platform;
 mod storage;
 
 use serde_json::{Value, json};
@@ -11,6 +12,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     #[error("{0}")]
     Invalid(&'static str),
+    #[error("Не удалось завершить вход в ФНС через Firefox")]
+    Browser(#[source] Box<playwright_rs::Error>),
     #[error("Вход в ФНС подтвердил другой аккаунт")]
     AccountMismatch,
     #[error("Аккаунт ФНС уже подключён")]
@@ -53,6 +56,7 @@ impl Error {
     pub fn response(&self) -> Value {
         let code = match self {
             Self::Invalid(_) => "invalid_input",
+            Self::Browser(_) => "browser_authentication_error",
             Self::AccountMismatch => "account_mismatch",
             Self::DuplicateAccount(_) => "account_already_connected",
             Self::Json(_) => "invalid_json",

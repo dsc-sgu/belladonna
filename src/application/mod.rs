@@ -1,3 +1,4 @@
+pub use crate::platform::firefox::FirefoxAuthenticator;
 pub(crate) mod fns;
 pub use fns::{FnsAuthenticator, FnsPage, FnsReader, FnsSession};
 
