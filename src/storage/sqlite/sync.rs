@@ -124,6 +124,22 @@ impl SqliteStore {
         Ok(())
     }
 
+    pub(crate) async fn interrupt_run(&self, id: &str) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        sqlx::query(
+            "UPDATE sync_run_connections SET
+                 read_status = CASE WHEN read_status IN ('running', 'pending') THEN 'interrupted' ELSE read_status END,
+                 write_status = CASE WHEN write_status IN ('running', 'pending') THEN 'interrupted' ELSE write_status END,
+                 error_json = COALESCE(error_json, ?)
+             WHERE run_id = ? AND (read_status IN ('running', 'pending') OR write_status IN ('running', 'pending'))",
+        ).bind(Error::Cancelled.response().to_string()).bind(id).execute(&mut *tx).await?;
+        sqlx::query(
+            "UPDATE sync_runs SET state = 'interrupted', phase = 'finished', finished_at = ? WHERE id = ?",
+        ).bind(timestamp()).bind(id).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub(crate) async fn finish_run(&self, run: &str) -> Result<RunStatus> {
         sqlx::query(
             "WITH directions(status) AS (

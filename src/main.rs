@@ -128,12 +128,26 @@ async fn execute(cli: Cli) -> Result<Value> {
         Command::Import {
             command: Import::FnsArchive { connection, input },
         } => app.import_archive(&connection, &input).await,
-        Command::Sync { command: Sync::Run } => Ok(serde_json::to_value(app.sync_run().await?)?),
+        Command::Sync { command: Sync::Run } => {
+            Ok(serde_json::to_value(wait_for_cli_run(&app).await?)?)
+        }
         Command::Sync {
             command: Sync::Status { run_id },
         } => Ok(serde_json::to_value(
             app.get_sync_status(run_id.as_deref()).await?,
         )?),
+    }
+}
+
+async fn wait_for_cli_run(app: &Application) -> Result<belladona::application::RunStatus> {
+    let id = app.start_sync().await?;
+    tokio::select! {
+        result = app.wait_for_sync(&id) => result,
+        signal = tokio::signal::ctrl_c() => {
+            signal?;
+            app.cancel_sync(&id).await?;
+            app.wait_for_sync(&id).await
+        }
     }
 }
 

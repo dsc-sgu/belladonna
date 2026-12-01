@@ -21,6 +21,12 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("Некорректный JSON или неподдерживаемый формат записи")]
     Json(#[from] serde_json::Error),
+    #[error("Этот процесс не управляет указанным запуском")]
+    NotRunOwner,
+    #[error("Синхронизация остановлена")]
+    Cancelled,
+    #[error("Фоновая синхронизация неожиданно завершилась")]
+    RunAborted,
     #[error("В этом каталоге уже идёт синхронизация")]
     SyncBusy(Option<String>),
     #[error("Назначение отклонило запись")]
@@ -51,6 +57,9 @@ impl Error {
             Self::Database(_) | Self::Migration(_) => "database_error",
             Self::Task(_) => "task_error",
             Self::SyncBusy(_) => "sync_busy",
+            Self::NotRunOwner => "not_run_owner",
+            Self::Cancelled => "cancelled",
+            Self::RunAborted => "run_aborted",
             Self::DeliveryRejected => "delivery_rejected",
             Self::DeliveryUnknown => "delivery_unknown",
         };

@@ -54,3 +54,43 @@ async fn a_second_process_observes_the_active_run_and_gets_a_busy_exit_code() {
     );
     assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
 }
+
+#[tokio::test]
+async fn cancellation_during_write_saves_the_acknowledgement_and_interrupts_the_run() {
+    let directory = tempfile::tempdir().unwrap();
+    let writer = Arc::new(PausedWriter::default());
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_json_writer(writer.clone());
+    let id = app
+        .add_json("Тест", &directory.path().join("export.json"))
+        .await
+        .unwrap();
+    app.set_selected_connections(&[id]).await.unwrap();
+
+    let run = app.start_sync().await.unwrap();
+    writer.entered.notified().await;
+    assert_eq!(
+        app.get_sync_status(Some(&run))
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
+        "running"
+    );
+    app.cancel_sync(&run).await.unwrap();
+    writer.release.notify_one();
+    let interrupted = app.wait_for_sync(&run).await.unwrap();
+    assert_eq!(interrupted.state, "interrupted");
+    assert_eq!(
+        interrupted.connections[0].write_status.as_deref(),
+        Some("succeeded")
+    );
+
+    let next = tokio::time::timeout(std::time::Duration::from_secs(2), app.sync_run())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(next.state, "succeeded");
+}

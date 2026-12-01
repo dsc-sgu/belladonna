@@ -2,6 +2,10 @@ use super::Application;
 use super::sync::SelectedConnection;
 use crate::{Error, Result};
 use serde_json::Value;
+use std::time::Duration;
+use tokio_util::sync::CancellationToken;
+
+const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub struct WriteContext {
     pub connection_id: String,
@@ -80,14 +84,18 @@ impl Application {
     pub(crate) async fn write_destination(
         &self,
         connection: &SelectedConnection,
+        cancel: &CancellationToken,
     ) -> std::result::Result<(), Incomplete> {
         let writer = self.json_writer.as_ref();
         self.store.supersede_rejected_plan(connection).await?;
         if let Some(plan) = self.store.pending_plan(&connection.id).await? {
-            self.send_plan(connection, &plan, writer).await?;
+            self.send_plan(connection, &plan, writer, cancel).await?;
+        }
+        if cancel.is_cancelled() {
+            return Ok(());
         }
         if let Some(plan) = self.store.prepare_plan(connection, writer).await? {
-            self.send_plan(connection, &plan, writer).await?;
+            self.send_plan(connection, &plan, writer, cancel).await?;
         }
         Ok(())
     }
@@ -97,6 +105,7 @@ impl Application {
         connection: &SelectedConnection,
         plan: &Plan,
         writer: &dyn WriteDriver,
+        cancel: &CancellationToken,
     ) -> std::result::Result<(), Incomplete> {
         if connection.external_scope_id.as_deref() != Some(&plan.destination_scope) {
             return Err(Error::DeliveryUnknown.into());
@@ -107,6 +116,9 @@ impl Application {
             if let Some(ack) = operation.ack_json {
                 acknowledgements.push(ack.0);
                 continue;
+            }
+            if cancel.is_cancelled() {
+                return Err(Error::Cancelled.into());
             }
             let context = WriteContext {
                 connection_id: connection.id.clone(),
@@ -119,7 +131,7 @@ impl Application {
                 |request| request.0,
             );
             match self
-                .send_operation(writer, &context, &request, &operation.state)
+                .send_operation(writer, &context, &request, &operation.state, cancel)
                 .await
             {
                 Ok(ack) => acknowledgements.push(ack),
@@ -141,10 +153,14 @@ impl Application {
         context: &WriteContext,
         request: &Value,
         state: &str,
+        cancel: &CancellationToken,
     ) -> Result<Value> {
         let key = &context.operation_key;
         if matches!(state, "unknown" | "in_flight") {
-            match writer.reconcile(context, request).await {
+            match tokio::time::timeout(WRITE_TIMEOUT, writer.reconcile(context, request))
+                .await
+                .unwrap_or(Reconciliation::Unknown)
+            {
                 Reconciliation::Confirmed(ack) => {
                     self.store.confirm_operation(key, &ack).await?;
                     return Ok(ack);
@@ -153,8 +169,27 @@ impl Application {
                 Reconciliation::Retry => {}
             }
         }
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
         self.store.mark_in_flight(key, request).await?;
-        match writer.write(context, request).await {
+        if cancel.is_cancelled() {
+            self.store
+                .mark_unconfirmed(
+                    key,
+                    if matches!(state, "unknown" | "in_flight") {
+                        "unknown"
+                    } else {
+                        "failed"
+                    },
+                )
+                .await?;
+            return Err(Error::Cancelled);
+        }
+        match tokio::time::timeout(WRITE_TIMEOUT, writer.write(context, request))
+            .await
+            .unwrap_or(WriteAttempt::Unknown)
+        {
             WriteAttempt::Confirmed(ack) => {
                 self.store.confirm_operation(key, &ack).await?;
                 Ok(ack)

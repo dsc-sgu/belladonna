@@ -11,12 +11,14 @@ use crate::{Error, Result};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+#[derive(Clone)]
 pub struct Application {
     store: SqliteStore,
     directory: PathBuf,
     json_writer: Arc<dyn WriteDriver>,
+    active: Arc<Mutex<Option<sync::ActiveRun>>>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -94,6 +96,7 @@ impl Application {
             store: SqliteStore::open(directory, initialize).await?,
             directory: std::path::absolute(directory)?,
             json_writer: Arc::new(crate::drivers::json_file::JsonFile),
+            active: Arc::new(Mutex::new(None)),
         })
     }
 

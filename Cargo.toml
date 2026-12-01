@@ -15,5 +15,6 @@ sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-toki
 tempfile = "3"
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "signal", "sync", "time"] }
+tokio-util = "0.7"
 uuid = { version = "1", features = ["v4"] }
