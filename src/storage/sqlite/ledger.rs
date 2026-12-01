@@ -1,7 +1,7 @@
 use super::{SqliteStore, new_id, timestamp};
 use crate::application::{
-    AccountDraft, AccountType, AccountView, BookView, JournalEntry, PostingDraft, PostingSide,
-    PostingView,
+    AccountDraft, AccountType, AccountView, BookExpenseLine, BookExpenseReport, BookView,
+    JournalEntry, ManualTransactionDraft, PostingDraft, PostingSide, PostingView,
 };
 use crate::domain::ledger::validate_postings;
 use crate::{Error, Result};
@@ -134,6 +134,57 @@ impl SqliteStore {
         tx.commit().await?;
         Ok(entries)
     }
+    pub(crate) async fn create_manual_transaction(
+        &self,
+        draft: ManualTransactionDraft,
+    ) -> Result<String> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        check_book(&mut tx, &draft.book_id).await?;
+        let id = post_transaction(
+            &mut tx,
+            &draft.book_id,
+            &draft.accounting_date,
+            "manual",
+            draft.description.trim(),
+            &draft.postings,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
+    pub(crate) async fn book_expense_report(
+        &self,
+        book: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<BookExpenseReport> {
+        let mut tx = self.pool.begin().await?;
+        let currency_code = sqlx::query_scalar("SELECT currency_code FROM books WHERE id = ?")
+            .bind(book)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Error::Invalid("Книга не найдена"))?;
+        let accounts: Vec<BookExpenseLine> = sqlx::query_as(
+            "SELECT a.id AS account_id, a.name AS account_name,
+                    SUM(CASE p.side WHEN 'debit' THEN p.amount_minor ELSE -p.amount_minor END) AS amount_minor
+             FROM ledger_transactions t JOIN postings p ON t.id = p.transaction_id
+             JOIN ledger_accounts a ON p.account_id = a.id
+             WHERE t.book_id = ? AND t.accounting_date BETWEEN ? AND ? AND a.account_type = 'expense'
+             GROUP BY a.id ORDER BY a.name, a.id",
+        ).bind(book).bind(from).bind(to).fetch_all(&mut *tx).await?;
+        let total_minor = accounts.iter().try_fold(0_i64, |total, line| {
+            total
+                .checked_add(line.amount_minor)
+                .ok_or(Error::Invalid("Переполнение суммы расходов"))
+        })?;
+        tx.commit().await?;
+        Ok(BookExpenseReport {
+            currency_code,
+            total_minor,
+            accounts,
+        })
+    }
 }
 
 async fn check_book(db: &mut SqliteConnection, id: &str) -> Result<()> {
@@ -174,6 +225,15 @@ pub(super) async fn post_transaction(
     postings: &[PostingDraft],
 ) -> Result<String> {
     validate_postings(postings)?;
+    for posting in postings {
+        let valid: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM ledger_accounts WHERE id = ? AND book_id = ?
+             AND archived_at IS NULL AND (accounting_start_date IS NULL OR accounting_start_date <= ?))",
+        ).bind(&posting.account_id).bind(book).bind(date).fetch_one(&mut *db).await?;
+        if !valid {
+            return Err(Error::Invalid("Счёт недоступен в книге на дату проведения"));
+        }
+    }
     let id = new_id();
     sqlx::query(
         "INSERT INTO ledger_transactions(id, book_id, accounting_date, transaction_kind, description, recorded_at)

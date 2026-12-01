@@ -50,6 +50,29 @@ pub struct JournalEntry {
     pub postings: Vec<PostingView>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManualTransactionDraft {
+    pub book_id: String,
+    pub accounting_date: String,
+    pub description: String,
+    pub postings: Vec<PostingDraft>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct BookExpenseLine {
+    pub account_id: String,
+    pub account_name: String,
+    pub amount_minor: i64,
+}
+
+#[derive(Serialize)]
+pub struct BookExpenseReport {
+    pub currency_code: String,
+    pub total_minor: i64,
+    pub accounts: Vec<BookExpenseLine>,
+}
+
 pub(super) fn check_date(date: &str) -> Result<()> {
     let format = time::macros::format_description!("[year]-[month]-[day]");
     time::Date::parse(date, format)
@@ -98,5 +121,33 @@ impl Application {
     /// Returns an error if the book is unknown or storage fails.
     pub async fn book_journal(&self, book_id: &str) -> Result<Vec<JournalEntry>> {
         self.store.book_journal(book_id).await
+    }
+    /// Posts a balanced manual transaction to one book.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid date, account or unbalanced transaction.
+    pub async fn create_manual_transaction(&self, draft: ManualTransactionDraft) -> Result<String> {
+        check_date(&draft.accounting_date)?;
+        self.store.create_manual_transaction(draft).await
+    }
+
+    /// Returns recognized expenses by account over an inclusive date range.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid range, unknown book or failed read.
+    pub async fn get_book_expense_report(
+        &self,
+        book: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<BookExpenseReport> {
+        check_date(from)?;
+        check_date(to)?;
+        if from > to {
+            return Err(Error::Invalid(
+                "Начало периода должно предшествовать его концу",
+            ));
+        }
+        self.store.book_expense_report(book, from, to).await
     }
 }

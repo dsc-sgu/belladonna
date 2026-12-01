@@ -16,8 +16,8 @@ pub use settlement::{
 };
 mod ledger;
 pub use ledger::{
-    AccountDraft, AccountType, AccountView, BookView, JournalEntry, PostingDraft, PostingSide,
-    PostingView,
+    AccountDraft, AccountType, AccountView, BookExpenseLine, BookExpenseReport, BookView,
+    JournalEntry, ManualTransactionDraft, PostingDraft, PostingSide, PostingView,
 };
 mod reminders;
 pub use reminders::{NotificationSink, ReminderSchedule, SchedulePreview, system_timezone};
