@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "skills": {
+    "playwright-rs-usage": {
+      "source": "padamson/playwright-rust",
+      "commit": "69650493c9e0b83fd9f0dab86df02fa19a60d972",
+      "sourceType": "github",
+      "skillPath": "skills/playwright-rs-usage/SKILL.md",
+      "computedHash": "9e164be74c84fca878ea6125d0efe2d575b16222ef5795a7d48e3d2a4c2239ad"
+    },
+    "qt-qml": {
+      "source": "TheQtCompanyRnD/agent-skills",
+      "commit": "dce029506599e3a01bd628d106b005b37c17f525",
+      "sourceType": "github",
+      "skillPath": "skills/qt-qml/SKILL.md",
+      "computedHash": "784148bfd5e8d913fddc4e145d9e1fcfbf1073ce4f006b77b7b87128060642ea"
+    },
+    "rust-async-patterns": {
+      "source": "wshobson/agents",
+      "commit": "c96b5f6552dba32e4492307493ee613581430715",
+      "sourceType": "github",
+      "skillPath": "plugins/systems-programming/skills/rust-async-patterns/SKILL.md",
+      "computedHash": "286b73077a434af5844dd480e5b98026bea5b31fcfafce3c04405a7392331601"
+    },
+    "rust-database": {
+      "source": "full-stack-skills/rust-skills",
+      "commit": "b8a6af74af28ee86b8cbbbc3075cde0b31a5155e",
+      "sourceType": "github",
+      "skillPath": "skills/rust-database/SKILL.md",
+      "computedHash": "03d5887bd0dad92fc24770e806cf863df52ec0ab4f73b17ab4e9b9f482e84118"
+    },
+    "tdd": {
+      "source": "mattpocock/skills",
+      "commit": "fe3b143d813e0d9f0b22531e4e4c5f239745d643",
+      "sourceType": "github",
+      "skillPath": "skills/engineering/tdd/SKILL.md",
+      "computedHash": "e3e0f78ff1c2d52ffefa0378baa1e80e129d359288cf9a56f4e59afcd2aac86c"
+    }
+  }
+}

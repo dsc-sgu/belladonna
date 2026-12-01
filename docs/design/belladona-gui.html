@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Белладона · визуальный прототип</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/icons/coin_purse.svg">
+<style>
+  :root { color-scheme: light dark; font: 14px system-ui, sans-serif; }
+  body { margin: 0; color: var(--foreground, CanvasText); }
+  * { box-sizing: border-box; }
+  button, input, select { font: inherit; }
+  button { min-height: 29px; }
+  button, summary, select, input[type=checkbox], input[type=radio] { cursor: pointer; }
+  input:not([type=checkbox],[type=radio]), select { min-width: 0; max-width: 100%; }
+  fieldset { border: 1px solid var(--border, GrayText); margin: 0; min-width: 0; padding: 10px 12px 12px; }
+  legend { padding-inline: 5px; }
+  nav { display: flex; gap: 4px; padding: 0 0 8px; border-bottom: 1px solid var(--border, GrayText); }
+  nav button[aria-selected=true] { font-weight: 600; }
+  .window { display: grid; gap: 12px; }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; text-align: left; border-collapse: collapse; }
+  th { font-weight: 600; }
+  th, td { padding: 7px 6px; border-bottom: 1px solid var(--border, GrayText); vertical-align: middle; }
+  td small { display: block; margin-top: 3px; }
+  small, .secondary { color: var(--muted-foreground, GrayText); }
+  .actions { display: flex; gap: 5px; flex-wrap: wrap; }
+  .actions button { white-space: nowrap; }
+  .provider { display: flex; gap: 7px; align-items: flex-start; }
+  .icon { width: 1.5em; text-align: center; }
+  .bar, .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .bar { justify-content: space-between; }
+  .bar .end, .row .end { margin-inline-start: auto; }
+  progress { max-width: 100%; width: 150px; }
+  dialog { width: min(94vw, 630px); max-width: 94vw; max-height: 92%; color: var(--foreground, CanvasText); background: var(--background, Canvas); border: 1px solid var(--border, GrayText); border-radius: 6px; padding: 15px; }
+  dialog::backdrop { background: rgb(0 0 0 / 28%); }
+  dialog h2 { font-size: 1.15rem; margin: 0 0 12px; }
+  #content { display: grid; gap: 10px; }
+  dialog footer { display: flex; gap: 6px; justify-content: end; flex-wrap: wrap; margin-top: 16px; }
+  .form { display: grid; grid-template-columns: minmax(110px,auto) minmax(0,1fr); align-items: center; gap: 10px; }
+  .form input, .form select { width: 100%; }
+  .choices { display: grid; gap: 6px; }
+  .choices label { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
+  .error { color: var(--destructive, FireBrick); }
+  .compact { margin: 0; }
+  [hidden] { display: none !important; }
+  @media (max-width: 480px) { th, td { padding: 6px 4px; } .actions { gap: 3px; } .actions button { min-height: 25px; padding-inline: 4px; } .hide-small { display: none; } }
+</style>
+<main class="window">
+  <nav role="tablist" aria-label="Разделы Белладоны">
+    <button id="syncTab" role="tab" aria-selected="true" aria-controls="syncPanel">Синхронизация</button>
+    <button id="historyTab" role="tab" aria-selected="false" aria-controls="historyPanel">Расходы</button>
+  </nav>
+
+  <section id="syncPanel" class="window" role="tabpanel" aria-labelledby="syncTab">
+    <div class="table-scroll">
+      <table aria-label="Подключения">
+        <thead><tr><th><input id="all" type="checkbox" aria-label="Выбрать все подключения"></th><th>Подключение</th><th>Статус</th><th>Действия</th></tr></thead>
+        <tbody id="connections"></tbody>
+      </table>
+    </div>
+    <div class="bar">
+      <button id="add">Добавить агрегатор…</button>
+      <button id="run">Синхронизировать выбранные</button>
+    </div>
+    <fieldset>
+      <legend>Напоминания о синхронизации</legend>
+      <div class="bar">
+        <label><input id="enabled" type="checkbox" checked> Напоминать</label>
+        <span id="scheduleText">По воскресеньям, 18:00</span>
+        <button id="schedule">Изменить…</button>
+      </div>
+    </fieldset>
+    <div class="row" aria-live="polite">
+      <span id="summary" class="secondary">Последний запуск · 29 ноября, 18:02</span>
+      <progress id="progress" max="3" value="0" hidden aria-label="Ход синхронизации"></progress>
+    </div>
+  </section>
+
+  <section id="historyPanel" class="window" role="tabpanel" aria-labelledby="historyTab" hidden>
+    <div class="bar">
+      <label>Период <select><option>Ноябрь 2026</option></select></label>
+      <strong>Всего · 1 199,99 ₽</strong>
+    </div>
+    <div class="table-scroll"><table aria-label="Траты"><thead><tr><th>Дата</th><th>Трата</th><th>Категория</th><th>Сумма</th><th></th></tr></thead>
+      <tbody><tr><td>28.11</td><td>Сливочный сыр</td><td>Продукты</td><td>199,99 ₽</td><td><button data-expense="receipt">Открыть…</button></td></tr>
+      <tr><td>26.11</td><td>Домашний интернет</td><td>Связь</td><td>1 000,00 ₽</td><td><button data-expense="manual">Открыть…</button></td></tr></tbody>
+    </table></div>
+  </section>
+</main>
+<dialog id="modal" aria-labelledby="dialogTitle"><h2 id="dialogTitle"></h2><div id="content"></div><footer id="footer"></footer></dialog>
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = text => String(text).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
+  const providers = { fns: ['▤', 'Мои чеки онлайн'], anytype: ['◈', 'Anytype'], json: ['◫', 'JSON'] };
+  const spaces = { personal: ['◈','Личные расходы'], family: ['◆','Семейный бюджет'] };
+  const anytypeTypes = {
+    receipt: ['▤', 'Кассовый чек', { 'Итог':'number', 'Дата расчёта':'date' }],
+    expense: ['◈', 'Расход', { 'Сумма':'number', 'Категория':'category', 'Кассовый чек':'receipt', 'Комментарий':'text' }],
+    store: ['◆', 'Магазин', { 'Название':'text' }],
+    contact: ['●', 'Контакт', { 'Имя':'text' }],
+    category: ['▦', 'Категория', { 'Название':'text' }]
+  };
+  let nextId = 5, timer, wizard;
+  let rows = [
+    {id:1, driver:'fns', name:'Мои чеки онлайн', detail:'Личный аккаунт', phone:'+7 900 000-00-00', selected:true},
+    {id:2, driver:'anytype', name:'Anytype', detail:'Личные расходы', space:'personal', selected:true,
+      typeMap:{receipt:'receipt',expense:'expense'}, fieldMap:{'receipt.total':'Итог','expense.amount':'Сумма'}},
+    {id:3, driver:'anytype', name:'Anytype', detail:'Семейный бюджет', space:'family', selected:false},
+    {id:4, driver:'json', name:'JSON', detail:'receipts.json', path:'receipts.json', selected:true}
+  ];
+  rows.forEach(row => row.status = row.selected ? 'Готово' : 'Не выбрано');
+
+  function renderRows() {
+    $('connections').innerHTML = rows.map(row => {
+      const [icon] = providers[row.driver];
+      return '<tr><td><input type="checkbox" data-select="'+row.id+'" aria-label="Выбрать '+esc(row.name+' '+row.detail)+'" '+(row.selected?'checked':'')+(timer?' disabled':'')+'></td>'
+        + '<td><div class="provider"><span class="icon" aria-hidden="true">'+icon+'</span><span>'+esc(row.name)+'<small>'+esc(row.detail)+'</small></span></div></td>'
+        + '<td>'+esc(row.status)+'</td><td><div class="actions"><button data-edit="'+row.id+'" '+(timer?'disabled':'')+'>Настроить…</button><button data-delete="'+row.id+'" '+(timer?'disabled':'')+'>Удалить</button></div></td></tr>';
+    }).join('') || '<tr><td colspan="4">Подключений пока нет</td></tr>';
+    const selected = rows.filter(row => row.selected).length;
+    $('all').checked = rows.length > 0 && selected === rows.length;
+    $('all').indeterminate = selected > 0 && selected < rows.length;
+    $('all').disabled = !!timer || !rows.length;
+    $('run').disabled = !timer && !selected;
+    $('run').textContent = timer ? 'Остановить' : 'Синхронизировать выбранные';
+    $('add').disabled = !!timer;
+  }
+  $('all').onchange = e => { rows.forEach(row => {row.selected=e.target.checked; row.status=row.selected?'Готово':'Не выбрано';}); renderRows(); };
+  $('connections').onchange = e => {
+    const row=rows.find(item=>item.id===Number(e.target.dataset.select));
+    if(row) {row.selected=e.target.checked; row.status=row.selected?'Готово':'Не выбрано'; renderRows();}
+  };
+  $('connections').onclick = e => {
+    const edit=rows.find(item=>item.id===Number(e.target.dataset.edit));
+    const remove=rows.find(item=>item.id===Number(e.target.dataset.delete));
+    if(edit) openWizard(edit);
+    if(remove) openDialog('Удалить подключение?', '<p class="compact">'+esc(remove.name+' · '+remove.detail)+'</p><p class="compact">Локальная история и ранее выгруженные объекты сохранятся.</p>',
+      [['Отмена',closeDialog],['Удалить',()=>{rows=rows.filter(item=>item!==remove);renderRows();closeDialog();}]]);
+  };
+  $('run').onclick = () => {
+    const batch = rows.filter(row=>row.selected);
+    if(timer) {
+      clearInterval(timer); timer=null;
+      batch.filter(row=>row.status!=='Готово').forEach(row=>row.status='Прервано');
+      $('summary').textContent='Синхронизация остановлена'; $('progress').hidden=true; renderRows(); return;
+    }
+    let i = 0;
+    batch.forEach(row=>row.status='Ожидает');
+    batch[0].status = batch[0].driver==='json'?'Выгрузка':'Чтение';
+    $('summary').textContent='Синхронизация выполняется'; $('progress').hidden=false;
+    $('progress').max=batch.length; $('progress').value=0;
+    timer=setInterval(()=>{
+      batch[i++].status='Готово'; $('progress').value=i;
+      if(i===batch.length) {clearInterval(timer); timer=null; $('summary').textContent='Синхронизация завершена'; $('progress').hidden=true;}
+      else batch[i].status=batch[i].driver==='json'?'Выгрузка':'Чтение';
+      renderRows();
+    },900);
+    renderRows();
+  };
+  function openDialog(title, body, buttons) {
+    $('dialogTitle').textContent=title; $('content').innerHTML=body;
+    $('footer').replaceChildren(...buttons.map(([label,action])=>{
+      const b=document.createElement('button'); b.textContent=label; b.onclick=action; return b;
+    }));
+    if(!$('modal').open) $('modal').showModal();
+  }
+  const closeDialog=()=>$('modal').close();
+  $('add').onclick=()=>openWizard();
+  const spaceOptions=()=>Object.entries(spaces).map(([id,[icon,name]])=>'<label><input type="radio" name="space" value="'+id+'" '+(wizard.space===id?'checked':'')+'> <span aria-hidden="true">'+icon+'</span> '+name+'</label>').join('');
+  const providerOptions=()=>Object.entries(providers).map(([id,[icon,name]])=>'<label><input type="radio" name="driver" value="'+id+'" '+(wizard.driver===id?'checked':'')+'> <span aria-hidden="true">'+icon+'</span> '+name+'</label>').join('');
+  const option=(value,label,current)=>'<option value="'+esc(value)+'" '+(current===value?'selected':'')+'>'+esc(label)+'</option>';
+
+  function openWizard(row) {
+    wizard={...(row||{}), editing:!!row, step: row?1:0, driver:row?.driver||'fns',
+      typeMap:{...row?.typeMap}, fieldMap:{...row?.fieldMap},
+      space:row?.space||'personal', api:row?.api||'http://127.0.0.1:31009'};
+    showStep();
+  }
+  function saveStep() {
+    const step=wizard.step;
+    if(step===0) wizard.driver=document.querySelector('[name=driver]:checked').value;
+    if(step===1) {
+      const name=$('nameInput').value.trim();
+      if(!name){$('formError').textContent='Введите название подключения.'; return false;}
+      wizard.name=name;
+      if(wizard.driver==='fns') {
+        wizard.phone=$('phoneInput').value.trim();
+        if(wizard.phone.replace(/\D/g,'').length!==11){$('formError').textContent='Введите номер телефона из 11 цифр.'; return false;}
+      }
+      if(wizard.driver==='json') {
+        wizard.path=$('pathInput').value.trim();
+        if(!wizard.path){$('formError').textContent='Укажите путь к файлу.'; return false;}
+      }
+      if(wizard.driver==='anytype') {
+        wizard.api=$('apiInput').value.trim();
+        if(!/^https?:\/\/[^\s]+$/.test(wizard.api)){$('formError').textContent='Укажите адрес API с http:// или https://.'; return false;}
+        if(!wizard.editing && !wizard.demoTokenEntered && !$('tokenInput').value.trim()){$('formError').textContent='Введите вымышленный токен для просмотра следующих шагов.'; return false;}
+        wizard.demoTokenEntered=true;
+      }
+    }
+    if(step===2) {
+      const space=document.querySelector('[name=space]:checked').value;
+      if(space!==wizard.space) {
+        wizard.space=space;
+        wizard.typeMap={};
+        wizard.fieldMap={};
+      }
+    }
+    if(step===3) for(const select of document.querySelectorAll('[data-type]')) {
+      const type=select.dataset.type;
+      if(select.value===(wizard.typeMap[type]??'')) continue;
+      for(const field of Object.keys(wizard.fieldMap)) {
+        if(field.startsWith(type+'.')) delete wizard.fieldMap[field];
+      }
+      if(select.value) wizard.typeMap[type]=select.value;
+      else delete wizard.typeMap[type];
+    }
+    if(step===4) {
+      wizard.fieldMap={};
+      for(const select of document.querySelectorAll('[data-field]:enabled')) {
+        if(select.value) wizard.fieldMap[select.dataset.field]=select.value;
+      }
+    }
+    return true;
+  }
+  const refresh=()=>'<div class="row"><button id="reload" type="button">Обновить</button><span id="refreshed" role="status" class="secondary"></span></div>';
+  function showStep() {
+    const step=wizard.step, isAny=wizard.driver==='anytype';
+    const title=step===0?'Добавить агрегатор':providers[wizard.driver][1]+' · '+ (isAny?['','Подключение','Пространство','Типы','Поля'][step]:'Настройки');
+    const stepsCount=isAny?4:1;
+    let body;
+    if(step===0) body='<fieldset><legend>Провайдер</legend><div class="choices">'+providerOptions()+'</div></fieldset>';
+    if(step===1) {
+      body='<div class="form"><label for="nameInput">Название</label><input id="nameInput" value="'+esc(wizard.name||providers[wizard.driver][1])+'">';
+      if(wizard.driver==='fns') body+='<label for="phoneInput">Номер телефона</label><input id="phoneInput" type="tel" placeholder="+7 …" value="'+esc(wizard.phone||'')+'"></div><p class="compact secondary">При синхронизации откроется вход ФНС в Firefox.</p>';
+      if(wizard.driver==='json') body+='<label for="pathInput">Файл выгрузки</label><input id="pathInput" value="'+esc(wizard.path||'receipts.json')+'"></div>';
+      if(isAny) body+='<label for="apiInput">Адрес API</label><input id="apiInput" type="url" value="'+esc(wizard.api)+'"><label for="tokenInput">Токен API</label><input id="tokenInput" type="password" autocomplete="off" placeholder="'+(wizard.editing?'Оставить сохранённый':'Токен')+'"></div><small>В прототипе используйте вымышленный токен.</small>';
+      body+='<span id="formError" class="error" role="alert"></span>';
+    }
+    if(step===2) body='<fieldset><legend>Пространства Anytype</legend><div class="choices">'+spaceOptions()+'</div></fieldset>'
+      +(Object.keys(wizard.typeMap).length?'<p class="compact secondary">При смене спейса сопоставления нужно задать заново.</p>':'')+refresh();
+    if(step===3) {
+      const types=[['receipt','Чек'],['expense','Трата'],['store','Магазин'],['counterparty','Контрагент'],['category','Категория трат']];
+      const external=[['','Без сопоставления'],...Object.entries(anytypeTypes).map(([id,[icon,name]])=>[id,icon+' '+name])];
+      body='<div class="row secondary">'+esc(spaces[wizard.space][1])+'</div><table><thead><tr><th>Тип Белладоны</th><th>Тип Anytype</th></tr></thead><tbody>'
+        +types.map(([id,label])=>'<tr><td>'+label+'</td><td><select aria-label="'+label+'" data-type="'+id+'">'+external.map(([value,name])=>option(value,name,wizard.typeMap[id]??'')).join('')+'</select></td></tr>').join('')+'</tbody></table>'
+        +'<p class="compact secondary">Типы без сопоставления пропускаются при обмене с этим спейсом.</p>'+refresh();
+    }
+    if(step===4) {
+      const fields={receipt:[['total','Итог · число','number','export'],['date','Дата · дата','date','export']],
+        expense:[['amount','Сумма · число','number','both'],['category','Категория · связь','category','both'],['receipt','Чек · связь','receipt','export'],['note','Заметка · текст','text','both']],
+        store:[['name','Название · текст','text','both']],counterparty:[['name','Имя · текст','text','both']],category:[['name','Название · текст','text','both']]};
+      const pairNames={receipt:'Чек',expense:'Трата',store:'Магазин',counterparty:'Контрагент',category:'Категория трат'};
+      body=Object.keys(fields).filter(key=>wizard.typeMap[key]).map(key=>{
+        const [,externalName,externalFields]=anytypeTypes[wizard.typeMap[key]];
+        const rows=fields[key].map(([id,label,format,dir])=>{
+          const fk=key+'.'+id;
+          const mapped=wizard.fieldMap[fk]??'';
+          const options=Object.entries(externalFields).filter(([,kind])=>kind===format)
+            .map(([name])=>option(name,name,mapped)).join('');
+          const directions=dir==='export'?[['export','Экспорт']]:[['import','Импорт'],['export','Экспорт'],['both','В обе стороны']];
+          return '<tr><td>'+label+'</td><td><select aria-label="'+label+' в Anytype" data-field="'+fk+'">'
+            +option('','Без сопоставления',mapped)+options+'</select></td><td><select aria-label="Обмен '+label+'" data-field="'+fk+'.direction" '+(mapped?'':'disabled')+'>'
+            +directions.map(([value,label])=>option(value,label,wizard.fieldMap[fk+'.direction']??dir)).join('')+'</select></td></tr>';
+        }).join('');
+        return '<fieldset><legend>'+pairNames[key]+' → '+externalName+'</legend><div class="table-scroll"><table><thead><tr><th>Поле Белладоны</th><th>Поле Anytype</th><th>Обмен</th></tr></thead><tbody>'
+          +rows+'</tbody></table></div></fieldset>';
+      }).join('');
+      body=(body?body+'<p class="compact secondary">Поля без сопоставления сохраняют свои значения при обмене.</p>'
+        :'<p class="compact">Можно сохранить подключение без сопоставлений. Обмен начнётся после настройки типов и полей.</p>')+refresh();
+    }
+    const buttons=[['Отмена',closeDialog]];
+    if(step>(wizard.editing?1:0)) buttons.push(['Назад',()=>{saveStep();wizard.step--;showStep();}]);
+    if(step<stepsCount) buttons.push(['Далее',()=>{if(saveStep()){wizard.step++;showStep();}}]);
+    else buttons.push(['Сохранить',()=>{if(saveStep()){
+      const {step:_,editing,id,demoTokenEntered:__,...entry}=wizard;
+      entry.detail=entry.driver==='anytype'?spaces[entry.space][1]:entry.driver==='json'?entry.path:entry.phone;
+      entry.status='Готово';
+      if(editing) rows=rows.map(row=>row.id===id?{...row,...entry}:row);
+      else rows.push({...entry,id:nextId++,selected:true});
+      renderRows();closeDialog();
+    }}]);
+    openDialog(title,body,buttons);
+    $('content').onchange=step===4?e=>{
+      if(!e.target.matches('[data-field]')||e.target.dataset.field.endsWith('.direction')) return;
+      const direction=e.target.closest('tr').querySelector('[data-field$=".direction"]');
+      direction.disabled=!e.target.value;
+    }:null;
+    if($('reload')) $('reload').onclick=()=>{$('refreshed').textContent='Данные обновлены';};
+  }
+
+  let rule='0 18 * * 0', enabled=true;
+  const dayLabels=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+  const dayNames=['воскресеньям','понедельникам','вторникам','средам','четвергам','пятницам','субботам'];
+  const parseSimple = text => {
+    const m=/^(\d+) (\d+) (\*|\d+) \* (\*|[0-6](?:,[0-6])*)$/.exec(text);
+    if(!m || Number(m[1])>59 || Number(m[2])>23 || (m[3]!=='*' && m[4]!=='*') || m[3]==='0' || Number(m[3])>31) return null;
+    return {minute:Number(m[1]),hour:Number(m[2]),date:m[3]==='*'?null:Number(m[3]),days:m[4]==='*'?[]:m[4].split(',').map(Number)};
+  };
+  const pad=v=>String(v).padStart(2,'0');
+  function describe(spec) {
+    if(!spec) return 'Расписание задано вручную';
+    const time=pad(spec.hour)+':'+pad(spec.minute);
+    return spec.date?'Каждое '+spec.date+'-е число, '+time:spec.days.length?'По '+spec.days.map(day=>dayNames[day]).join(', ')+', '+time:'Каждый день, '+time;
+  }
+  function preview(spec) {
+    const result=[];
+    const day=new Date(2026,11,1,12);
+    for(let i=0;i<120 && result.length<3;i++,day.setDate(day.getDate()+1)) {
+      if((!spec.days.length||spec.days.includes(day.getDay())) && (!spec.date||spec.date===day.getDate()))
+        result.push(day.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})+' в '+pad(spec.hour)+':'+pad(spec.minute));
+    }
+    return result.join(' · ');
+  }
+  $('enabled').onchange=e=>{enabled=e.target.checked;renderSchedule();};
+  function renderSchedule(){ $('scheduleText').textContent=enabled?describe(parseSimple(rule)):'Отключены'; }
+  $('schedule').onclick=()=>openSchedule(rule,false);
+  function openSchedule(draft,manual) {
+    const parsed=parseSimple(draft);
+    let validDraft=parsed?draft:null;
+    const spec=parsed||{minute:0,hour:18,date:null,days:[0]}, frequency=spec.date?'month':spec.days.length?'week':'day';
+    const body=manual?'<div class="form"><label for="cronInput">Выражение cron</label><input id="cronInput" value="'+esc(draft)+'" spellcheck="false"></div><small>Минута · час · день месяца · месяц · день недели</small>'
+      :(!parsed?'<small>Текущее выражение доступно через «Редактировать cron».</small>':'')
+      +'<div class="form"><label for="frequency">Повторять</label><select id="frequency">'+option('day','Ежедневно',frequency)+option('week','Еженедельно',frequency)+option('month','Ежемесячно',frequency)+'</select><label for="startTime">Время</label><input id="startTime" type="time" value="'+pad(spec.hour)+':'+pad(spec.minute)+'"></div>'
+      +'<fieldset id="weekDays"><legend>Дни недели</legend><div class="row">'+[1,2,3,4,5,6,0].map(d=>'<label><input type="checkbox" value="'+d+'" '+(spec.days.includes(d)?'checked':'')+'> '+dayLabels[d]+'</label>').join('')+'</div></fieldset>'
+      +'<div id="monthDay" class="form"><label for="dateInput">Число месяца</label><input id="dateInput" type="number" min="1" max="31" value="'+(spec.date||1)+'"></div>';
+    openDialog('Расписание напоминаний', body+'<div class="row"><span class="secondary">Часовой пояс</span> Europe/Saratov</div><fieldset><legend>Ближайшие напоминания</legend><p class="compact" id="preview"></p></fieldset>',
+      [[manual?'Конструктор':'Редактировать cron',()=>openSchedule(manual?$('cronInput').value:(validDraft||draft),!manual)],
+       ['Отмена',closeDialog],['Сохранить',()=>{if(validDraft){rule=validDraft;renderSchedule();closeDialog();}}]]);
+    const save=$('footer').lastElementChild;
+    function update() {
+      let expression;
+      if(manual) expression=$('cronInput').value.trim().replace(/\s+/g,' ');
+      else {
+        const f=$('frequency').value;
+        $('weekDays').hidden=f!=='week'; $('monthDay').hidden=f!=='month';
+        const [h,m]=$('startTime').value.split(':').map(Number);
+        const days=[...$('weekDays').querySelectorAll('input:checked')].map(e=>e.value).join(',');
+        const date=$('dateInput').valueAsNumber;
+        expression=m+' '+h+' '+(f==='month'?date:'*')+' * '+(f==='week'?days:'*');
+      }
+      const result=parseSimple(expression);
+      validDraft=result?expression:null;
+      $('preview').textContent=result?preview(result):manual?'Для этого выражения в макете нет расчёта. Попробуйте 0 18 * * 0.':'Проверьте время, день недели или число месяца.';
+      save.disabled=!result;
+    }
+    $('content').oninput=update;
+    update();
+    if(!manual&&!parsed) { validDraft=null; save.disabled=true; $('preview').textContent='Откройте ручной редактор, чтобы увидеть исходное правило.'; }
+  }
+
+  for(const name of ['sync','history']) $(name+'Tab').onclick=()=>{
+    for(const tab of ['sync','history']) {
+      $(tab+'Tab').setAttribute('aria-selected',tab===name?'true':'false');
+      $(tab+'Panel').hidden=tab!==name;
+    }
+  };
+  $('historyPanel').onclick=e=>{
+    if(!e.target.dataset.expense) return;
+    const fromReceipt=e.target.dataset.expense==='receipt';
+    const body=fromReceipt?'<p class="compact">28 ноября · 199,99 ₽ · Продукты</p><fieldset><legend>Чек</legend>28 ноября · Пятёрочка · 199,99 ₽</fieldset>':'<p class="compact">26 ноября · 1 000,00 ₽ · Связь</p><p class="compact">Ручная трата из Anytype · Личные расходы</p>';
+    openDialog(fromReceipt?'Сливочный сыр':'Домашний интернет',body,[['Закрыть',closeDialog]]);
+  };
+  $('modal').addEventListener('close',()=>{$('content').oninput=null;});
+  renderRows(); renderSchedule();
+</script>
+</html>
