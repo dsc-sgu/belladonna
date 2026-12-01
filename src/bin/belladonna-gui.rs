@@ -148,7 +148,12 @@ impl Desktop {
                     && error.is_empty()
                     && let Some(context) = &desktop.context
                 {
-                    context.expenses.borrow_mut().replace(&data["expenses"]);
+                    let expenses = data["expenses"].clone();
+                    context
+                        .expenses
+                        .borrow()
+                        .get_thread_handle()
+                        .invoke_mut(move |model| model.replace(&expenses));
                 }
                 if request.is_empty() {
                     desktop.notice = error;
@@ -172,7 +177,13 @@ impl Desktop {
                         && snapshot["connections"] != self.snapshot["connections"]
                         && let Ok(rows) = serde_json::from_value(snapshot["connections"].clone())
                     {
-                        context.connections.borrow_mut().replace(rows);
+                        // Resetting a model can synchronously evaluate QML bindings on Desktop.
+                        // Queue the reset so Qt can read Desktop after this borrow ends.
+                        context
+                            .connections
+                            .borrow()
+                            .get_thread_handle()
+                            .invoke_mut(move |model| model.replace(rows));
                     }
                     self.snapshot = snapshot;
                     self.snapshot_changed();
@@ -419,6 +430,12 @@ fn run() -> Result<i32> {
     }
     let runtime = Runtime::new()?;
     let application = runtime.block_on(Application::open(&data, true))?;
+    let mut window = create_window(application, &runtime, activation)?;
+    window.load_qml_from_file("qrc:/belladona/Main.qml");
+    Ok(window.run())
+}
+
+fn create_window(application: Application, runtime: &Runtime, activation: PathBuf) -> Result<QApp> {
     let initial = runtime.block_on(snapshot(&application))?;
     let busy = initial["run"]["state"] == "running";
     let connections = Rc::new(RefCell::new(models::ConnectionsModel::default()));
@@ -452,10 +469,54 @@ fn run() -> Result<i32> {
         .set_initial_object("desktop", backend)
         .set_initial_object("connectionsModel", connections)
         .set_initial_object("expensesModel", expenses);
-    window.load_qml_from_file("qrc:/belladona/Main.qml");
-    Ok(window.run())
+    Ok(window)
 }
 
 unsafe extern "C" {
     fn belladona_set_window_icon();
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use qtbridge::qtbridge_type_lib::QString;
+
+    #[test]
+    #[ignore = "requires the Qt Quick runtime and a Qt platform, such as offscreen"]
+    fn saving_connections_renders_the_new_rows() {
+        let directory = tempfile::tempdir().unwrap();
+        let runtime = Runtime::new().unwrap();
+        keyring::set_default_credential_builder(keyring::mock::default_credential_builder());
+        let anytype_url = runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let router = axum::Router::new().route(
+                "/v2/spaces",
+                axum::routing::get(|| async {
+                    axum::Json(json!({
+                        "data": [{"id": "test-space", "name": "Test"}], "has_more": false
+                    }))
+                }),
+            );
+            tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+            format!("http://{address}")
+        });
+        let application = runtime
+            .block_on(Application::open(directory.path(), true))
+            .unwrap();
+        let mut window = create_window(
+            application.clone(),
+            &runtime,
+            directory.path().join("window.activate"),
+        )
+        .unwrap();
+        window
+            .set_initial_property("anytypeUrl", &QString::from(anytype_url))
+            .load_qml(include_bytes!("../../tests/qml/save_connections.qml"));
+        assert_eq!(window.run(), 0);
+        let connections = runtime.block_on(application.list_connections()).unwrap();
+        assert_eq!(connections.len(), 2);
+        assert!(connections.iter().any(|row| row.provider_key == "fns"));
+        assert!(connections.iter().any(|row| row.provider_key == "anytype"));
+    }
 }
