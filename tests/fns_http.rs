@@ -203,6 +203,80 @@ impl FnsAuthenticator for RefreshableAccount {
 }
 
 #[tokio::test]
+async fn manually_saved_token_is_used_without_interactive_sign_in() {
+    let fixture = Arc::new(Mutex::new(Fixture::default()));
+    let (origin, server) = start_fixture(fixture.clone()).await;
+    let directory = tempfile::tempdir().unwrap();
+    let auth = Arc::new(RefreshableAccount::default());
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()))
+        .with_fns(auth.clone(), Arc::new(FnsHttpReader::new(&origin).unwrap()));
+    let payload = URL_SAFE_NO_PAD.encode(br#"{"sub":{"id":"fixture-account"}}"#);
+    let initial_token = format!("fixture.{payload}.first");
+    let saved = app
+        .save_fns_token(
+            None,
+            "Тест",
+            "9000000001",
+            &format!("Bearer {initial_token}"),
+        )
+        .await
+        .unwrap();
+    let id = saved.connection_id.as_str();
+    let settings = app.get_connection_settings(id).await.unwrap();
+    assert!(settings.has_secret);
+    assert!(
+        !serde_json::to_string(&settings)
+            .unwrap()
+            .contains(&initial_token)
+    );
+    app.set_selected_connections(&[id.to_owned()])
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+
+    let other_payload = URL_SAFE_NO_PAD.encode(br#"{"sub":{"id":"different-account"}}"#);
+    assert!(matches!(
+        app.save_fns_token(
+            Some((id, saved.config_revision)),
+            "Другое",
+            "9000000001",
+            &format!("fixture.{other_payload}.third")
+        )
+        .await,
+        Err(belladonna::Error::AccountMismatch)
+    ));
+    let replaced = app
+        .save_fns_token(
+            Some((id, saved.config_revision)),
+            "Переименовано",
+            "9000000001",
+            &format!("fixture.{payload}.second"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(replaced.config_revision, saved.config_revision + 1);
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+
+    app.remove_connection(id).await.unwrap();
+    let restored = app
+        .save_fns_token(None, "Повторно", "9000000001", &initial_token)
+        .await
+        .unwrap();
+    app.set_selected_connections(&[restored.connection_id])
+        .await
+        .unwrap();
+    let run = app.sync_run().await.unwrap();
+    assert_eq!(run.state, "succeeded");
+    assert_eq!(run.connections[0].connection_id, id);
+    assert!(app.get_connection_settings(id).await.unwrap().has_secret);
+    assert_eq!(auth.0.load(std::sync::atomic::Ordering::Relaxed), 0);
+    server.abort();
+}
+
+#[tokio::test]
 async fn fns_reuses_and_refreshes_the_saved_session_after_reopening_the_application() {
     let fixture = Arc::new(Mutex::new(Fixture::default()));
     let (origin, server) = start_fixture(fixture.clone()).await;

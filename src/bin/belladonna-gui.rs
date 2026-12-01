@@ -342,6 +342,25 @@ async fn save_connection(
             app.save_anytype(&draft, credential).await?,
         )?);
     }
+    if provider == "fns"
+        && let Some(token) = input["token"]
+            .as_str()
+            .filter(|token| !token.trim().is_empty())
+    {
+        let connection = input["id"]
+            .as_str()
+            .map(|id| {
+                let revision = input["expected_revision"]
+                    .as_i64()
+                    .ok_or(Error::Invalid("Обновите настройки подключения"))?;
+                Ok::<_, Error>((id, revision))
+            })
+            .transpose()?;
+        return Ok(serde_json::to_value(
+            app.save_fns_token(connection, name, required(input, "phone")?, token)
+                .await?,
+        )?);
+    }
     if let Some(id) = input["id"].as_str() {
         let revision = input["expected_revision"]
             .as_i64()

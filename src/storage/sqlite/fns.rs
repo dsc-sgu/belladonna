@@ -34,13 +34,55 @@ impl SqliteStore {
         Ok(previous)
     }
 
-    pub(crate) async fn insert_live_fns(&self, name: &str, phone: &str) -> Result<String> {
+    pub(crate) async fn insert_live_fns(
+        &self,
+        name: &str,
+        phone: &str,
+        reference: Option<&str>,
+    ) -> Result<String> {
         let id = new_id();
-        sqlx::query("INSERT INTO connections(id, provider_key, name, read_enabled, write_enabled, settings_json)
-             VALUES (?, 'fns', ?, 1, 0, ?)")
+        sqlx::query("INSERT INTO connections(id, provider_key, name, read_enabled, write_enabled, settings_json, credential_ref)
+             VALUES (?, 'fns', ?, 1, 0, ?, ?)")
             .bind(&id).bind(name).bind(json!({"phone": phone}).to_string())
+            .bind(reference)
             .execute(&self.pool).await?;
         Ok(id)
+    }
+
+    pub(crate) async fn edit_fns_token(
+        &self,
+        id: &str,
+        revision: i64,
+        name: &str,
+        phone: &str,
+        account: &str,
+        reference: &str,
+    ) -> Result<Option<String>> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let (scope, previous): (Option<String>, Option<String>) = sqlx::query_as(
+            "SELECT external_scope_id, credential_ref FROM connections
+             WHERE id = ? AND provider_key = 'fns' AND removed_at IS NULL AND config_revision = ?",
+        )
+        .bind(id)
+        .bind(revision)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::Invalid("Настройки подключения уже изменились"))?;
+        if scope.as_deref().is_some_and(|scope| scope != account) {
+            return Err(Error::AccountMismatch);
+        }
+        sqlx::query(
+            "UPDATE connections SET name = ?, settings_json = json_set(settings_json, '$.phone', ?),
+             credential_ref = ?, config_revision = config_revision + 1 WHERE id = ?",
+        )
+        .bind(name)
+        .bind(phone)
+        .bind(reference)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(previous)
     }
 
     pub(crate) async fn confirm_fns_scope(
@@ -48,7 +90,8 @@ impl SqliteStore {
         source: &SelectedConnection,
         account: &str,
         run: &str,
-    ) -> Result<String> {
+        reuse_session: bool,
+    ) -> Result<(String, Option<String>)> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let current: (Option<String>, i64) = sqlx::query_as(
             "SELECT external_scope_id, config_revision FROM connections WHERE id = ? AND removed_at IS NULL"
@@ -59,7 +102,7 @@ impl SqliteStore {
                 return Err(Error::AccountMismatch);
             }
             tx.commit().await?;
-            return Ok(source.id.clone());
+            return Ok((source.id.clone(), None));
         }
         if current.1 != source.config_revision {
             return Err(Error::Invalid("Настройки изменились во время входа в ФНС"));
@@ -70,35 +113,42 @@ impl SqliteStore {
         if let Some(id) = active {
             return Err(Error::DuplicateAccount(id));
         }
-        let archived: Option<String> = sqlx::query_scalar(
-            "SELECT id FROM connections WHERE provider_key = 'fns' AND external_scope_id = ? AND removed_at IS NOT NULL
+        let archived: Option<(String, Option<String>)> = sqlx::query_as(
+            "SELECT id, credential_ref FROM connections WHERE provider_key = 'fns' AND external_scope_id = ? AND removed_at IS NOT NULL
              ORDER BY removed_at DESC, id LIMIT 1",
         ).bind(account).fetch_optional(&mut *tx).await?;
-        let id = if let Some(id) = archived {
+        let (id, previous) = if let Some((id, previous)) = archived {
             sqlx::query(
                 "UPDATE connections AS previous
                  SET (name, selected, settings_json) = (SELECT name, selected, settings_json FROM connections WHERE id = ?1),
+                     credential_ref = CASE WHEN ?3 THEN (SELECT credential_ref FROM connections WHERE id = ?1)
+                                           ELSE credential_ref END,
                      removed_at = NULL, config_revision = config_revision + 1
                  WHERE previous.id = ?2",
-            ).bind(&source.id).bind(&id).execute(&mut *tx).await?;
-            sqlx::query("UPDATE connections SET removed_at = ?, selected = 0 WHERE id = ?")
+            ).bind(&source.id).bind(&id).bind(reuse_session).execute(&mut *tx).await?;
+            sqlx::query("UPDATE connections SET removed_at = ?, selected = 0, credential_ref = NULL WHERE id = ?")
                 .bind(super::timestamp())
                 .bind(&source.id)
                 .execute(&mut *tx)
                 .await?;
             sqlx::query("UPDATE sync_run_connections SET connection_id = ? WHERE run_id = ? AND connection_id = ?")
                 .bind(&id).bind(run).bind(&source.id).execute(&mut *tx).await?;
-            id
+            let discarded = if reuse_session {
+                previous
+            } else {
+                source.credential_ref.clone()
+            };
+            (id, discarded)
         } else {
             sqlx::query("UPDATE connections SET external_scope_id = ? WHERE id = ?")
                 .bind(account)
                 .bind(&source.id)
                 .execute(&mut *tx)
                 .await?;
-            source.id.clone()
+            (source.id.clone(), None)
         };
         tx.commit().await?;
-        Ok(id)
+        Ok((id, previous))
     }
 
     pub(crate) async fn known_fns_details(&self, connection: &str) -> Result<HashSet<String>> {

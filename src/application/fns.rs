@@ -1,5 +1,5 @@
-use super::Application;
 use super::sync::SelectedConnection;
+use super::{Application, SavedConnection};
 use crate::drivers::fns::Archive;
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -171,7 +171,78 @@ impl Application {
             return Err(Error::Invalid("Укажите название подключения"));
         }
         let phone = normalize_phone(phone)?;
-        self.store.insert_live_fns(name, &phone).await
+        self.store.insert_live_fns(name, &phone, None).await
+    }
+
+    /// Validates and stores a manually supplied FNS access token for a new or existing connection.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid token, a different account, a running sync or a storage failure.
+    pub async fn save_fns_token(
+        &self,
+        connection: Option<(&str, i64)>,
+        name: &str,
+        phone: &str,
+        token: &str,
+    ) -> Result<SavedConnection> {
+        if name.trim().is_empty() {
+            return Err(Error::Invalid("Укажите название подключения"));
+        }
+        let phone = normalize_phone(phone)?;
+        let token = token.trim();
+        let token = token.strip_prefix("Bearer ").unwrap_or(token).trim();
+        let account = crate::drivers::fns::account_id(token)
+            .map_err(|_| Error::Invalid("Некорректный токен доступа ФНС"))?;
+        let _lock = self.acquire_sync_lock().await?;
+        let fns = self
+            .fns
+            .as_ref()
+            .ok_or(Error::Invalid("Живой драйвер ФНС недоступен"))?;
+        let mut session = FnsSession::new(account, token.to_owned());
+        fns.reader.list_page(&mut session, 0).await?;
+        let reference = self
+            .secrets
+            .put(&serde_json::to_string(&(&phone, &session))?)
+            .await?;
+        let result = match connection {
+            Some((id, revision)) => self
+                .store
+                .edit_fns_token(id, revision, name, &phone, session.account_id(), &reference)
+                .await
+                .map(|previous| {
+                    (
+                        SavedConnection {
+                            connection_id: id.to_owned(),
+                            config_revision: revision + 1,
+                        },
+                        previous,
+                    )
+                }),
+            None => self
+                .store
+                .insert_live_fns(name, &phone, Some(&reference))
+                .await
+                .map(|id| {
+                    (
+                        SavedConnection {
+                            connection_id: id,
+                            config_revision: 1,
+                        },
+                        None,
+                    )
+                }),
+        };
+        let (saved, previous) = match result {
+            Ok(saved) => saved,
+            Err(error) => {
+                self.secrets.remove(&reference).await?;
+                return Err(error);
+            }
+        };
+        if let Some(previous) = previous {
+            self.secrets.remove(&previous).await?;
+        }
+        Ok(saved)
     }
 
     /// Reads the raw records in the local archive of a configured FNS connection.
@@ -215,6 +286,14 @@ impl Application {
             .as_ref()
             .ok_or(Error::Invalid("Живой драйвер ФНС недоступен"))?;
         if let Some(mut session) = self.load_fns_session(source, phone).await? {
+            let (id, previous) = self
+                .store
+                .confirm_fns_scope(source, session.account_id(), run, true)
+                .await?;
+            *resolved_id = id;
+            if let Some(previous) = previous {
+                self.secrets.remove(&previous).await?;
+            }
             let result = self
                 .read_fns_pages(fns, &mut session, resolved_id, cancel, applied)
                 .await;
@@ -234,10 +313,14 @@ impl Application {
         if session.account_id().trim().is_empty() {
             return Err(Error::Invalid("ФНС не подтвердила ID аккаунта"));
         }
-        *resolved_id = self
+        let (id, previous) = self
             .store
-            .confirm_fns_scope(source, session.account_id(), run)
+            .confirm_fns_scope(source, session.account_id(), run, false)
             .await?;
+        *resolved_id = id;
+        if let Some(previous) = previous {
+            self.secrets.remove(&previous).await?;
+        }
         self.save_fns_session(resolved_id, phone, &session).await?;
         let result = self
             .read_fns_pages(fns, &mut session, resolved_id, cancel, applied)
@@ -267,7 +350,10 @@ impl Application {
         };
         Ok((saved_phone == phone
             && !session.token().is_empty()
-            && source.external_scope_id.as_deref() == Some(session.account_id()))
+            && source
+                .external_scope_id
+                .as_deref()
+                .is_none_or(|scope| scope == session.account_id()))
         .then_some(session))
     }
 

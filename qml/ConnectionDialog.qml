@@ -73,7 +73,9 @@ Dialog {
         pending = "wizard-" + (++serial) + "-" + action
         validationError = ""
         desktop.command(pending, action, Object.assign({
-            id: draftId || null, base_url: api.text, token: token.text, space_id: spaceId
+            id: draftId || null, base_url: api.text,
+            token: provider === "anytype" || (provider === "fns" && action === "save_connection") ? token.text : "",
+            space_id: spaceId
         }, parameters))
     }
 
@@ -197,7 +199,10 @@ Dialog {
                     valueRole: "key"
                     model: [{key:"fns",name:qsTr("Мои чеки онлайн")},{key:"anytype",name:"Anytype"},{key:"json",name:"JSON"}]
                     currentIndex: model.findIndex(row => row.key === wizard.provider)
-                    onActivated: wizard.provider = currentValue
+                    onActivated: {
+                        token.clear()
+                        wizard.provider = currentValue
+                    }
                 }
                 Label { visible: wizard.step === 1; text: qsTr("Название") }
                 TextField { id: nameField; visible: wizard.step === 1; Layout.fillWidth: true }
@@ -220,9 +225,12 @@ Dialog {
                 }
                 TextField {
                     id: token
-                    visible: api.visible
-                    placeholderText: wizard.draftId ? qsTr("Пустое поле оставляет сохранённый токен") : qsTr("Токен API")
+                    objectName: "connectionToken"
+                    visible: api.visible || (wizard.step === 1 && wizard.provider === "fns")
+                    placeholderText: wizard.provider === "fns" ? qsTr("Токен доступа ФНС (необязательно)") :
+                        wizard.draftId ? qsTr("Пустое поле оставляет сохранённый токен") : qsTr("Токен API")
                     echoMode: TextInput.Password
+                    inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                     Layout.fillWidth: true
                 }
                 RowLayout {

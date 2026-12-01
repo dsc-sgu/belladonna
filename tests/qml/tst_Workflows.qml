@@ -96,6 +96,20 @@ Item {
             compare(application.savedConnection.mappings[0].fields[0].conversion, "rubles")
         }
 
+        function test_fnsCanSaveAnOptionalToken() {
+            wizard.openFor(null)
+            wizard.next()
+            const tokenField = findChild(wizard, "connectionToken")
+            verify(tokenField.visible)
+            compare(tokenField.echoMode, TextInput.Password)
+            tokenField.text = "fixture-fns-token"
+            wizard.next()
+            tryCompare(wizard, "visible", false)
+            compare(application.savedConnection.provider, "fns")
+            compare(application.savedConnection.token, "fixture-fns-token")
+            compare(tokenField.text, "")
+        }
+
         function test_selectionAndRun() {
             const all = findChild(page, "selectAllConnections")
             const run = findChild(page, "runSynchronization")

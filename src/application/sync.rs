@@ -261,7 +261,7 @@ impl Application {
         Ok(())
     }
 
-    async fn acquire_sync_lock(&self) -> Result<std::fs::File> {
+    pub(super) async fn acquire_sync_lock(&self) -> Result<std::fs::File> {
         let path = self.directory.join("sync.lock");
         let file = std::fs::OpenOptions::new()
             .read(true)
