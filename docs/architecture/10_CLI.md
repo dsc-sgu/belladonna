@@ -122,3 +122,44 @@ ID подключений возвращают команды добавлени
 | Отчёт | `ledger report --book ID --from DATE --to DATE` возвращает признанные расходы по проводкам. |
 
 Структурированная ошибка использует действующие `code` и `details`. Превышение лимита возвращает доступную сумму и ID стороны, конфликт версии — актуальную версию, закрытый период — ID периодов. Правки команд и JSON уточняются в соответствующих TDD-циклах. [Прикладной контракт](09_APPLICATION_SYNC_PLATFORM.md#контракт-книги-учёта)
+
+### Вход и выход погашения
+
+Команда `payments settle --id payment-2 --input settlement.json --preview` проверяет черновик. Для записи используется тот же файл и команда без `--preview`. Суммы в копейках. Если после просмотра изменились версии, нужно получить новый результат просмотра. Пример файла для погашения 200 ₽ из платежа 700 ₽:
+
+```json
+{
+  "command_id": "settlement-march-2",
+  "payment_revision": 1,
+  "parts": [
+    {
+      "kind": "repayment",
+      "obligation_id": "obligation-grocery",
+      "obligation_revision": 2,
+      "amount_minor": 20000,
+      "currency_code": "RUB"
+    }
+  ],
+  "recognition": {
+    "book_id": "home",
+    "classifications": [{"part_index": 0, "account_id": "groceries", "amount_minor": 20000}]
+  }
+}
+```
+
+Ответ использует общую JSON-оболочку. В `data` предпросмотр показывает `available_payment_minor`, `obligation_balances` с прежним и прогнозным остатками, даты, ожидаемые версии и, при указанной книге, предварительные проводки. Подтверждение возвращает `payment_id`, `payment_revision`, `remaining_payment_minor: 50000`, новые остатки обязательств, ID назначений, `transaction_ids` и ключ отражения. Если книга опущена, подтверждается только экономическая часть; позднее отражение ссылается на сохранённые части. Повтор с тем же `command_id` и входом возвращает сохранённый результат.
+
+При попытке погасить 20 001 копейку при остатке 20 000 ответ содержит `error.code = "allocation_exceeds_obligation"` и `error.details` с `obligation_id`, `available_minor: 20000`, `requested_minor: 20001` и `currency_code: "RUB"`. Неверный или недопустимый ввод использует код выхода 2. Ошибка записи в SQLite использует 1. CLI печатает один JSON-ответ в stdout, прогресс и диагностические сообщения идут в stderr.
+
+### Команды просмотра, подтверждения и сверки
+
+| Команда | Обязательные аргументы и результат |
+| --- | --- |
+| `ledger accounts start --preview` | `--account ID --input FILE`, файл содержит новую дату и выбранные ID строк. Ответ возвращает старый и новый остаток, `period_ids` и версию предпросмотра. Без `--preview` файл передаёт эту версию и `command_id`. |
+| `ledger accounts post-saved` | `--book ID --bank-account ID --input FILE`. Возвращает проведённые строки и причины ожидания остальных. |
+| `ledger periods reopen` | `--book ID --period ID`. После открытия пользователь отдельно повторяет подтверждение. |
+| `ledger postings reconcile` | `--posting ID --bank-entry ID`. Возвращает ID денежной проводки, источник и отметку сверки. |
+| `ledger transactions history` | `--id ID`. Возвращает версии, источник, текущую и встречную транзакции при наличии. |
+| `ledger transactions void --preview` | `--id ID --input FILE` с датой и причиной. Подтверждение принимает версию и `command_id` и возвращает ID встречной записи. |
+
+[Ошибки фасада](09_APPLICATION_SYNC_PLATFORM.md#повторы-версии-и-причины-отказа)

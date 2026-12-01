@@ -539,6 +539,14 @@ CREATE TABLE source_checkpoints (
     cursor_json   TEXT NOT NULL CHECK (json_valid(cursor_json))
 ) STRICT;
 
+CREATE TABLE command_outcomes (
+    command_id TEXT PRIMARY KEY,
+    command_kind TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    result_json TEXT NOT NULL CHECK (json_valid(result_json)),
+    committed_at INTEGER NOT NULL
+) STRICT;
+
 CREATE TABLE sync_runs (
     id           TEXT PRIMARY KEY,
     state        TEXT NOT NULL CHECK (state IN ('running', 'succeeded', 'partial', 'failed', 'interrupted')),
