@@ -31,6 +31,16 @@ pub(crate) struct ReceiptView {
     id: String,
     reported_total_cents: i64,
     item_total_cents: Option<i64>,
+    total_reconciliation: String,
+    occurred_at: String,
+    fiscal_operation: Option<String>,
+    fiscal_drive_number: Option<String>,
+    fiscal_document_number: Option<String>,
+    fiscal_sign: Option<String>,
+    seller: Option<sqlx::types::Json<Value>>,
+    store_id: Option<String>,
+    store_name: Option<String>,
+    store_address: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -38,6 +48,30 @@ pub(crate) struct ExpenseView {
     id: String,
     receipt_id: Option<String>,
     amount_cents: i64,
+    title: String,
+    expense_date: String,
+    quantity_decimal: Option<String>,
+    unit_price_cents: Option<i64>,
+    store_id: Option<String>,
+    category_id: Option<String>,
+    note: Option<String>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct ExpenseSummary {
+    pub id: String,
+    pub receipt_id: Option<String>,
+    pub expense_date: String,
+    pub title: String,
+    pub amount_cents: i64,
+    pub category: Option<String>,
+    pub note: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct ExpenseReport {
+    pub total_cents: i64,
+    pub expenses: Vec<ExpenseSummary>,
 }
 
 impl Application {
@@ -158,6 +192,34 @@ impl Application {
         }
         tx.commit().await?;
         Ok(json!({"applied": applied, "unchanged": receipts.len() - applied, "skipped": 0}))
+    }
+
+    /// Returns active expenses for the inclusive date range.
+    ///
+    /// # Errors
+    /// Returns an error if the range is reversed, the sum overflows or storage fails.
+    pub async fn get_expense_report(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> Result<ExpenseReport> {
+        if let (Some(from), Some(to)) = (from, to)
+            && from > to
+        {
+            return Err(Error::Invalid(
+                "Начало периода должно предшествовать его концу",
+            ));
+        }
+        let expenses = self.store.report_expenses(from, to).await?;
+        let total_cents = expenses.iter().try_fold(0i64, |total, expense| {
+            total
+                .checked_add(expense.amount_cents)
+                .ok_or(Error::Invalid("Переполнение суммы в копейках"))
+        })?;
+        Ok(ExpenseReport {
+            total_cents,
+            expenses,
+        })
     }
 
     /// Publishes the local history to the selected JSON destinations.

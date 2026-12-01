@@ -1,7 +1,7 @@
 mod merge;
 
-use crate::application::{ConnectionView, ExpenseView, ReceiptView, Snapshot};
-use crate::domain::{FiscalIdentity, FiscalOperation, MoneyCents};
+use crate::application::{ConnectionView, ExpenseSummary, ExpenseView, ReceiptView, Snapshot};
+use crate::domain::{FiscalIdentity, FiscalOperation, MoneyCents, StoreLocation};
 use crate::drivers::fns::IncomingReceipt;
 use crate::{Error, Result};
 use serde_json::value::RawValue;
@@ -67,17 +67,43 @@ impl SqliteStore {
         .await?)
     }
 
+    pub(crate) async fn report_expenses(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> Result<Vec<ExpenseSummary>> {
+        Ok(sqlx::query_as(
+            "SELECT ex.id, ex.receipt_id, ex.expense_date, ex.title, ex.amount_cents, c.name AS category, ex.note
+             FROM expenses ex JOIN entities e USING(id)
+             LEFT JOIN expense_categories c ON c.id = ex.category_id
+             WHERE e.archived_at IS NULL
+               AND (?1 IS NULL OR ex.expense_date >= ?1) AND (?2 IS NULL OR ex.expense_date <= ?2)
+             ORDER BY ex.expense_date DESC, ex.id"
+        ).bind(from).bind(to).fetch_all(&self.pool).await?)
+    }
+
     pub(crate) async fn snapshot(&self) -> Result<Snapshot> {
         let mut tx = self.pool.begin().await?;
         let receipts: Vec<ReceiptView> = sqlx::query_as(
-            "SELECT r.id, r.reported_total_cents, r.item_total_cents FROM receipts r
-             JOIN entities e USING(id) WHERE e.archived_at IS NULL ORDER BY r.occurred_at, r.id",
+            "SELECT r.id, r.reported_total_cents, r.item_total_cents,
+             CASE WHEN r.item_total_cents IS NULL THEN 'insufficient_data'
+                  WHEN r.item_total_cents = r.reported_total_cents THEN 'match'
+                  ELSE 'mismatch' END AS total_reconciliation,
+             r.occurred_at, r.fiscal_operation, f.drive_number AS fiscal_drive_number,
+             f.document_number AS fiscal_document_number, f.fiscal_sign,
+             r.seller_json AS seller, r.store_id, s.name AS store_name, s.address AS store_address
+             FROM receipts r JOIN entities e USING(id)
+             LEFT JOIN receipt_fiscal_ids f ON f.receipt_id = r.id
+             LEFT JOIN stores s ON s.id = r.store_id
+             WHERE e.archived_at IS NULL ORDER BY r.occurred_at, r.id",
         )
         .fetch_all(&mut *tx)
         .await?;
         let expenses: Vec<ExpenseView> = sqlx::query_as(
-            "SELECT ex.id, ex.receipt_id, ex.amount_cents FROM expenses ex
-             JOIN entities e USING(id) WHERE e.archived_at IS NULL
+            "SELECT ex.id, ex.receipt_id, ex.amount_cents, ex.title, ex.expense_date, ex.quantity_decimal,
+                    ex.unit_price_cents, COALESCE(r.store_id, ex.store_id) AS store_id, ex.category_id, ex.note
+             FROM expenses ex JOIN entities e USING(id) LEFT JOIN receipts r ON r.id = ex.receipt_id
+             WHERE e.archived_at IS NULL
              ORDER BY ex.expense_date, ex.receipt_id, ex.receipt_position, ex.id",
         )
         .fetch_all(&mut *tx)
@@ -223,18 +249,70 @@ async fn save_receipt(
     incoming: &IncomingReceipt<'_>,
 ) -> Result<()> {
     let receipt = &incoming.receipt;
+    let store = match &receipt.store {
+        Some(location) => Some(find_or_insert_store(tx, location).await?),
+        None => None,
+    };
+    let format = time::macros::format_description!(
+        "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:9]"
+    );
+    let occurred_at = receipt
+        .occurred_at
+        .format(format)
+        .map_err(|_| Error::Invalid("Некорректная дата расчёта ФНС"))?;
     sqlx::query(
         "INSERT INTO receipts(id, occurred_at, fiscal_operation, reported_total_cents,
-             item_total_cents, detail_state, fiscal_json) VALUES (?, ?, ?, ?, ?, ?, ?)
+             item_total_cents, detail_state, fiscal_json, seller_json, store_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET occurred_at = excluded.occurred_at,
-             fiscal_operation = excluded.fiscal_operation, reported_total_cents = excluded.reported_total_cents,
-             item_total_cents = excluded.item_total_cents, detail_state = excluded.detail_state,
-             fiscal_json = excluded.fiscal_json"
-    ).bind(id).bind(&receipt.occurred_at).bind(receipt.operation.map(FiscalOperation::as_str))
+             fiscal_operation = COALESCE(excluded.fiscal_operation, receipts.fiscal_operation),
+             reported_total_cents = excluded.reported_total_cents,
+             item_total_cents = COALESCE(excluded.item_total_cents, receipts.item_total_cents),
+             detail_state = excluded.detail_state, fiscal_json = excluded.fiscal_json,
+             seller_json = excluded.seller_json, store_id = COALESCE(excluded.store_id, receipts.store_id)"
+    ).bind(id).bind(occurred_at).bind(receipt.operation.map(FiscalOperation::as_str))
         .bind(receipt.reported_total.get()).bind(receipt.item_total()?.map(MoneyCents::get))
         .bind(if incoming.detail.is_some() { "available" } else { "missing" })
-        .bind(incoming.detail.map(RawValue::get)).execute(&mut **tx).await?;
+        .bind(incoming.detail.map(RawValue::get)).bind(serde_json::to_string(&receipt.seller)?)
+        .bind(store).execute(&mut **tx).await?;
     Ok(())
+}
+
+async fn find_or_insert_store(
+    tx: &mut Transaction<'_, Sqlite>,
+    location: &StoreLocation,
+) -> Result<String> {
+    let existing: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM stores WHERE name = ? AND address = ? ORDER BY id LIMIT 1",
+    )
+    .bind(&location.name)
+    .bind(&location.address)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if let Some(id) = existing {
+        return Ok(id);
+    }
+    let id = new_id();
+    sqlx::query("INSERT INTO entities(id, kind) VALUES (?, 'store')")
+        .bind(&id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("INSERT INTO stores(id, name, address) VALUES (?, ?, ?)")
+        .bind(&id)
+        .bind(&location.name)
+        .bind(&location.address)
+        .execute(&mut **tx)
+        .await?;
+    record_change(tx, &id).await?;
+    Ok(id)
+}
+
+#[derive(sqlx::FromRow)]
+struct StoredPosition {
+    id: String,
+    title: String,
+    amount_cents: i64,
+    quantity_decimal: Option<String>,
+    unit_price_cents: Option<i64>,
 }
 
 async fn save_positions(
@@ -243,42 +321,63 @@ async fn save_positions(
     incoming: &IncomingReceipt<'_>,
 ) -> Result<()> {
     let receipt = &incoming.receipt;
-    if let Some(items) = &receipt.detail {
-        for (index, item) in items.iter().enumerate() {
-            let position =
-                i64::try_from(index + 1).map_err(|_| Error::Invalid("Слишком много позиций"))?;
-            let existing: Option<String> = sqlx::query_scalar(
-                "SELECT ex.id FROM expenses ex JOIN entities e ON e.id = ex.id
-                 WHERE ex.receipt_id = ? AND ex.receipt_position = ? AND e.archived_at IS NULL",
-            )
-            .bind(id)
-            .bind(position)
-            .fetch_optional(&mut **tx)
+    let Some(items) = &receipt.detail else {
+        return Ok(());
+    };
+    let mut previous: Vec<StoredPosition> = sqlx::query_as(
+        "SELECT ex.id, ex.title, ex.amount_cents, ex.quantity_decimal, ex.unit_price_cents
+         FROM expenses ex JOIN entities e ON e.id = ex.id
+         WHERE ex.receipt_id = ? AND e.archived_at IS NULL ORDER BY ex.receipt_position, ex.id",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let date = receipt.occurred_at.date().to_string();
+    let mut matched = Vec::with_capacity(items.len());
+    for item in items {
+        let exact = previous.iter().position(|old| {
+            old.title == item.title
+                && old.amount_cents.unsigned_abs() == item.amount.get().unsigned_abs()
+                && old.quantity_decimal == item.quantity
+                && old.unit_price_cents == item.price.map(MoneyCents::get)
+        });
+        matched.push(exact.map(|index| previous.remove(index).id));
+    }
+    for (index, (item, existing)) in items.iter().zip(matched).enumerate() {
+        let position =
+            i64::try_from(index + 1).map_err(|_| Error::Invalid("Слишком много позиций"))?;
+        let amount = receipt.operation.map_or(item.amount, |operation| {
+            operation.expense_amount(item.amount)
+        });
+        let expense_id = if let Some(id) = existing {
+            id
+        } else {
+            let id = new_id();
+            sqlx::query("INSERT INTO entities(id, kind) VALUES (?, 'expense')")
+                .bind(&id)
+                .execute(&mut **tx)
+                .await?;
+            id
+        };
+        sqlx::query(
+            "INSERT INTO expenses(id, origin_kind, title, expense_date, amount_cents, receipt_id,
+                 receipt_position, quantity_decimal, unit_price_cents)
+             VALUES (?, 'receipt_item', ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET title = excluded.title, expense_date = excluded.expense_date,
+                  amount_cents = excluded.amount_cents, receipt_position = excluded.receipt_position,
+                  quantity_decimal = excluded.quantity_decimal, unit_price_cents = excluded.unit_price_cents"
+        ).bind(&expense_id).bind(&item.title).bind(&date).bind(amount.get()).bind(id).bind(position)
+            .bind(&item.quantity).bind(item.price.map(MoneyCents::get)).execute(&mut **tx).await?;
+        record_change(tx, &expense_id).await?;
+    }
+    for StoredPosition { id, .. } in previous {
+        sqlx::query("UPDATE entities SET archived_at = ? WHERE id = ?")
+            .bind(timestamp())
+            .bind(&id)
+            .execute(&mut **tx)
             .await?;
-            let expense_id = existing.clone().unwrap_or_else(new_id);
-            let amount = receipt.operation.map_or(item.amount, |operation| {
-                operation.expense_amount(item.amount)
-            });
-            let date = receipt
-                .occurred_at
-                .split('T')
-                .next()
-                .unwrap_or(&receipt.occurred_at);
-            if existing.is_none() {
-                sqlx::query("INSERT INTO entities(id, kind) VALUES (?, 'expense')")
-                    .bind(&expense_id)
-                    .execute(&mut **tx)
-                    .await?;
-            }
-            sqlx::query(
-                "INSERT INTO expenses(id, origin_kind, title, expense_date, amount_cents, receipt_id, receipt_position)
-                 VALUES (?, 'receipt_item', ?, ?, ?, ?, ?)
-                 ON CONFLICT(id) DO UPDATE SET title = excluded.title, expense_date = excluded.expense_date,
-                      amount_cents = excluded.amount_cents"
-            ).bind(&expense_id).bind(&item.title).bind(date).bind(amount.get()).bind(id)
-                .bind(position).execute(&mut **tx).await?;
-            record_change(tx, &expense_id).await?;
-        }
+        sqlx::query("INSERT INTO change_log(operation, entity_id, recorded_at, payload_json) VALUES ('archive', ?, ?, '{}')")
+            .bind(&id).bind(timestamp()).execute(&mut **tx).await?;
     }
     Ok(())
 }

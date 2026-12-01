@@ -339,3 +339,84 @@ fn different_fiscal_signs_keep_receipts_separate() {
     fixture.run(&["sync", "run"]);
     assert_eq!(fixture.published()["receipts"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn a_mismatched_fiscal_total_and_item_total_are_both_preserved() {
+    let fixture = Fixture::new();
+    let mut input = archive();
+    input["fiscalData"]["receipt-1"]["totalSum"] = json!(24999);
+    fixture.import(&input);
+    fixture.run(&["sync", "run"]);
+    let snapshot = fixture.published();
+    assert_eq!(snapshot["receipts"][0]["reported_total_cents"], 24999);
+    assert_eq!(snapshot["receipts"][0]["item_total_cents"], 25000);
+    assert_eq!(snapshot["receipts"][0]["total_reconciliation"], "mismatch");
+}
+
+#[tokio::test]
+async fn the_report_subtracts_refunds_from_expenses() {
+    let fixture = Fixture::new();
+    fixture.import(&archive());
+    let mut refund = identified_archive("refund", "123");
+    refund["fiscalData"]["refund"]["totalSum"] = json!(5001);
+    refund["fiscalData"]["refund"]["operationType"] = json!(2);
+    refund["fiscalData"]["refund"]["items"] = json!([{"name":"Хлеб","sum":5001}]);
+    fixture.import(&refund);
+
+    let app =
+        belladona::application::Application::open(&fixture.temporary.path().join("data"), false)
+            .await
+            .unwrap();
+    let report = app.get_expense_report(None, None).await.unwrap();
+    assert_eq!(report.total_cents, 19999);
+    assert_eq!(report.expenses.len(), 3);
+}
+
+#[test]
+fn reordered_receipt_items_keep_their_ids() {
+    let fixture = Fixture::new();
+    let mut input = archive();
+    fixture.import(&input);
+    fixture.run(&["sync", "run"]);
+    let before = fixture.published();
+    input["fiscalData"]["receipt-1"]["items"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    fixture.import(&input);
+    fixture.run(&["sync", "run"]);
+    let after = fixture.published();
+
+    assert_eq!(after["expenses"][0]["id"], before["expenses"][1]["id"]);
+    assert_eq!(after["expenses"][1]["id"], before["expenses"][0]["id"]);
+}
+
+#[test]
+fn the_export_preserves_fiscal_data_and_resolves_the_shop_for_positions() {
+    let fixture = Fixture::new();
+    let mut input = identified_archive("r", "00123");
+    let detail = &mut input["fiscalData"]["r"];
+    detail["dateTime"] = json!("2026-11-28T15:22:30");
+    detail["user"] = json!("ИП Иванов");
+    detail["userInn"] = json!("000012345678");
+    detail["retailPlace"] = json!("Магазин у дома");
+    detail["retailPlaceAddress"] = json!("ул. Садовая, 1");
+    detail["items"][0]["quantity"] = json!(1.25);
+    detail["items"][0]["price"] = json!(15999);
+    fixture.import(&input);
+    fixture.run(&["sync", "run"]);
+    let snapshot = fixture.published();
+    let receipt = &snapshot["receipts"][0];
+    assert_eq!(receipt["occurred_at"], "2026-11-28T15:22:30.000000000");
+    assert_eq!(receipt["fiscal_operation"], "sale");
+    assert_eq!(receipt["fiscal_drive_number"], "000987654321");
+    assert_eq!(receipt["seller"]["name"], "ИП Иванов");
+    assert_eq!(receipt["store_name"], "Магазин у дома");
+    assert_eq!(receipt["store_address"], "ул. Садовая, 1");
+    let position = &snapshot["expenses"][0];
+    assert_eq!(position["title"], "Сыр");
+    assert_eq!(position["quantity_decimal"], "1.25");
+    assert_eq!(position["unit_price_cents"], 15999);
+    assert_eq!(position["store_id"], receipt["store_id"]);
+    assert_eq!(snapshot["expenses"][1]["store_id"], receipt["store_id"]);
+}

@@ -62,10 +62,23 @@ pub(crate) struct FiscalIdentity {
     pub(crate) sign: String,
 }
 
+#[derive(Serialize)]
+pub(crate) struct Seller {
+    pub(crate) name: Option<String>,
+    pub(crate) inn: Option<String>,
+}
+
+pub(crate) struct StoreLocation {
+    pub(crate) name: String,
+    pub(crate) address: String,
+}
+
 pub(crate) struct Receipt {
     pub(crate) key: String,
     pub(crate) identity: Option<FiscalIdentity>,
-    pub(crate) occurred_at: String,
+    pub(crate) occurred_at: time::PrimitiveDateTime,
+    pub(crate) seller: Seller,
+    pub(crate) store: Option<StoreLocation>,
     pub(crate) reported_total: MoneyCents,
     pub(crate) detail: Option<Vec<ReceiptItem>>,
     pub(crate) operation: Option<FiscalOperation>,
@@ -87,6 +100,8 @@ impl Receipt {
 pub(crate) struct ReceiptItem {
     pub(crate) title: String,
     pub(crate) amount: MoneyCents,
+    pub(crate) quantity: Option<String>,
+    pub(crate) price: Option<MoneyCents>,
 }
 
 #[derive(Clone, Copy)]

@@ -1,4 +1,6 @@
-use crate::domain::{FiscalIdentity, FiscalOperation, MoneyCents, Receipt, ReceiptItem};
+use crate::domain::{
+    FiscalIdentity, FiscalOperation, MoneyCents, Receipt, ReceiptItem, Seller, StoreLocation,
+};
 use crate::{Error, Result};
 use serde::Deserialize;
 use serde_json::{Value, value::RawValue};
@@ -21,6 +23,8 @@ struct Header {
     key: Option<String>,
     created_date: String,
     total_sum: String,
+    kkt_owner: Option<String>,
+    kkt_owner_inn: Option<String>,
     #[serde(flatten)]
     fiscal: FiscalFields,
 }
@@ -31,6 +35,10 @@ struct Detail {
     total_sum: Option<i64>,
     operation_type: Option<u8>,
     date_time: Option<String>,
+    user: Option<String>,
+    user_inn: Option<String>,
+    retail_place: Option<String>,
+    retail_place_address: Option<String>,
     items: Option<Vec<Item>>,
     #[serde(flatten)]
     fiscal: FiscalFields,
@@ -78,6 +86,8 @@ impl FiscalFields {
 struct Item {
     name: String,
     sum: i64,
+    quantity: Option<Value>,
+    price: Option<i64>,
 }
 
 pub(crate) struct IncomingReceipt<'a> {
@@ -119,10 +129,37 @@ impl Archive {
                     || MoneyCents::rubles(&header.total_sum),
                     MoneyCents::nonnegative,
                 )?;
-            let occurred_at = detail
+            let date_text = detail
                 .as_ref()
-                .and_then(|value| value.date_time.clone())
-                .unwrap_or(header.created_date);
+                .and_then(|value| value.date_time.as_deref())
+                .unwrap_or(&header.created_date);
+            let occurred_at = parse_date_time(date_text)?;
+            let seller = Seller {
+                name: detail
+                    .as_ref()
+                    .and_then(|value| value.user.clone())
+                    .or(header.kkt_owner),
+                inn: detail
+                    .as_ref()
+                    .and_then(|value| value.user_inn.clone())
+                    .or(header.kkt_owner_inn),
+            };
+            let store = detail.as_ref().and_then(|value| {
+                let address = value.retail_place_address.as_deref()?.trim();
+                if address.is_empty() {
+                    return None;
+                }
+                let name = value
+                    .retail_place
+                    .as_deref()
+                    .filter(|name| !name.trim().is_empty())
+                    .or(seller.name.as_deref())
+                    .unwrap_or(address);
+                Some(StoreLocation {
+                    name: name.to_owned(),
+                    address: address.to_owned(),
+                })
+            });
             let identity = detail.as_ref().map_or_else(
                 || header.fiscal.identity(&header.fiscal),
                 |value| value.fiscal.identity(&header.fiscal),
@@ -136,6 +173,8 @@ impl Archive {
                             Ok(ReceiptItem {
                                 title: item.name,
                                 amount: MoneyCents::nonnegative(item.sum)?,
+                                quantity: item.quantity.map(quantity_decimal).transpose()?,
+                                price: item.price.map(MoneyCents::nonnegative).transpose()?,
                             })
                         })
                         .collect::<Result<Vec<_>>>()
@@ -146,6 +185,8 @@ impl Archive {
                     key: key.clone(),
                     identity,
                     occurred_at,
+                    seller,
+                    store,
                     reported_total,
                     detail: items,
                     operation,
@@ -155,4 +196,31 @@ impl Archive {
             })
         })
     }
+}
+
+fn parse_date_time(text: &str) -> Result<time::PrimitiveDateTime> {
+    use time::macros::format_description;
+    let format = format_description!("[year]-[month]-[day]T[hour]:[minute]:[second]");
+    let fractional =
+        format_description!("[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond]");
+    time::PrimitiveDateTime::parse(text, format)
+        .or_else(|_| time::PrimitiveDateTime::parse(text, fractional))
+        .map_err(|_| Error::Invalid("Некорректная дата расчёта ФНС"))
+}
+
+fn quantity_decimal(value: Value) -> Result<String> {
+    let invalid = Error::Invalid("Некорректное количество в позиции чека");
+    let text = match value {
+        Value::String(value) => value,
+        Value::Number(value) => value.to_string(),
+        _ => return Err(invalid),
+    };
+    let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
+    if whole.is_empty()
+        || !whole.bytes().all(|byte| byte.is_ascii_digit())
+        || !fraction.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(invalid);
+    }
+    Ok(text)
 }
