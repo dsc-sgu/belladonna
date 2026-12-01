@@ -590,3 +590,55 @@ fn failed_file_publication_leaves_the_previous_snapshot_readable() {
     fixture.run(&["sync", "run"]);
     assert_eq!(fixture.published()["receipts"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn a_sqlite_constraint_failure_rolls_back_the_whole_archive_batch() {
+    let fixture = Fixture::new();
+    fixture.import(&archive());
+    fixture.run(&["sync", "run"]);
+    let before = fixture.published();
+    let db = sqlx::SqlitePool::connect_with(
+        sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(fixture.temporary.path().join("data/belladona.sqlite")),
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER reject_test_item BEFORE INSERT ON expenses
+                 WHEN NEW.title = 'Отказ тестового стенда'
+                 BEGIN SELECT RAISE(ABORT, 'fixture constraint'); END",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let mut batch = identified_archive("1-valid", "123");
+    let invalid = identified_archive("2-invalid", "124");
+    batch["receipts"]["2-invalid"] = invalid["receipts"]["2-invalid"].clone();
+    batch["fiscalData"]["2-invalid"] = invalid["fiscalData"]["2-invalid"].clone();
+    batch["fiscalData"]["2-invalid"]["items"][0]["name"] = json!("Отказ тестового стенда");
+    let path = fixture.temporary.path().join("batch.json");
+    std::fs::write(&path, batch.to_string()).unwrap();
+    let output = invoke(
+        &fixture.temporary.path().join("data"),
+        &[
+            "import",
+            "fns-archive",
+            "--connection",
+            &fixture.fns,
+            "--input",
+            path.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    fixture.run(&["sync", "run"]);
+    assert_eq!(fixture.published(), before);
+
+    sqlx::query("DROP TRIGGER reject_test_item")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(fixture.import(&batch)["applied"], 2);
+    fixture.run(&["sync", "run"]);
+    assert_eq!(fixture.published()["receipts"].as_array().unwrap().len(), 3);
+}
