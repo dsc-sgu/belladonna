@@ -187,7 +187,7 @@ impl SqliteStore {
     }
 }
 
-async fn check_book(db: &mut SqliteConnection, id: &str) -> Result<()> {
+pub(super) async fn check_book(db: &mut SqliteConnection, id: &str) -> Result<()> {
     let found: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM books WHERE id = ?)")
         .bind(id)
         .fetch_one(db)

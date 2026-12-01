@@ -1,10 +1,14 @@
-use super::{SqliteStore, new_id, timestamp, upsert_source};
-use crate::application::BankEntryView;
+use super::{
+    SqliteStore,
+    ledger::{check_book, post_transaction},
+    new_id, timestamp, upsert_source,
+};
+use crate::application::{BankEntryView, PostingDraft, PostingSide};
 use crate::drivers::ofx::{Entry, Statement};
 use crate::{Error, Result};
 use serde_json::{json, value::to_raw_value};
 use sha2::{Digest, Sha256};
-use sqlx::{Sqlite, Transaction};
+use sqlx::{Sqlite, SqliteConnection, Transaction};
 
 impl SqliteStore {
     pub(crate) async fn insert_ofx_connection(&self, name: &str, path: &str) -> Result<String> {
@@ -24,6 +28,49 @@ impl SqliteStore {
         )
         .fetch_all(&self.pool)
         .await?)
+    }
+
+    pub(crate) async fn map_bank_account(
+        &self,
+        book: &str,
+        bank_account: &str,
+        ledger_account: &str,
+    ) -> Result<()> {
+        let result = sqlx::query(
+            "INSERT INTO bank_account_mappings(book_id, bank_account_id, ledger_account_id, currency_code)
+             SELECT l.book_id, b.id, l.id, l.currency_code FROM ledger_accounts l
+             JOIN bank_accounts b ON b.id = ?
+             WHERE l.book_id = ? AND l.id = ? AND l.account_type IN ('asset', 'liability')
+               AND l.account_role IS NULL AND l.archived_at IS NULL
+             ON CONFLICT(book_id, bank_account_id) DO UPDATE SET
+                 ledger_account_id = excluded.ledger_account_id, currency_code = excluded.currency_code",
+        )
+        .bind(bank_account)
+        .bind(book)
+        .bind(ledger_account)
+        .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 0 {
+            return Err(Error::Invalid(
+                "Для сопоставления нужен действующий денежный счёт книги",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn post_saved_bank_entries(
+        &self,
+        book: &str,
+        entries: &[String],
+    ) -> Result<Vec<String>> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        check_book(&mut tx, book).await?;
+        let mut ids = Vec::with_capacity(entries.len());
+        for entry in entries {
+            ids.push(post_bank_entry(&mut tx, book, entry).await?);
+        }
+        tx.commit().await?;
+        Ok(ids)
     }
 
     pub(crate) async fn save_ofx(
@@ -63,6 +110,96 @@ impl SqliteStore {
         tx.commit().await?;
         Ok(())
     }
+}
+
+async fn post_bank_entry(db: &mut SqliteConnection, book: &str, entry: &str) -> Result<String> {
+    let posted = sqlx::query_scalar(
+        "SELECT p.transaction_id FROM bank_posting_links l JOIN postings p ON p.id = l.posting_id
+         WHERE l.book_id = ? AND l.bank_entry_id = ?",
+    )
+    .bind(book)
+    .bind(entry)
+    .fetch_optional(&mut *db)
+    .await?;
+    if let Some(id) = posted {
+        return Ok(id);
+    }
+    let movement: BankMovement = sqlx::query_as(
+        "SELECT m.ledger_account_id, e.accounting_date, e.currency_code, e.signed_amount_minor,
+                e.counterparty_name
+         FROM bank_entries e JOIN bank_account_mappings m
+           ON m.bank_account_id = e.bank_account_id AND m.currency_code = e.currency_code
+         WHERE e.id = ? AND m.book_id = ?",
+    )
+    .bind(entry)
+    .bind(book)
+    .fetch_optional(&mut *db)
+    .await?
+    .ok_or(Error::Invalid(
+        "Строка выписки не найдена или её счёт и валюта не сопоставлены",
+    ))?;
+    let amount = movement
+        .signed_amount_minor
+        .checked_abs()
+        .ok_or(Error::Invalid("Переполнение суммы выписки"))?;
+    let bank_side = if movement.signed_amount_minor.is_positive() {
+        PostingSide::Debit
+    } else {
+        PostingSide::Credit
+    };
+    let unallocated = sqlx::query_scalar(
+        "INSERT INTO ledger_accounts(id, book_id, name, account_type, account_role)
+         VALUES (?, ?, 'Неразнесённые операции', 'asset', 'unallocated')
+         ON CONFLICT(book_id, account_role) DO UPDATE SET account_role = excluded.account_role
+         RETURNING id",
+    )
+    .bind(new_id())
+    .bind(book)
+    .fetch_one(&mut *db)
+    .await?;
+    let id = post_transaction(
+        db,
+        book,
+        &movement.accounting_date,
+        "bank_movement",
+        movement
+            .counterparty_name
+            .as_deref()
+            .unwrap_or("Банковская операция"),
+        &[
+            PostingDraft {
+                account_id: movement.ledger_account_id,
+                side: bank_side,
+                amount_minor: amount,
+            },
+            PostingDraft {
+                account_id: unallocated,
+                side: bank_side.opposite(),
+                amount_minor: amount,
+            },
+        ],
+    )
+    .await?;
+    sqlx::query(
+        "INSERT INTO bank_posting_links(book_id, bank_entry_id, posting_id, currency_code)
+         SELECT ?, ?, id, ? FROM postings WHERE transaction_id = ? AND line_no = 0",
+    )
+    .bind(book)
+    .bind(entry)
+    .bind(movement.currency_code)
+    .bind(&id)
+    .execute(db)
+    .await?;
+    Ok(id)
+}
+
+#[derive(sqlx::FromRow)]
+struct BankMovement {
+    ledger_account_id: String,
+    accounting_date: String,
+    currency_code: String,
+    signed_amount_minor: i64,
+    counterparty_name: Option<String>,
 }
 
 async fn save_bank_account(tx: &mut Transaction<'_, Sqlite>, key: &str) -> Result<String> {

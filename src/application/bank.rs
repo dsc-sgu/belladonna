@@ -40,6 +40,33 @@ impl Application {
         self.store.bank_entries().await
     }
 
+    /// Maps the bank account to an active monetary account in the book.
+    ///
+    /// # Errors
+    /// Returns an error if the accounts cannot be mapped or storage fails.
+    pub async fn map_bank_account(
+        &self,
+        book: &str,
+        bank_account: &str,
+        ledger_account: &str,
+    ) -> Result<()> {
+        self.store
+            .map_bank_account(book, bank_account, ledger_account)
+            .await
+    }
+
+    /// Posts saved statement entries atomically and returns their transactions in input order.
+    ///
+    /// # Errors
+    /// Returns an error if an entry cannot be posted in the book or storage fails.
+    pub async fn post_saved_bank_entries(
+        &self,
+        book: &str,
+        entries: &[String],
+    ) -> Result<Vec<String>> {
+        self.store.post_saved_bank_entries(book, entries).await
+    }
+
     pub(super) async fn read_ofx(
         &self,
         source: &SelectedConnection,
