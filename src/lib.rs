@@ -11,6 +11,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     #[error("{0}")]
     Invalid(&'static str),
+    #[error("Аккаунт ФНС уже подключён")]
+    DuplicateAccount(String),
     #[error("Не удалось выполнить операцию с данными")]
     Database(#[from] sqlx::Error),
     #[error("Не удалось применить миграции")]
@@ -27,7 +29,7 @@ impl Error {
     #[must_use]
     pub fn exit_code(&self) -> u8 {
         match self {
-            Self::Invalid(_) | Self::Json(_) => 2,
+            Self::Invalid(_) | Self::Json(_) | Self::DuplicateAccount(_) => 2,
             _ => 1,
         }
     }
@@ -36,11 +38,16 @@ impl Error {
     pub fn response(&self) -> Value {
         let code = match self {
             Self::Invalid(_) => "invalid_input",
+            Self::DuplicateAccount(_) => "account_already_connected",
             Self::Json(_) => "invalid_json",
             Self::Io(_) => "file_error",
             Self::Database(_) | Self::Migration(_) => "database_error",
             Self::Task(_) => "task_error",
         };
-        json!({"code": code, "message": self.to_string(), "details": {}})
+        let details = match self {
+            Self::DuplicateAccount(id) => json!({"connection_id": id}),
+            _ => json!({}),
+        };
+        json!({"code": code, "message": self.to_string(), "details": details})
     }
 }

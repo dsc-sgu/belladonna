@@ -64,9 +64,18 @@ impl Application {
             return Err(Error::Invalid("Укажите ID аккаунта ФНС"));
         }
         let id = new_id();
+        let mut tx = self.store.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let existing: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM connections WHERE provider_key = 'fns' AND external_scope_id = ? AND removed_at IS NULL"
+        ).bind(account).fetch_optional(&mut *tx).await?;
+        if let Some(existing) = existing {
+            tx.rollback().await?;
+            return Err(Error::DuplicateAccount(existing));
+        }
         sqlx::query("INSERT INTO connections(id, provider_key, name, external_scope_id, read_enabled, write_enabled)
             VALUES (?, 'fns', ?, ?, 1, 0)")
-            .bind(&id).bind(name).bind(account).execute(&self.store.pool).await?;
+            .bind(&id).bind(name).bind(account).execute(&mut *tx).await?;
+        tx.commit().await?;
         Ok(id)
     }
 

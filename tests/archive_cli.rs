@@ -2,12 +2,16 @@ use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Command;
 
-fn run(data: &Path, args: &[&str]) -> Value {
-    let output = Command::new(env!("CARGO_BIN_EXE_belladona"))
+fn invoke(data: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_belladona"))
         .args(["--data-dir", data.to_str().unwrap(), "--format", "json"])
         .args(args)
         .output()
-        .unwrap();
+        .unwrap()
+}
+
+fn run(data: &Path, args: &[&str]) -> Value {
+    let output = invoke(data, args);
     assert!(
         output.status.success(),
         "{args:?}: {}\n{}",
@@ -156,6 +160,63 @@ fn reimporting_the_same_archive_keeps_local_ids() {
 
     let result = fixture.import(&archive());
     assert_eq!(result, json!({"applied": 0, "unchanged": 1, "skipped": 0}));
+    fixture.run(&["sync", "run"]);
+    assert_eq!(fixture.published(), before);
+}
+
+#[test]
+fn duplicate_fns_account_reports_the_existing_connection() {
+    let fixture = Fixture::new();
+    let output = invoke(
+        &fixture.temporary.path().join("data"),
+        &[
+            "connections",
+            "add",
+            "fns",
+            "--name",
+            "Повтор",
+            "--account-id",
+            "fixture-account",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(response["error"]["details"]["connection_id"], fixture.fns);
+    let list = fixture.run(&["connections", "list"]);
+    assert_eq!(
+        list.as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["provider_key"] == "fns")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn an_archive_claiming_another_account_leaves_history_intact() {
+    let fixture = Fixture::new();
+    fixture.import(&archive());
+    fixture.run(&["sync", "run"]);
+    let before = fixture.published();
+    let path = fixture.temporary.path().join("foreign.json");
+    std::fs::write(&path, json!({
+        "version": 1, "accountId": "foreign-account",
+        "receipts": {"other": {"key": "other", "createdDate": "2026-11-29T11:00:00", "totalSum": "1.00"}}
+    }).to_string()).unwrap();
+
+    let output = invoke(
+        &fixture.temporary.path().join("data"),
+        &[
+            "import",
+            "fns-archive",
+            "--connection",
+            &fixture.fns,
+            "--input",
+            path.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2));
     fixture.run(&["sync", "run"]);
     assert_eq!(fixture.published(), before);
 }
