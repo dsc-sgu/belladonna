@@ -85,6 +85,7 @@ async fn apply_bank_allocation(
          FROM bank_posting_links l
          JOIN bank_entries e ON e.id = l.bank_entry_id
          JOIN postings p ON p.id = l.posting_id
+         JOIN ledger_transactions t ON t.id = p.transaction_id AND t.transaction_kind = 'bank_movement'
          JOIN ledger_accounts a ON a.book_id = l.book_id AND a.account_role = 'unallocated'
          WHERE l.book_id = ? AND e.id = ? AND e.signed_amount_minor < 0",
     )

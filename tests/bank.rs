@@ -1,4 +1,4 @@
-use belladonna::application::{AccountType, Application};
+use belladonna::application::{AccountType, Application, BankManualDecision};
 
 fn statement_file(directory: &std::path::Path) -> std::path::PathBuf {
     write_statement(directory, "20260328", "-250.00")
@@ -633,4 +633,143 @@ fn allocation_draft(
             })
             .collect(),
     }
+}
+
+#[rstest::rstest]
+#[case("-120.00", 12_000, None)]
+#[case("-125.00", 12_500, Some(BankManualDecision::Correct))]
+#[case("-125.00", 12_000, Some(BankManualDecision::Separate))]
+#[tokio::test]
+async fn late_statement_reuses_or_corrects_a_manual_payment(
+    #[case] amount: &str,
+    #[case] expected: i64,
+    #[case] decision: Option<BankManualDecision>,
+) {
+    use belladonna::application::{ManualTransactionDraft, PostingDraft, PostingSide};
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let path = write_statement(dir.path(), "20260327", "1.00");
+    let source = app.add_ofx_connection("Выписка", &path).await.unwrap();
+    app.set_selected_connections(&[source]).await.unwrap();
+    app.sync_run().await.unwrap();
+    let book = app.create_book("Дом").await.unwrap().id;
+    let bank = ledger_account(&app, &book, "Банк", AccountType::Asset).await;
+    let expense = ledger_account(&app, &book, "Транспорт", AccountType::Expense).await;
+    let earlier_entry = app.list_bank_entries().await.unwrap().pop().unwrap();
+    app.map_bank_account(&book, &earlier_entry.bank_account_id, &bank)
+        .await
+        .unwrap();
+    let manual = app
+        .create_manual_transaction(ManualTransactionDraft {
+            book_id: book.clone(),
+            accounting_date: "2026-03-28".into(),
+            description: "Такси".into(),
+            postings: vec![
+                PostingDraft {
+                    account_id: expense,
+                    side: PostingSide::Debit,
+                    amount_minor: 12_000,
+                },
+                PostingDraft {
+                    account_id: bank.clone(),
+                    side: PostingSide::Credit,
+                    amount_minor: 12_000,
+                },
+            ],
+        })
+        .await
+        .unwrap();
+    write_statement(dir.path(), "20260328", amount);
+    let next = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("<FITID>op-42", "<FITID>later");
+    std::fs::write(&path, next).unwrap();
+    app.sync_run().await.unwrap();
+    let entry = app
+        .list_bank_entries()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.external_key == "later")
+        .unwrap();
+
+    let result = if let Some(decision) = decision {
+        let pending = app
+            .list_bank_manual_matches(&book, &entry.id)
+            .await
+            .unwrap();
+        assert_eq!(pending.len(), 1);
+        assert!(
+            app.post_saved_bank_entries(&book, std::slice::from_ref(&entry.id))
+                .await
+                .is_err()
+        );
+        let candidate = app
+            .preview_bank_manual_match(&book, &entry.id, &manual)
+            .await
+            .unwrap();
+        assert_eq!(candidate.manual_signed_minor, -12_000);
+        assert_eq!(candidate.statement_signed_minor, -12_500);
+        let empty = app.get_transaction_sources(&book, &manual).await.unwrap();
+        assert_eq!(empty.len(), 0);
+        let corrected = app
+            .confirm_bank_manual_match(&book, &entry.id, &manual, decision)
+            .await
+            .unwrap();
+        if let Some(corrected) = corrected {
+            let origins = app
+                .get_transaction_sources(&book, &corrected)
+                .await
+                .unwrap();
+            assert_eq!(
+                origins[0].original_manual_transaction_id.as_deref(),
+                Some(manual.as_str())
+            );
+            corrected
+        } else {
+            assert_eq!(
+                app.preview_bank_manual_match(&book, &entry.id, &manual)
+                    .await
+                    .unwrap()
+                    .decision,
+                Some(decision)
+            );
+            app.post_saved_bank_entries(&book, std::slice::from_ref(&entry.id))
+                .await
+                .unwrap()
+                .pop()
+                .unwrap()
+        }
+    } else {
+        let sources = app.get_transaction_sources(&book, &manual).await.unwrap();
+        assert_eq!(sources[0].entry.id, entry.id);
+        manual.clone()
+    };
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    reopened.sync_run().await.unwrap();
+    assert_eq!(
+        reopened
+            .post_saved_bank_entries(&book, &[entry.id])
+            .await
+            .unwrap(),
+        [result]
+    );
+    let bank_outflow = if decision == Some(BankManualDecision::Separate) {
+        24_500
+    } else {
+        expected
+    };
+    assert_eq!(
+        reopened.account_balance(&bank, "2026-03-31").await.unwrap(),
+        -bank_outflow
+    );
+    assert_eq!(
+        reopened
+            .get_book_expense_report(&book, "2026-03-01", "2026-03-31")
+            .await
+            .unwrap()
+            .total_minor,
+        expected
+    );
 }

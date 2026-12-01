@@ -92,11 +92,13 @@ impl SqliteStore {
         }
         let sources = sqlx::query_as(
             "SELECT l.posting_id, l.reconciled_at, e.id, e.bank_account_id, e.external_key,
-                    e.accounting_date, e.currency_code, e.signed_amount_minor, e.counterparty_name, c.bank_card_id, c.card_origin
+                    e.accounting_date, e.currency_code, e.signed_amount_minor, e.counterparty_name, c.bank_card_id, c.card_origin,
+                    d.manual_transaction_id AS original_manual_transaction_id
              FROM postings p
              JOIN bank_posting_links l ON l.posting_id = p.id
              JOIN bank_entries e ON e.id = l.bank_entry_id
              LEFT JOIN bank_entry_card_links c ON c.bank_entry_id = e.id
+             LEFT JOIN bank_manual_match_decisions d ON d.corrected_transaction_id = p.transaction_id
              WHERE p.book_id = ? AND p.transaction_id = ? ORDER BY p.line_no",
         )
         .bind(book)
@@ -163,6 +165,7 @@ impl SqliteStore {
                     .await?;
                 }
             }
+            super::bank_manual_matches::match_statement_payments(&mut tx, &statement).await?;
         }
         tx.commit().await?;
         Ok(())
@@ -184,6 +187,14 @@ pub(super) async fn post_bank_entry(
     .await?;
     if let Some(id) = posted {
         return Ok(id);
+    }
+    let pending: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM pending_bank_manual_matches WHERE book_id = ? AND bank_entry_id = ?)",
+    ).bind(book).bind(entry).fetch_one(&mut *db).await?;
+    if pending {
+        return Err(Error::Invalid(
+            "Сначала согласуйте строку выписки с ручной оплатой",
+        ));
     }
     let movement = bank_movement(db, book, entry).await?;
     let amount = movement
@@ -228,17 +239,28 @@ pub(super) async fn post_bank_entry(
         ],
     )
     .await?;
+    link_bank_entry(db, book, entry, &movement.currency_code, &id).await?;
+    Ok(id)
+}
+
+pub(super) async fn link_bank_entry(
+    db: &mut SqliteConnection,
+    book: &str,
+    entry: &str,
+    currency: &str,
+    transaction: &str,
+) -> Result<()> {
     sqlx::query(
         "INSERT INTO bank_posting_links(book_id, bank_entry_id, posting_id, currency_code)
          SELECT ?, ?, id, ? FROM postings WHERE transaction_id = ? AND line_no = 0",
     )
     .bind(book)
     .bind(entry)
-    .bind(movement.currency_code)
-    .bind(&id)
+    .bind(currency)
+    .bind(transaction)
     .execute(db)
     .await?;
-    Ok(id)
+    Ok(())
 }
 
 pub(super) async fn bank_movement(

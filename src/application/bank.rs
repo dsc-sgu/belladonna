@@ -23,6 +23,7 @@ pub struct BankPostingSource {
     #[sqlx(flatten)]
     pub entry: BankEntryView,
     pub reconciled_at: Option<i64>,
+    pub original_manual_transaction_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
