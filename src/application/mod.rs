@@ -1,7 +1,9 @@
 pub use crate::drivers::fns::http::FnsHttpReader;
 pub use crate::platform::firefox::FirefoxAuthenticator;
 pub(crate) mod fns;
-pub use fns::{FnsAuthenticator, FnsPage, FnsReader, FnsSession};
+pub use fns::{
+    FnsAuthenticator, FnsAuxiliary, FnsPage, FnsReader, FnsRecord, FnsSession, FnsSourceRecord,
+};
 
 pub(crate) mod delivery;
 
@@ -222,7 +224,9 @@ impl Application {
     pub async fn import_archive(&self, connection: &str, path: &Path) -> Result<Value> {
         let text = tokio::fs::read_to_string(path).await?;
         let archive = Archive::parse(&text)?;
-        self.store.apply_fns_archive(connection, &archive).await
+        self.store
+            .apply_fns_archive(connection, &archive, &[])
+            .await
     }
 
     /// Returns active expenses for the inclusive date range.

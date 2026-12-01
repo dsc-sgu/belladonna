@@ -392,14 +392,7 @@ async fn record_source(
     key: &str,
     raw: &RawValue,
 ) -> Result<()> {
-    let hash = format!("{:x}", Sha256::digest(raw.get().as_bytes()));
-    let record: i64 = sqlx::query_scalar(
-        "INSERT INTO source_records(connection_id, record_kind, record_key, content_hash, observed_at, payload_json)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(connection_id, record_kind, record_key, content_hash)
-         DO UPDATE SET observed_at = excluded.observed_at RETURNING id"
-    ).bind(connection).bind(kind).bind(key).bind(hash).bind(timestamp()).bind(raw.get())
-        .fetch_one(&mut **tx).await?;
+    let record = upsert_source(tx, connection, kind, key, raw).await?;
     sqlx::query(
         "INSERT INTO source_entity_links(source_record_id, entity_id) VALUES (?, ?)
          ON CONFLICT(source_record_id, entity_id) DO NOTHING",
@@ -409,6 +402,23 @@ async fn record_source(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+async fn upsert_source(
+    tx: &mut Transaction<'_, Sqlite>,
+    connection: &str,
+    kind: &str,
+    key: &str,
+    raw: &RawValue,
+) -> Result<i64> {
+    let hash = format!("{:x}", Sha256::digest(raw.get().as_bytes()));
+    Ok(sqlx::query_scalar(
+        "INSERT INTO source_records(connection_id, record_kind, record_key, content_hash, observed_at, payload_json)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(connection_id, record_kind, record_key, content_hash)
+         DO UPDATE SET observed_at = excluded.observed_at RETURNING id"
+    ).bind(connection).bind(kind).bind(key).bind(hash).bind(timestamp()).bind(raw.get())
+        .fetch_one(&mut **tx).await?)
 }
 
 async fn record_change(tx: &mut Transaction<'_, Sqlite>, entity: &str) -> Result<()> {

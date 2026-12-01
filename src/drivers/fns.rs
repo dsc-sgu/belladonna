@@ -17,6 +17,20 @@ pub(crate) struct Archive {
     receipts: BTreeMap<String, Box<RawValue>>,
     #[serde(default)]
     fiscal_data: BTreeMap<String, Box<RawValue>>,
+    #[serde(default)]
+    brands: BTreeMap<String, Box<RawValue>>,
+    #[serde(default)]
+    receipt_page_metadata: BTreeMap<String, Box<RawValue>>,
+    #[serde(default)]
+    notifications: BTreeMap<String, Box<RawValue>>,
+    #[serde(default)]
+    notification_page_metadata: BTreeMap<String, Box<RawValue>>,
+    #[serde(default)]
+    account: BTreeMap<String, Box<RawValue>>,
+    #[serde(default)]
+    partner_images: BTreeMap<String, Box<RawValue>>,
+    #[serde(default)]
+    unavailable: BTreeMap<String, Box<RawValue>>,
 }
 
 #[derive(Deserialize)]
@@ -109,7 +123,32 @@ impl Archive {
             account_id: None,
             receipts,
             fiscal_data,
+            brands: BTreeMap::new(),
+            receipt_page_metadata: BTreeMap::new(),
+            notifications: BTreeMap::new(),
+            notification_page_metadata: BTreeMap::new(),
+            account: BTreeMap::new(),
+            partner_images: BTreeMap::new(),
+            unavailable: BTreeMap::new(),
         }
+    }
+
+    pub(crate) fn metadata(&self) -> impl Iterator<Item = (&'static str, &str, &RawValue)> {
+        [
+            ("brands", &self.brands),
+            ("receiptPageMetadata", &self.receipt_page_metadata),
+            ("notifications", &self.notifications),
+            ("notificationPageMetadata", &self.notification_page_metadata),
+            ("account", &self.account),
+            ("partnerImages", &self.partner_images),
+            ("unavailable", &self.unavailable),
+        ]
+        .into_iter()
+        .flat_map(|(kind, section)| {
+            section
+                .iter()
+                .map(move |(key, value)| (kind, key.as_str(), value.as_ref()))
+        })
     }
 
     pub(crate) fn receipt_key(raw: &RawValue) -> Result<String> {

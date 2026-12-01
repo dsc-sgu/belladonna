@@ -1,5 +1,6 @@
-use super::{SqliteStore, insert_receipt, new_id};
+use super::{SqliteStore, insert_receipt, new_id, upsert_source};
 use crate::application::sync::SelectedConnection;
+use crate::application::{FnsRecord, FnsSourceRecord};
 use crate::drivers::fns::Archive;
 use crate::{Error, Result};
 use serde_json::{Value, json};
@@ -62,10 +63,39 @@ impl SqliteStore {
         Ok(keys.into_iter().collect())
     }
 
+    pub(crate) async fn fns_source_records(&self, id: &str) -> Result<Vec<FnsSourceRecord>> {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM connections WHERE id = ? AND provider_key = 'fns')",
+        )
+        .bind(id)
+        .fetch_one(&self.pool)
+        .await?;
+        if !exists {
+            return Err(Error::Invalid("Подключение ФНС отсутствует"));
+        }
+        Ok(sqlx::query_as(
+            "SELECT record_kind AS kind, record_key AS key, payload_json
+             FROM source_records WHERE connection_id = ? ORDER BY id",
+        )
+        .bind(id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub(crate) async fn save_fns_metadata(&self, id: &str, metadata: &[FnsRecord]) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        for entry in metadata {
+            upsert_source(&mut tx, id, entry.kind, &entry.key, &entry.json).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub(crate) async fn apply_fns_archive(
         &self,
         connection: &str,
         archive: &Archive,
+        extra: &[FnsRecord],
     ) -> Result<Value> {
         let receipts = archive.receipts().collect::<Result<Vec<_>>>()?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -77,6 +107,13 @@ impl SqliteStore {
         if archive.account_id.as_ref().is_some_and(|id| id != &scope) {
             tx.rollback().await?;
             return Err(Error::Invalid("Архив принадлежит другому аккаунту ФНС"));
+        }
+        for (kind, key, raw) in archive.metadata().chain(
+            extra
+                .iter()
+                .map(|record| (record.kind, record.key.as_str(), record.json.as_ref())),
+        ) {
+            upsert_source(&mut tx, connection, kind, key, raw).await?;
         }
         let mut applied = 0;
         for receipt in &receipts {

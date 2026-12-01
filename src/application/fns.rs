@@ -89,11 +89,20 @@ pub trait FnsReader: Send + Sync {
     ) -> Result<Option<Box<RawValue>>> {
         Ok(None)
     }
+    /// Reads account data that accompanies the receipt history.
+    async fn read_auxiliary(
+        &self,
+        _session: &mut FnsSession,
+        _cancel: &CancellationToken,
+    ) -> FnsAuxiliary {
+        FnsAuxiliary::default()
+    }
 }
 
 pub struct FnsPage {
     pub receipts: Vec<Box<RawValue>>,
     pub has_more: bool,
+    pub metadata: Vec<FnsRecord>,
 }
 
 impl FnsPage {
@@ -102,8 +111,28 @@ impl FnsPage {
         Self {
             receipts: Vec::new(),
             has_more: false,
+            metadata: Vec::new(),
         }
     }
+}
+
+pub struct FnsRecord {
+    pub kind: &'static str,
+    pub key: String,
+    pub json: Box<RawValue>,
+}
+
+#[derive(Default)]
+pub struct FnsAuxiliary {
+    pub records: Vec<FnsRecord>,
+    pub error: Option<Error>,
+}
+
+#[derive(serde::Serialize, sqlx::FromRow)]
+pub struct FnsSourceRecord {
+    pub kind: String,
+    pub key: String,
+    pub payload_json: String,
 }
 
 #[derive(Clone)]
@@ -134,6 +163,14 @@ impl Application {
         }
         let phone = normalize_phone(phone)?;
         self.store.insert_live_fns(name, &phone).await
+    }
+
+    /// Reads the raw records in the local archive of a configured FNS connection.
+    ///
+    /// # Errors
+    /// Returns an error if the connection is absent or the archive cannot be read.
+    pub async fn get_fns_source_records(&self, id: &str) -> Result<Vec<FnsSourceRecord>> {
+        self.store.fns_source_records(id).await
     }
 
     pub(crate) async fn read_fns(
@@ -191,7 +228,7 @@ impl Application {
                 }
                 rows.insert(key, record);
             }
-            if !rows.is_empty() {
+            if !rows.is_empty() || !page.metadata.is_empty() {
                 let mut details = BTreeMap::new();
                 let mut reading_error = None;
                 for key in rows.keys().filter(|key| !known_details.contains(*key)) {
@@ -212,19 +249,29 @@ impl Application {
                     }
                 }
                 let archive = Archive::from_page(rows, details);
-                self.store.apply_fns_archive(&source.id, &archive).await?;
+                self.store
+                    .apply_fns_archive(&source.id, &archive, &page.metadata)
+                    .await?;
                 *applied = true;
                 if let Some(error) = reading_error {
                     return Err(error);
                 }
             }
             if !page.has_more {
-                return Ok(());
+                break;
             }
             offset = offset
                 .checked_add(count)
                 .ok_or(Error::Invalid("Превышен размер истории ФНС"))?;
         }
+        let additional = fns.reader.read_auxiliary(&mut session, cancel).await;
+        if !additional.records.is_empty() {
+            self.store
+                .save_fns_metadata(&source.id, &additional.records)
+                .await?;
+            *applied = true;
+        }
+        additional.error.map_or(Ok(()), Err)
     }
 }
 

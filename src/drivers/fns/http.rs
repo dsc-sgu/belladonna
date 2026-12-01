@@ -1,9 +1,12 @@
-use crate::application::{FnsPage, FnsReader, FnsSession};
+use crate::application::{FnsAuxiliary, FnsPage, FnsReader, FnsRecord, FnsSession};
 use crate::{Error, Result};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use reqwest::{Client, Response, StatusCode, header};
 use serde::Deserialize;
 use serde_json::{Value, json, value::RawValue};
+use std::collections::BTreeMap;
 use std::time::Duration;
+use tokio_util::sync::CancellationToken;
 use url::Url;
 
 const LIMIT: usize = 10;
@@ -80,7 +83,14 @@ impl FnsHttpReader {
             self.client.get(endpoint)
         };
         request = request
-            .header(header::ACCEPT, "application/json")
+            .header(
+                header::ACCEPT,
+                if path.ends_with("/image") || path.ends_with("/image/full") {
+                    "image/*"
+                } else {
+                    "application/json"
+                },
+            )
             .header(header::ORIGIN, self.origin.origin().ascii_serialization())
             .header(header::REFERER, self.origin.as_str());
         if let Some(user_agent) = session.device()["metaDetails"]["userAgent"].as_str() {
@@ -91,6 +101,118 @@ impl FnsHttpReader {
         }
         request.send().await.map_err(http_error)
     }
+    async fn archive_auxiliary(
+        &self,
+        session: &mut FnsSession,
+        records: &mut Vec<FnsRecord>,
+    ) -> Result<()> {
+        for (key, path) in [
+            ("profile", "/api/v1/user/profile"),
+            ("identifiers", "/api/v1/identifiers"),
+            ("notificationCount", "/api/v1/notification/count"),
+            ("partners", "/api/v1/partner"),
+        ] {
+            let raw: Box<RawValue> = require_success(self.request(session, path, None).await?)?
+                .json()
+                .await
+                .map_err(http_error)?;
+            let images = if key == "partners" {
+                Some(serde_json::from_str::<Partners>(raw.get())?)
+            } else {
+                None
+            };
+            records.push(FnsRecord {
+                kind: "account",
+                key: key.to_owned(),
+                json: raw,
+            });
+            if let Some(partners) = images {
+                self.archive_partner_images(session, records, partners)
+                    .await?;
+            }
+        }
+        self.archive_notifications(session, records).await
+    }
+
+    async fn archive_partner_images(
+        &self,
+        session: &mut FnsSession,
+        records: &mut Vec<FnsRecord>,
+        partners: Partners,
+    ) -> Result<()> {
+        for item in partners.partners {
+            let Some(code) = item.partner_code.filter(|code| {
+                !code.is_empty()
+                    && code
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+            }) else {
+                continue;
+            };
+            for size in ["image", "image/full"] {
+                let key = format!("{code}/{size}");
+                let path = format!("/api/v1/partner/{key}");
+                let response = self.request(session, &path, None).await?;
+                if matches!(
+                    response.status(),
+                    StatusCode::NO_CONTENT | StatusCode::NOT_FOUND | StatusCode::GONE
+                ) {
+                    continue;
+                }
+                let response = require_success(response)?;
+                let content_type = response
+                    .headers()
+                    .get(header::CONTENT_TYPE)
+                    .and_then(|value| value.to_str().ok())
+                    .filter(|value| value.starts_with("image/"))
+                    .ok_or(Error::Invalid("ФНС вернула неожиданный формат изображения"))?
+                    .to_owned();
+                let bytes = response.bytes().await.map_err(http_error)?;
+                records.push(metadata_record(
+                    "partnerImages",
+                    key,
+                    &format!("data:{content_type};base64,{}", STANDARD.encode(bytes)),
+                )?);
+            }
+        }
+        Ok(())
+    }
+
+    async fn archive_notifications(
+        &self,
+        session: &mut FnsSession,
+        records: &mut Vec<FnsRecord>,
+    ) -> Result<()> {
+        let mut offset = 0usize;
+        loop {
+            let path = format!("/api/v1/notification/list?limit={LIMIT}&offset={offset}");
+            let page: Notifications = require_success(self.request(session, &path, None).await?)?
+                .json()
+                .await
+                .map_err(http_error)?;
+            let keys = collect_named_records(records, "notifications", page.content)?;
+            records.push(metadata_record(
+                "notificationPageMetadata",
+                offset.to_string(),
+                &json!({"metadata": page.metadata, "keys": keys, "hasMore": page.has_more}),
+            )?);
+            if !page.has_more {
+                return Ok(());
+            }
+            let step = page
+                .metadata
+                .get("currentLimit")
+                .and_then(Value::as_u64)
+                .and_then(|limit| usize::try_from(limit).ok())
+                .unwrap_or(keys.len());
+            if step == 0 || keys.is_empty() {
+                return Err(Error::Invalid("Некорректная страница уведомлений ФНС"));
+            }
+            offset = offset
+                .checked_add(step)
+                .ok_or(Error::Invalid("Превышен размер истории уведомлений"))?;
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -98,6 +220,30 @@ impl FnsHttpReader {
 struct ReceiptPage {
     receipts: Vec<Box<RawValue>>,
     has_more: bool,
+    #[serde(default)]
+    brands: Vec<Box<RawValue>>,
+    #[serde(flatten)]
+    metadata: BTreeMap<String, Value>,
+}
+
+#[derive(Deserialize)]
+struct Partners {
+    partners: Vec<Partner>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Partner {
+    partner_code: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Notifications {
+    content: Vec<Box<RawValue>>,
+    has_more: bool,
+    #[serde(flatten)]
+    metadata: BTreeMap<String, Value>,
 }
 
 #[derive(Deserialize)]
@@ -121,9 +267,19 @@ impl FnsReader for FnsHttpReader {
         .json()
         .await
         .map_err(http_error)?;
+        let mut metadata = Vec::new();
+        let brand_ids = collect_named_records(&mut metadata, "brands", page.brands)?;
+        let keys = page
+            .receipts
+            .iter()
+            .map(|record| super::Archive::receipt_key(record))
+            .collect::<Result<Vec<_>>>()?;
+        metadata.push(metadata_record("receiptPageMetadata", offset.to_string(),
+            &json!({"metadata": page.metadata, "keys": keys, "brandIds": brand_ids, "hasMore": page.has_more}))?);
         Ok(FnsPage {
             receipts: page.receipts,
             has_more: page.has_more,
+            metadata,
         })
     }
 
@@ -162,6 +318,58 @@ impl FnsReader for FnsHttpReader {
         }
         Ok(Some(raw))
     }
+    async fn read_auxiliary(
+        &self,
+        session: &mut FnsSession,
+        cancel: &CancellationToken,
+    ) -> FnsAuxiliary {
+        let mut records = Vec::new();
+        let result = tokio::select! {
+            biased;
+            () = cancel.cancelled() => Err(Error::Cancelled),
+            result = self.archive_auxiliary(session, &mut records) => result,
+        };
+        FnsAuxiliary {
+            records,
+            error: result.err(),
+        }
+    }
+}
+
+fn collect_named_records(
+    records: &mut Vec<FnsRecord>,
+    kind: &'static str,
+    entries: Vec<Box<RawValue>>,
+) -> Result<Vec<String>> {
+    entries
+        .into_iter()
+        .map(|json| {
+            let value: Value = serde_json::from_str(json.get())?;
+            let key = match &value["id"] {
+                Value::String(id) if !id.is_empty() => id.clone(),
+                Value::Number(id) => id.to_string(),
+                _ => return Err(Error::Invalid("ФНС вернула запись без ID")),
+            };
+            records.push(FnsRecord {
+                kind,
+                key: key.clone(),
+                json,
+            });
+            Ok(key)
+        })
+        .collect()
+}
+
+fn metadata_record(
+    kind: &'static str,
+    key: String,
+    data: &impl serde::Serialize,
+) -> Result<FnsRecord> {
+    Ok(FnsRecord {
+        kind,
+        key,
+        json: serde_json::value::to_raw_value(data)?,
+    })
 }
 
 fn require_success(response: Response) -> Result<Response> {
