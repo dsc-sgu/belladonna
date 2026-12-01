@@ -105,3 +105,23 @@ belladonna reminders disable
 ```
 
 ID подключений возвращают команды добавления и `connections list`.
+
+## 6. Команды книги учёта
+
+Контракт предназначен для реализации книги. Команды принимают глобальные `--data-dir` и `--format`. Даты задаются как `YYYY-MM-DD`, суммы передаются в целых копейках. Входные JSON-файлы содержат ID, ожидаемую версию и данные соответствующей прикладной команды. Просмотр и подтверждение используют отдельные команды. [Фасад книги](09_APPLICATION_SYNC_PLATFORM.md#контракт-книги-учёта)
+
+| Команда | Результат |
+| --- | --- |
+| `ledger accounts configure --book ID --input FILE` / `ledger accounts map-bank --account ID --input FILE` | Сохранённый счёт с начальной проводкой либо сопоставление банковского счёта. |
+| `ledger transactions create --book ID --input FILE` | ID, версия и сбалансированные проводки ручной транзакции. |
+| `ledger periods reopen --book ID --period ID` | Открытый период; подтверждение ожидающей команды выполняется отдельно. |
+| `ledger payments post-saved --book ID --bank-account ID --input FILE` | Список проведённых операций и причины ожидания остальных. |
+| `ledger accounts start preview --account ID --input FILE` / `ledger accounts start apply --account ID --input FILE` | Границы, выбранные операции, прежний и пересчитанный остатки; подтверждение использует версию предпросмотра. |
+| `ledger payments allocate --payment ID --input FILE` | Версия, сумма к разнесению и учётная дата. В части файла есть `amount_minor`, `account_id` и `target` со значением `account_only`, `existing_expense` или `new_expense`. |
+| `ledger payments conflicts --book ID` / `ledger payments resolve --conflict ID --input FILE` | Кандидаты, источники, причины и версии; результат решения `accept_correction` или `keep_separate`. |
+| `ledger refunds suggest --payment ID --receipt ID` / `ledger refunds confirm --payment ID --input FILE` | Предлагаемые счета и суммы либо необходимость явного выбора; подтверждённые проводки возврата. |
+| `ledger transactions edit --id ID --input FILE` / `ledger transactions void --id ID --input FILE [--preview]` | Новая версия или эффект аннулирования и ID отменяющей записи. |
+| `ledger accounts archive --id ID` / `ledger expenses archive --id ID` | Прежний ID и архивный статус либо причины блокировки. |
+| `ledger report --book ID --from DATE --to DATE` | Итоги книги по счетам расходов, включая отрицательные расходы датой возврата. |
+
+Структурированная ошибка команды использует действующую оболочку JSON и содержит `code` и безопасные `details`. Например, для `closed_period` это `period_ids`, для `revision_conflict` — `current_revision`, для `account_archive_blocked` — `reasons`. Результат импорта с сохранённым расхождением доступен и в `sync status`. Сохранение импортированных фактов и решение о проведении видны отдельно.

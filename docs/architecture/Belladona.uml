@@ -274,6 +274,16 @@
           <ownedParameter name="id" type="_bell_r_value_103" xmi:id="_bell_r_application_subscribe_sync_id" xmi:type="uml:Parameter"/>
           <ownedParameter direction="return" type="_bell_r_gui_value_240" xmi:id="_bell_r_application_subscribe_sync_return" xmi:type="uml:Parameter"/>
         </ownedOperation>
+        <ownedOperation name="post_saved_payments" visibility="public" xmi:id="_bell_r_ledger_post_saved_payments" xmi:type="uml:Operation"/>
+        <ownedOperation name="preview_account_start" visibility="public" xmi:id="_bell_r_ledger_preview_account_start" xmi:type="uml:Operation"/>
+        <ownedOperation name="extend_account_start" visibility="public" xmi:id="_bell_r_ledger_extend_account_start" xmi:type="uml:Operation"/>
+        <ownedOperation name="resolve_payment_conflict" visibility="public" xmi:id="_bell_r_ledger_resolve_payment_conflict" xmi:type="uml:Operation"/>
+        <ownedOperation name="confirm_payment_allocation" visibility="public" xmi:id="_bell_r_ledger_confirm_payment_allocation" xmi:type="uml:Operation"/>
+        <ownedOperation name="confirm_refund" visibility="public" xmi:id="_bell_r_ledger_confirm_refund" xmi:type="uml:Operation"/>
+        <ownedOperation name="update_manual_transaction" visibility="public" xmi:id="_bell_r_ledger_update_manual_transaction" xmi:type="uml:Operation"/>
+        <ownedOperation name="void_manual_transaction" visibility="public" xmi:id="_bell_r_ledger_void_manual_transaction" xmi:type="uml:Operation"/>
+        <ownedOperation name="archive_ledger_account" visibility="public" xmi:id="_bell_r_ledger_archive_ledger_account" xmi:type="uml:Operation"/>
+        <ownedOperation name="archive_standalone_expense" visibility="public" xmi:id="_bell_r_ledger_archive_standalone_expense" xmi:type="uml:Operation"/>
       </packagedElement>
       <packagedElement name="SyncCoordinator" xmi:id="_bell_r_synccoordinator" xmi:type="uml:Class">
         <ownedAttribute name="active" type="_bell_r_activerun" xmi:id="_bell_r_synccoordinator_attr_0" xmi:type="uml:Property">
@@ -1345,6 +1355,15 @@
           <body>Результат приёма записи и внешние ID, когда назначение их присваивает.</body>
         </ownedComment>
       </packagedElement>
+      <packagedElement name="Валюта" xmi:id="_bell_t_currency" xmi:type="uml:DataType"/>
+      <packagedElement name="Статус учётного периода" xmi:id="_bell_t_accounting_period_state" xmi:type="uml:Enumeration">
+        <ownedLiteral name="Открыт" xmi:id="_bell_t_accounting_period_state_0" xmi:type="uml:EnumerationLiteral"/>
+        <ownedLiteral name="Закрыт" xmi:id="_bell_t_accounting_period_state_1" xmi:type="uml:EnumerationLiteral"/>
+      </packagedElement>
+      <packagedElement name="Сторона проводки" xmi:id="_bell_t_entry_side" xmi:type="uml:Enumeration">
+        <ownedLiteral name="Дебет" xmi:id="_bell_t_entry_side_0" xmi:type="uml:EnumerationLiteral"/>
+        <ownedLiteral name="Кредит" xmi:id="_bell_t_entry_side_1" xmi:type="uml:EnumerationLiteral"/>
+      </packagedElement>
     </packagedElement>
     <packagedElement name="Магазин" xmi:id="_bell_store" xmi:type="uml:Class">
       <ownedAttribute name="внутренний ID" xmi:id="_bell_store_id" xmi:type="uml:Property" type="_bell_t_id"/>
@@ -1381,6 +1400,9 @@
       </ownedAttribute>
       <ownedAttribute name="состояние детализации" xmi:id="_bell_receipt_detail" xmi:type="uml:Property" type="_bell_t_receipt_detail">
         </ownedAttribute>
+      <ownedAttribute name="безналичная сумма" xmi:id="_bell_receipt_electronic_amount" xmi:type="uml:Property" type="_bell_t_cents">
+        <lowerValue value="0" xmi:id="_bell_receipt_electronic_amount_lo" xmi:type="uml:LiteralInteger"/>
+      </ownedAttribute>
     </packagedElement>
     <packagedElement name="Трата" xmi:id="_bell_expense" xmi:type="uml:Class">
       <ownedAttribute name="внутренний ID" xmi:id="_bell_expense_id" xmi:type="uml:Property" type="_bell_t_id"/>
@@ -1427,9 +1449,9 @@
       <ownedAttribute name="дата" xmi:id="_bell_payment_date" xmi:type="uml:Property" type="_bell_t_date"/>
       <ownedAttribute name="сумма" xmi:id="_bell_payment_amount" xmi:type="uml:Property" type="_bell_t_cents"/>
       <ownedAttribute name="направление" xmi:id="_bell_payment_direction" xmi:type="uml:Property" type="_bell_t_money_direction"/>
-      <ownedAttribute name="счёт" xmi:id="_bell_payment_account" xmi:type="uml:Property">
-        <type href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#String" xmi:type="uml:PrimitiveType"/>
-        <lowerValue value="0" xmi:id="_bell_payment_account_lo" xmi:type="uml:LiteralInteger"/>
+      <ownedAttribute name="валюта" xmi:id="_bell_payment_currency" xmi:type="uml:Property" type="_bell_t_currency"/>
+      <ownedAttribute name="ID операции в пределах счёта" xmi:id="_bell_payment_bank_key" xmi:type="uml:Property" type="_bell_t_id">
+        <lowerValue value="0" xmi:id="_bell_payment_bank_key_lo" xmi:type="uml:LiteralInteger"/>
       </ownedAttribute>
     </packagedElement>
     <packagedElement name="Контрагент" xmi:id="_bell_counterparty" xmi:type="uml:Class">
@@ -1552,11 +1574,11 @@
     <ownedComment annotatedElement="_bell_receipt _bell_expense _bell_store" xmi:id="_bell_doc_expense_store" xmi:type="uml:Comment">
       <body>Позиция получает магазин через чек. Ручная трата может ссылаться на магазин напрямую.</body>
     </ownedComment>
-    <ownedComment annotatedElement="_bell_receipt _bell_expense _bell_payment _bell_match" xmi:id="_bell_doc_expense_report" xmi:type="uml:Comment">
-      <body>Чек сохраняет итог ФНС. Отчёт суммирует траты, учитывает возвраты и исключает повтор суммы платёжной операции. Перевод между своими счетами исключается из расходов, комиссия учитывается отдельно.</body>
+    <ownedComment annotatedElement="_bell_receipt _bell_expense _bell_match _bell_posting" xmi:id="_bell_doc_expense_report" xmi:type="uml:Comment">
+      <body>История покупок суммирует траты с учётом возвратов и подтверждённых соответствий. Бухгалтерский отчёт суммирует проведённые записи по счетам расходов, включая комиссии.</body>
     </ownedComment>
-    <ownedComment annotatedElement="_bell_payment" xmi:id="_bell_doc_banking_scope" xmi:type="uml:Comment">
-      <body>Платёжная операция предусмотрена для будущего банковского импорта. Чеки и ручные траты доступны без банковского источника.</body>
+    <ownedComment annotatedElement="_bell_payment _bell_receipt _bell_raw" xmi:id="_bell_doc_banking_scope" xmi:type="uml:Comment">
+      <body>Выписка подтверждает движение денег. Чек подтверждает назначение оплаты и уточняет состав покупки. Белладона сопоставляет записи по доступным признакам и сохраняет их происхождение.</body>
     </ownedComment>
     <ownedComment annotatedElement="_bell_schedule" xmi:id="_bell_doc_schedule_default" xmi:type="uml:Comment">
       <body>По умолчанию напоминание срабатывает раз в неделю. Отключение напоминаний сохраняет выражение cron.</body>
@@ -1607,16 +1629,6 @@
       </ownedEnd>
       <ownedEnd name="контрагент" association="_bell_rel_expense_counterparty" type="_bell_counterparty" xmi:id="_bell_rel_expense_counterparty_b" xmi:type="uml:Property">
         <lowerValue value="0" xmi:id="_bell_rel_expense_counterparty_b_lo" xmi:type="uml:LiteralInteger"/>
-      </ownedEnd>
-    </packagedElement>
-    <packagedElement name="подтверждает оплату" memberEnd="_bell_rel_payment_expense_a _bell_rel_payment_expense_b" xmi:id="_bell_rel_payment_expense" xmi:type="uml:Association">
-      <ownedEnd name="траты" association="_bell_rel_payment_expense" type="_bell_expense" xmi:id="_bell_rel_payment_expense_a" xmi:type="uml:Property">
-        <lowerValue value="0" xmi:id="_bell_rel_payment_expense_a_lo" xmi:type="uml:LiteralInteger"/>
-        <upperValue value="*" xmi:id="_bell_rel_payment_expense_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
-      </ownedEnd>
-      <ownedEnd name="платежи" association="_bell_rel_payment_expense" type="_bell_payment" xmi:id="_bell_rel_payment_expense_b" xmi:type="uml:Property">
-        <lowerValue value="0" xmi:id="_bell_rel_payment_expense_b_lo" xmi:type="uml:LiteralInteger"/>
-        <upperValue value="*" xmi:id="_bell_rel_payment_expense_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
       </ownedEnd>
     </packagedElement>
     <packagedElement name="получатель платежа" memberEnd="_bell_rel_payment_counterparty_a _bell_rel_payment_counterparty_b" xmi:id="_bell_rel_payment_counterparty" xmi:type="uml:Association">
@@ -1756,6 +1768,206 @@
         <generalization general="_bell_provider" xmi:id="_bell_driver_json_provider" xmi:type="uml:Generalization"/>
         <interfaceRealization client="_bell_driver_json" supplier="_bell_write" implementingClassifier="_bell_driver_json" contract="_bell_write" xmi:id="_bell_driver_json_write" xmi:type="uml:InterfaceRealization"/>
       </packagedElement>
+      <packagedElement name="Драйвер Т‑Банка" xmi:id="_bell_driver_tbank" xmi:type="uml:Class">
+        <generalization general="_bell_provider" xmi:id="_bell_driver_tbank_provider" xmi:type="uml:Generalization"/>
+        <interfaceRealization client="_bell_driver_tbank" supplier="_bell_read" implementingClassifier="_bell_driver_tbank" contract="_bell_read" xmi:id="_bell_driver_tbank_read" xmi:type="uml:InterfaceRealization"/>
+      </packagedElement>
+    </packagedElement>
+    <packagedElement name="Банковский счёт" xmi:id="_bell_bank_account" xmi:type="uml:Class">
+      <ownedAttribute name="ID счёта у провайдера" xmi:id="_bell_bank_account_key" xmi:type="uml:Property" type="_bell_t_id"/>
+    </packagedElement>
+    <packagedElement name="Распределение платежа" xmi:id="_bell_allocation" xmi:type="uml:Class">
+      <ownedAttribute name="сумма" xmi:id="_bell_allocation_amount" xmi:type="uml:Property" type="_bell_t_cents"/>
+      <ownedAttribute name="дата подтверждения" xmi:id="_bell_allocation_confirmed" xmi:type="uml:Property" type="_bell_t_date"/>
+      <ownedAttribute name="назначение" xmi:id="_bell_allocation_description" xmi:type="uml:Property">
+        <type href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#String" xmi:type="uml:PrimitiveType"/>
+        <lowerValue value="0" xmi:id="_bell_allocation_description_lo" xmi:type="uml:LiteralInteger"/>
+      </ownedAttribute>
+    </packagedElement>
+    <packagedElement name="Книга учёта" xmi:id="_bell_book" xmi:type="uml:Class">
+      <ownedAttribute name="валюта" xmi:id="_bell_book_currency" xmi:type="uml:Property" type="_bell_t_currency"/>
+    </packagedElement>
+    <packagedElement name="Счёт книги" xmi:id="_bell_ledger_account" xmi:type="uml:Class">
+      <ownedAttribute name="название" xmi:id="_bell_ledger_account_name" xmi:type="uml:Property">
+        <type href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#String" xmi:type="uml:PrimitiveType"/>
+      </ownedAttribute>
+      <ownedAttribute name="тип счёта" xmi:id="_bell_ledger_account_kind" xmi:type="uml:Property">
+        <type href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#String" xmi:type="uml:PrimitiveType"/>
+      </ownedAttribute>
+      <ownedAttribute name="валюта" xmi:id="_bell_ledger_account_currency" xmi:type="uml:Property" type="_bell_t_currency"/>
+      <ownedAttribute name="начало учёта" xmi:id="_bell_ledger_account_accounting_start" xmi:type="uml:Property" type="_bell_t_date">
+        <lowerValue value="0" xmi:id="_bell_ledger_account_accounting_start_lo" xmi:type="uml:LiteralInteger"/>
+      </ownedAttribute>
+      <ownedAttribute name="архивный" xmi:id="_bell_ledger_account_archived" xmi:type="uml:Property">
+        <type href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#Boolean" xmi:type="uml:PrimitiveType"/>
+      </ownedAttribute>
+    </packagedElement>
+    <packagedElement name="Сопоставление банковского счёта" xmi:id="_bell_bank_mapping" xmi:type="uml:Class"/>
+    <packagedElement name="Сопоставление категории трат" xmi:id="_bell_category_mapping" xmi:type="uml:Class"/>
+    <packagedElement name="Учётный период" xmi:id="_bell_accounting_period" xmi:type="uml:Class">
+      <ownedAttribute name="начало" xmi:id="_bell_accounting_period_start" xmi:type="uml:Property" type="_bell_t_date"/>
+      <ownedAttribute name="конец" xmi:id="_bell_accounting_period_end" xmi:type="uml:Property" type="_bell_t_date"/>
+      <ownedAttribute name="статус" xmi:id="_bell_accounting_period_state" xmi:type="uml:Property" type="_bell_t_accounting_period_state"/>
+    </packagedElement>
+    <packagedElement name="Бухгалтерская транзакция" xmi:id="_bell_transaction" xmi:type="uml:Class">
+      <ownedAttribute name="учётная дата" xmi:id="_bell_transaction_date" xmi:type="uml:Property" type="_bell_t_date"/>
+      <ownedAttribute name="описание" xmi:id="_bell_transaction_description" xmi:type="uml:Property">
+        <type href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#String" xmi:type="uml:PrimitiveType"/>
+      </ownedAttribute>
+      <ownedAttribute name="валюта" xmi:id="_bell_transaction_currency" xmi:type="uml:Property" type="_bell_t_currency"/>
+      <ownedAttribute name="версия" xmi:id="_bell_transaction_revision" xmi:type="uml:Property">
+        <type href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#Integer" xmi:type="uml:PrimitiveType"/>
+      </ownedAttribute>
+      <ownedAttribute name="аннулирует" xmi:id="_bell_transaction_reverses" xmi:type="uml:Property" type="_bell_t_id">
+        <lowerValue value="0" xmi:id="_bell_transaction_reverses_lo" xmi:type="uml:LiteralInteger"/>
+      </ownedAttribute>
+    </packagedElement>
+    <packagedElement name="Проводка" xmi:id="_bell_posting" xmi:type="uml:Class">
+      <ownedAttribute name="сумма" xmi:id="_bell_posting_amount" xmi:type="uml:Property" type="_bell_t_cents"/>
+      <ownedAttribute name="сторона" xmi:id="_bell_posting_side" xmi:type="uml:Property" type="_bell_t_entry_side"/>
+      <ownedAttribute name="сверена с выпиской" xmi:id="_bell_posting_reconciled" xmi:type="uml:Property">
+        <type href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#Boolean" xmi:type="uml:PrimitiveType"/>
+        <lowerValue value="0" xmi:id="_bell_posting_reconciled_lo" xmi:type="uml:LiteralInteger"/>
+      </ownedAttribute>
+    </packagedElement>
+    <ownedComment annotatedElement="_bell_driver_tbank _bell_bank_account _bell_payment" xmi:id="_bell_doc_banking_driver" xmi:type="uml:Comment">
+      <body>Драйвер банка поставляет нормализованные операции через обычное подключение. Для Т‑Банка OFX даёт проведённую сумму и FITID, а CSV дополняет запись. Ключ операции состоит из банковского счёта и устойчивого ID в пределах этого счёта.</body>
+    </ownedComment>
+    <ownedComment annotatedElement="_bell_allocation _bell_payment _bell_transaction _bell_accounting_period" xmi:id="_bell_doc_accounting_allocation" xmi:type="uml:Comment">
+      <body>Разнесение проводится датой оплаты. Дата подтверждения сохраняется отдельно. Для проведения или уточнения в закрытом периоде пользователь явно переоткрывает его. Разнесение сохраняет дату, сумму и результат сверки банковской проводки.</body>
+    </ownedComment>
+    <ownedComment annotatedElement="_bell_transaction _bell_posting _bell_ledger_account" xmi:id="_bell_doc_accounting_balance" xmi:type="uml:Comment">
+      <body>Книга сохраняет все проводки сбалансированной транзакции вместе. Счёт «Неразнесённые операции» хранит остаток платежа, для которого ещё не выбраны счета расходов.</body>
+    </ownedComment>
+    <packagedElement name="ведёт счёт" memberEnd="_bell_rel_bank_provider_account_a _bell_rel_bank_provider_account_b" xmi:id="_bell_rel_bank_provider_account" xmi:type="uml:Association">
+      <ownedEnd name="банк" association="_bell_rel_bank_provider_account" type="_bell_provider" xmi:id="_bell_rel_bank_provider_account_a" xmi:type="uml:Property"/>
+      <ownedEnd name="банковские счета" association="_bell_rel_bank_provider_account" type="_bell_bank_account" xmi:id="_bell_rel_bank_provider_account_b" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_bank_provider_account_b_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_bank_provider_account_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="движение денег" memberEnd="_bell_rel_bank_account_payment_a _bell_rel_bank_account_payment_b" xmi:id="_bell_rel_bank_account_payment" xmi:type="uml:Association">
+      <ownedEnd name="банковский счёт" association="_bell_rel_bank_account_payment" type="_bell_bank_account" xmi:id="_bell_rel_bank_account_payment_a" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_bank_account_payment_a_lo" xmi:type="uml:LiteralInteger"/>
+      </ownedEnd>
+      <ownedEnd name="операции" association="_bell_rel_bank_account_payment" type="_bell_payment" xmi:id="_bell_rel_bank_account_payment_b" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_bank_account_payment_b_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_bank_account_payment_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="основание" memberEnd="_bell_rel_payment_source_record_a _bell_rel_payment_source_record_b" xmi:id="_bell_rel_payment_source_record" xmi:type="uml:Association">
+      <ownedEnd name="операция" association="_bell_rel_payment_source_record" type="_bell_payment" xmi:id="_bell_rel_payment_source_record_a" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_payment_source_record_a_lo" xmi:type="uml:LiteralInteger"/>
+      </ownedEnd>
+      <ownedEnd name="исходные записи" association="_bell_rel_payment_source_record" type="_bell_raw" xmi:id="_bell_rel_payment_source_record_b" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_payment_source_record_b_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_payment_source_record_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="фискальные данные" memberEnd="_bell_rel_receipt_source_record_a _bell_rel_receipt_source_record_b" xmi:id="_bell_rel_receipt_source_record" xmi:type="uml:Association">
+      <ownedEnd name="чек" association="_bell_rel_receipt_source_record" type="_bell_receipt" xmi:id="_bell_rel_receipt_source_record_a" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_receipt_source_record_a_lo" xmi:type="uml:LiteralInteger"/>
+      </ownedEnd>
+      <ownedEnd name="исходные записи" association="_bell_rel_receipt_source_record" type="_bell_raw" xmi:id="_bell_rel_receipt_source_record_b" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_receipt_source_record_b_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_receipt_source_record_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="разбивка" memberEnd="_bell_rel_allocation_payment_a _bell_rel_allocation_payment_b" xmi:id="_bell_rel_allocation_payment" xmi:type="uml:Association">
+      <ownedEnd name="платёж" association="_bell_rel_allocation_payment" type="_bell_payment" xmi:id="_bell_rel_allocation_payment_a" xmi:type="uml:Property"/>
+      <ownedEnd name="части платежа" association="_bell_rel_allocation_payment" type="_bell_allocation" xmi:id="_bell_rel_allocation_payment_b" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_allocation_payment_b_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_allocation_payment_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="покрывает" memberEnd="_bell_rel_allocation_expense_a _bell_rel_allocation_expense_b" xmi:id="_bell_rel_allocation_expense" xmi:type="uml:Association">
+      <ownedEnd name="части оплаты" association="_bell_rel_allocation_expense" type="_bell_allocation" xmi:id="_bell_rel_allocation_expense_a" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_allocation_expense_a_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_allocation_expense_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+      <ownedEnd name="трата" association="_bell_rel_allocation_expense" type="_bell_expense" xmi:id="_bell_rel_allocation_expense_b" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_allocation_expense_b_lo" xmi:type="uml:LiteralInteger"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="отражает" memberEnd="_bell_rel_posting_allocation_a _bell_rel_posting_allocation_b" xmi:id="_bell_rel_posting_allocation" xmi:type="uml:Association">
+      <ownedEnd name="проводка расхода" association="_bell_rel_posting_allocation" type="_bell_posting" xmi:id="_bell_rel_posting_allocation_a" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_posting_allocation_a_lo" xmi:type="uml:LiteralInteger"/>
+      </ownedEnd>
+      <ownedEnd name="распределения" association="_bell_rel_posting_allocation" type="_bell_allocation" xmi:id="_bell_rel_posting_allocation_b" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_posting_allocation_b_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_posting_allocation_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="движение по счёту" memberEnd="_bell_rel_payment_posting_a _bell_rel_payment_posting_b" xmi:id="_bell_rel_payment_posting" xmi:type="uml:Association">
+      <ownedEnd name="платёжная операция" association="_bell_rel_payment_posting" type="_bell_payment" xmi:id="_bell_rel_payment_posting_a" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_payment_posting_a_lo" xmi:type="uml:LiteralInteger"/>
+      </ownedEnd>
+      <ownedEnd name="денежная проводка" association="_bell_rel_payment_posting" type="_bell_posting" xmi:id="_bell_rel_payment_posting_b" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_payment_posting_b_lo" xmi:type="uml:LiteralInteger"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="проводки" memberEnd="_bell_rel_transaction_posting_a _bell_rel_transaction_posting_b" xmi:id="_bell_rel_transaction_posting" xmi:type="uml:Association">
+      <ownedEnd name="транзакция" association="_bell_rel_transaction_posting" type="_bell_transaction" xmi:id="_bell_rel_transaction_posting_a" xmi:type="uml:Property"/>
+      <ownedEnd name="проводки" association="_bell_rel_transaction_posting" type="_bell_posting" xmi:id="_bell_rel_transaction_posting_b" xmi:type="uml:Property">
+        <lowerValue value="2" xmi:id="_bell_rel_transaction_posting_b_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_transaction_posting_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="по счёту" memberEnd="_bell_rel_posting_account_a _bell_rel_posting_account_b" xmi:id="_bell_rel_posting_account" xmi:type="uml:Association">
+      <ownedEnd name="проводки по счёту" association="_bell_rel_posting_account" type="_bell_posting" xmi:id="_bell_rel_posting_account_a" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_posting_account_a_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_posting_account_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+      <ownedEnd name="счёт книги" association="_bell_rel_posting_account" type="_bell_ledger_account" xmi:id="_bell_rel_posting_account_b" xmi:type="uml:Property"/>
+    </packagedElement>
+    <packagedElement name="внешний счёт" memberEnd="_bell_rel_bank_account_mapping_a _bell_rel_bank_account_mapping_b" xmi:id="_bell_rel_bank_account_mapping" xmi:type="uml:Association">
+      <ownedEnd name="банковский счёт" association="_bell_rel_bank_account_mapping" type="_bell_bank_account" xmi:id="_bell_rel_bank_account_mapping_a" xmi:type="uml:Property"/>
+      <ownedEnd name="сопоставления" association="_bell_rel_bank_account_mapping" type="_bell_bank_mapping" xmi:id="_bell_rel_bank_account_mapping_b" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_bank_account_mapping_b_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_bank_account_mapping_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="денежный счёт" memberEnd="_bell_rel_bank_mapping_ledger_account_a _bell_rel_bank_mapping_ledger_account_b" xmi:id="_bell_rel_bank_mapping_ledger_account" xmi:type="uml:Association">
+      <ownedEnd name="сопоставления" association="_bell_rel_bank_mapping_ledger_account" type="_bell_bank_mapping" xmi:id="_bell_rel_bank_mapping_ledger_account_a" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_bank_mapping_ledger_account_a_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_bank_mapping_ledger_account_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+      <ownedEnd name="счёт книги" association="_bell_rel_bank_mapping_ledger_account" type="_bell_ledger_account" xmi:id="_bell_rel_bank_mapping_ledger_account_b" xmi:type="uml:Property"/>
+    </packagedElement>
+    <packagedElement name="план счетов" memberEnd="_bell_rel_book_ledger_account_a _bell_rel_book_ledger_account_b" xmi:id="_bell_rel_book_ledger_account" xmi:type="uml:Association">
+      <ownedEnd name="книга" association="_bell_rel_book_ledger_account" type="_bell_book" xmi:id="_bell_rel_book_ledger_account_a" xmi:type="uml:Property"/>
+      <ownedEnd name="счета" association="_bell_rel_book_ledger_account" type="_bell_ledger_account" xmi:id="_bell_rel_book_ledger_account_b" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_book_ledger_account_b_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_book_ledger_account_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="журнал" memberEnd="_bell_rel_book_transaction_a _bell_rel_book_transaction_b" xmi:id="_bell_rel_book_transaction" xmi:type="uml:Association">
+      <ownedEnd name="книга" association="_bell_rel_book_transaction" type="_bell_book" xmi:id="_bell_rel_book_transaction_a" xmi:type="uml:Property"/>
+      <ownedEnd name="транзакции" association="_bell_rel_book_transaction" type="_bell_transaction" xmi:id="_bell_rel_book_transaction_b" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_book_transaction_b_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_book_transaction_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="периоды" memberEnd="_bell_rel_book_period_a _bell_rel_book_period_b" xmi:id="_bell_rel_book_period" xmi:type="uml:Association">
+      <ownedEnd name="книга" association="_bell_rel_book_period" type="_bell_book" xmi:id="_bell_rel_book_period_a" xmi:type="uml:Property"/>
+      <ownedEnd name="периоды" association="_bell_rel_book_period" type="_bell_accounting_period" xmi:id="_bell_rel_book_period_b" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_book_period_b_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_book_period_b_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement name="категория" memberEnd="_bell_rel_category_mapping_category_a _bell_rel_category_mapping_category_b" xmi:id="_bell_rel_category_mapping_category" xmi:type="uml:Association">
+      <ownedEnd name="сопоставления" association="_bell_rel_category_mapping_category" type="_bell_category_mapping" xmi:id="_bell_rel_category_mapping_category_a" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_category_mapping_category_a_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_category_mapping_category_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+      <ownedEnd name="категория" association="_bell_rel_category_mapping_category" type="_bell_category" xmi:id="_bell_rel_category_mapping_category_b" xmi:type="uml:Property"/>
+    </packagedElement>
+    <packagedElement name="счёт расходов" memberEnd="_bell_rel_category_mapping_ledger_account_a _bell_rel_category_mapping_ledger_account_b" xmi:id="_bell_rel_category_mapping_ledger_account" xmi:type="uml:Association">
+      <ownedEnd name="сопоставления" association="_bell_rel_category_mapping_ledger_account" type="_bell_category_mapping" xmi:id="_bell_rel_category_mapping_ledger_account_a" xmi:type="uml:Property">
+        <lowerValue value="0" xmi:id="_bell_rel_category_mapping_ledger_account_a_lo" xmi:type="uml:LiteralInteger"/>
+        <upperValue value="*" xmi:id="_bell_rel_category_mapping_ledger_account_a_hi" xmi:type="uml:LiteralUnlimitedNatural"/>
+      </ownedEnd>
+      <ownedEnd name="счёт расходов" association="_bell_rel_category_mapping_ledger_account" type="_bell_ledger_account" xmi:id="_bell_rel_category_mapping_ledger_account_b" xmi:type="uml:Property"/>
     </packagedElement>
   </packagedElement>
   <packagedElement name="Схема SQLite" xmi:id="_bell_db_schema" xmi:type="uml:Package">
@@ -4560,6 +4772,401 @@ DDL таблицы и индексы доступны в комментарии 
         <edge source="_bell_scenario_09_act_node_H" target="_bell_scenario_09_act_node_I" xmi:id="_bell_scenario_09_act_flow_11" xmi:type="uml:ControlFlow"/>
         <edge source="_bell_scenario_09_act_node_I" target="_bell_scenario_09_act_node_J" xmi:id="_bell_scenario_09_act_flow_12" xmi:type="uml:ControlFlow"/>
         <edge source="_bell_scenario_09_act_node_M_A" target="_bell_scenario_09_act_node_A" xmi:id="_bell_scenario_09_act_flow_13" xmi:type="uml:ControlFlow"/>
+      </ownedBehavior>
+    </packagedElement>
+    <packagedElement name="UC-11 · Разнести платёж по тратам" xmi:id="_bell_scenario_11" xmi:type="uml:UseCase">
+      <ownedBehavior name="Последовательность" xmi:id="_bell_scenario_11_seq" xmi:type="uml:Interaction">
+        <ownedAttribute name="Пользователь" type="_bell_use_case_behaviors_user" xmi:id="_bell_scenario_11_seq_actor" xmi:type="uml:Property"/>
+        <lifeline name="Пользователь" represents="_bell_scenario_11_seq_actor" xmi:id="_bell_scenario_11_seq_life_U" xmi:type="uml:Lifeline"/>
+        <lifeline name="Окно Белладоны" xmi:id="_bell_scenario_11_seq_life_G" xmi:type="uml:Lifeline"/>
+        <lifeline name="Прикладной слой" xmi:id="_bell_scenario_11_seq_life_A" xmi:type="uml:Lifeline"/>
+        <lifeline name="SQLite" xmi:id="_bell_scenario_11_seq_life_D" xmi:type="uml:Lifeline"/>
+        <fragment message="_bell_scenario_11_seq_msg_1" covered="_bell_scenario_11_seq_life_U" xmi:id="_bell_scenario_11_seq_msg_1_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_1" covered="_bell_scenario_11_seq_life_G" xmi:id="_bell_scenario_11_seq_msg_1_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_2" covered="_bell_scenario_11_seq_life_G" xmi:id="_bell_scenario_11_seq_msg_2_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_2" covered="_bell_scenario_11_seq_life_A" xmi:id="_bell_scenario_11_seq_msg_2_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_3" covered="_bell_scenario_11_seq_life_A" xmi:id="_bell_scenario_11_seq_msg_3_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_3" covered="_bell_scenario_11_seq_life_D" xmi:id="_bell_scenario_11_seq_msg_3_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_4" covered="_bell_scenario_11_seq_life_A" xmi:id="_bell_scenario_11_seq_msg_4_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_4" covered="_bell_scenario_11_seq_life_D" xmi:id="_bell_scenario_11_seq_msg_4_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_5" covered="_bell_scenario_11_seq_life_D" xmi:id="_bell_scenario_11_seq_msg_5_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_5" covered="_bell_scenario_11_seq_life_A" xmi:id="_bell_scenario_11_seq_msg_5_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_6" covered="_bell_scenario_11_seq_life_A" xmi:id="_bell_scenario_11_seq_msg_6_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_6" covered="_bell_scenario_11_seq_life_G" xmi:id="_bell_scenario_11_seq_msg_6_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_7" covered="_bell_scenario_11_seq_life_G" xmi:id="_bell_scenario_11_seq_msg_7_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_11_seq_msg_7" covered="_bell_scenario_11_seq_life_U" xmi:id="_bell_scenario_11_seq_msg_7_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <message name="Выбирает счёт и форму каждой части" messageSort="synchCall" sendEvent="_bell_scenario_11_seq_msg_1_send" receiveEvent="_bell_scenario_11_seq_msg_1_receive" xmi:id="_bell_scenario_11_seq_msg_1" xmi:type="uml:Message"/>
+        <message name="confirm_payment_allocation" messageSort="synchCall" sendEvent="_bell_scenario_11_seq_msg_2_send" receiveEvent="_bell_scenario_11_seq_msg_2_receive" xmi:id="_bell_scenario_11_seq_msg_2" xmi:type="uml:Message"/>
+        <message name="Загрузить актуальные данные" messageSort="synchCall" sendEvent="_bell_scenario_11_seq_msg_3_send" receiveEvent="_bell_scenario_11_seq_msg_3_receive" xmi:id="_bell_scenario_11_seq_msg_3" xmi:type="uml:Message"/>
+        <message name="Провести версию и проводки" messageSort="synchCall" sendEvent="_bell_scenario_11_seq_msg_4_send" receiveEvent="_bell_scenario_11_seq_msg_4_receive" xmi:id="_bell_scenario_11_seq_msg_4" xmi:type="uml:Message"/>
+        <message name="Вернуть подтверждённый результат" messageSort="reply" sendEvent="_bell_scenario_11_seq_msg_5_send" receiveEvent="_bell_scenario_11_seq_msg_5_receive" xmi:id="_bell_scenario_11_seq_msg_5" xmi:type="uml:Message"/>
+        <message name="Вернуть состояние и причины" messageSort="reply" sendEvent="_bell_scenario_11_seq_msg_6_send" receiveEvent="_bell_scenario_11_seq_msg_6_receive" xmi:id="_bell_scenario_11_seq_msg_6" xmi:type="uml:Message"/>
+        <message name="Показать итог" messageSort="reply" sendEvent="_bell_scenario_11_seq_msg_7_send" receiveEvent="_bell_scenario_11_seq_msg_7_receive" xmi:id="_bell_scenario_11_seq_msg_7" xmi:type="uml:Message"/>
+      </ownedBehavior>
+      <ownedBehavior name="Деятельность" xmi:id="_bell_scenario_11_act" xmi:type="uml:Activity">
+        <node xmi:id="_bell_scenario_11_act_s" xmi:type="uml:InitialNode"/>
+        <node name="Проверить сумму, версию и период" xmi:id="_bell_scenario_11_act_a" xmi:type="uml:OpaqueAction"/>
+        <node name="Проведение допустимо?" xmi:id="_bell_scenario_11_act_b" xmi:type="uml:DecisionNode"/>
+        <node name="Провести версию и проводки" xmi:id="_bell_scenario_11_act_c" xmi:type="uml:OpaqueAction"/>
+        <node name="Показать причину и сохранить черновик" xmi:id="_bell_scenario_11_act_d" xmi:type="uml:OpaqueAction"/>
+        <node xmi:id="_bell_scenario_11_act_t" xmi:type="uml:ActivityFinalNode"/>
+        <node xmi:id="_bell_scenario_11_act_f" xmi:type="uml:ActivityFinalNode"/>
+        <edge source="_bell_scenario_11_act_s" target="_bell_scenario_11_act_a" xmi:id="_bell_scenario_11_act_flow_1" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_11_act_a" target="_bell_scenario_11_act_b" xmi:id="_bell_scenario_11_act_flow_2" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_11_act_b" target="_bell_scenario_11_act_c" xmi:id="_bell_scenario_11_act_flow_3" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_11_act_flow_3_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Да</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_11_act_b" target="_bell_scenario_11_act_d" xmi:id="_bell_scenario_11_act_flow_4" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_11_act_flow_4_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Период закрыт или версия изменилась</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_11_act_c" target="_bell_scenario_11_act_t" xmi:id="_bell_scenario_11_act_flow_5" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_11_act_d" target="_bell_scenario_11_act_f" xmi:id="_bell_scenario_11_act_flow_6" xmi:type="uml:ControlFlow"/>
+      </ownedBehavior>
+    </packagedElement>
+    <packagedElement name="UC-15 · Подтвердить перевод между своими счетами" xmi:id="_bell_scenario_15" xmi:type="uml:UseCase">
+      <ownedBehavior name="Последовательность" xmi:id="_bell_scenario_15_seq" xmi:type="uml:Interaction">
+        <ownedAttribute name="Пользователь" type="_bell_use_case_behaviors_user" xmi:id="_bell_scenario_15_seq_actor" xmi:type="uml:Property"/>
+        <lifeline name="Пользователь" represents="_bell_scenario_15_seq_actor" xmi:id="_bell_scenario_15_seq_life_U" xmi:type="uml:Lifeline"/>
+        <lifeline name="Окно Белладоны" xmi:id="_bell_scenario_15_seq_life_G" xmi:type="uml:Lifeline"/>
+        <lifeline name="Прикладной слой" xmi:id="_bell_scenario_15_seq_life_A" xmi:type="uml:Lifeline"/>
+        <lifeline name="SQLite" xmi:id="_bell_scenario_15_seq_life_D" xmi:type="uml:Lifeline"/>
+        <fragment message="_bell_scenario_15_seq_msg_1" covered="_bell_scenario_15_seq_life_U" xmi:id="_bell_scenario_15_seq_msg_1_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_1" covered="_bell_scenario_15_seq_life_G" xmi:id="_bell_scenario_15_seq_msg_1_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_2" covered="_bell_scenario_15_seq_life_G" xmi:id="_bell_scenario_15_seq_msg_2_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_2" covered="_bell_scenario_15_seq_life_A" xmi:id="_bell_scenario_15_seq_msg_2_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_3" covered="_bell_scenario_15_seq_life_A" xmi:id="_bell_scenario_15_seq_msg_3_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_3" covered="_bell_scenario_15_seq_life_D" xmi:id="_bell_scenario_15_seq_msg_3_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_4" covered="_bell_scenario_15_seq_life_A" xmi:id="_bell_scenario_15_seq_msg_4_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_4" covered="_bell_scenario_15_seq_life_D" xmi:id="_bell_scenario_15_seq_msg_4_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_5" covered="_bell_scenario_15_seq_life_D" xmi:id="_bell_scenario_15_seq_msg_5_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_5" covered="_bell_scenario_15_seq_life_A" xmi:id="_bell_scenario_15_seq_msg_5_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_6" covered="_bell_scenario_15_seq_life_A" xmi:id="_bell_scenario_15_seq_msg_6_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_6" covered="_bell_scenario_15_seq_life_G" xmi:id="_bell_scenario_15_seq_msg_6_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_7" covered="_bell_scenario_15_seq_life_G" xmi:id="_bell_scenario_15_seq_msg_7_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_15_seq_msg_7" covered="_bell_scenario_15_seq_life_U" xmi:id="_bell_scenario_15_seq_msg_7_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <message name="Выбирает стороны и подтверждает перевод" messageSort="synchCall" sendEvent="_bell_scenario_15_seq_msg_1_send" receiveEvent="_bell_scenario_15_seq_msg_1_receive" xmi:id="_bell_scenario_15_seq_msg_1" xmi:type="uml:Message"/>
+        <message name="confirm_own_transfer" messageSort="synchCall" sendEvent="_bell_scenario_15_seq_msg_2_send" receiveEvent="_bell_scenario_15_seq_msg_2_receive" xmi:id="_bell_scenario_15_seq_msg_2" xmi:type="uml:Message"/>
+        <message name="Загрузить актуальные данные" messageSort="synchCall" sendEvent="_bell_scenario_15_seq_msg_3_send" receiveEvent="_bell_scenario_15_seq_msg_3_receive" xmi:id="_bell_scenario_15_seq_msg_3" xmi:type="uml:Message"/>
+        <message name="Свести согласованные проводки" messageSort="synchCall" sendEvent="_bell_scenario_15_seq_msg_4_send" receiveEvent="_bell_scenario_15_seq_msg_4_receive" xmi:id="_bell_scenario_15_seq_msg_4" xmi:type="uml:Message"/>
+        <message name="Вернуть подтверждённый результат" messageSort="reply" sendEvent="_bell_scenario_15_seq_msg_5_send" receiveEvent="_bell_scenario_15_seq_msg_5_receive" xmi:id="_bell_scenario_15_seq_msg_5" xmi:type="uml:Message"/>
+        <message name="Вернуть состояние и причины" messageSort="reply" sendEvent="_bell_scenario_15_seq_msg_6_send" receiveEvent="_bell_scenario_15_seq_msg_6_receive" xmi:id="_bell_scenario_15_seq_msg_6" xmi:type="uml:Message"/>
+        <message name="Показать итог" messageSort="reply" sendEvent="_bell_scenario_15_seq_msg_7_send" receiveEvent="_bell_scenario_15_seq_msg_7_receive" xmi:id="_bell_scenario_15_seq_msg_7" xmi:type="uml:Message"/>
+      </ownedBehavior>
+      <ownedBehavior name="Деятельность" xmi:id="_bell_scenario_15_act" xmi:type="uml:Activity">
+        <node xmi:id="_bell_scenario_15_act_s" xmi:type="uml:InitialNode"/>
+        <node name="Проверить стороны выписки и даты" xmi:id="_bell_scenario_15_act_a" xmi:type="uml:OpaqueAction"/>
+        <node name="Даты совпадают?" xmi:id="_bell_scenario_15_act_b" xmi:type="uml:DecisionNode"/>
+        <node name="Свести согласованные проводки" xmi:id="_bell_scenario_15_act_c" xmi:type="uml:OpaqueAction"/>
+        <node name="Оставить обе операции на рассмотрении" xmi:id="_bell_scenario_15_act_d" xmi:type="uml:OpaqueAction"/>
+        <node xmi:id="_bell_scenario_15_act_t" xmi:type="uml:ActivityFinalNode"/>
+        <node xmi:id="_bell_scenario_15_act_f" xmi:type="uml:ActivityFinalNode"/>
+        <edge source="_bell_scenario_15_act_s" target="_bell_scenario_15_act_a" xmi:id="_bell_scenario_15_act_flow_1" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_15_act_a" target="_bell_scenario_15_act_b" xmi:id="_bell_scenario_15_act_flow_2" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_15_act_b" target="_bell_scenario_15_act_c" xmi:id="_bell_scenario_15_act_flow_3" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_15_act_flow_3_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Да</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_15_act_b" target="_bell_scenario_15_act_d" xmi:id="_bell_scenario_15_act_flow_4" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_15_act_flow_4_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Разные даты</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_15_act_c" target="_bell_scenario_15_act_t" xmi:id="_bell_scenario_15_act_flow_5" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_15_act_d" target="_bell_scenario_15_act_f" xmi:id="_bell_scenario_15_act_flow_6" xmi:type="uml:ControlFlow"/>
+      </ownedBehavior>
+    </packagedElement>
+    <packagedElement name="UC-16 · Подтвердить возврат по банковскому зачислению" xmi:id="_bell_scenario_16" xmi:type="uml:UseCase">
+      <ownedBehavior name="Последовательность" xmi:id="_bell_scenario_16_seq" xmi:type="uml:Interaction">
+        <ownedAttribute name="Пользователь" type="_bell_use_case_behaviors_user" xmi:id="_bell_scenario_16_seq_actor" xmi:type="uml:Property"/>
+        <lifeline name="Пользователь" represents="_bell_scenario_16_seq_actor" xmi:id="_bell_scenario_16_seq_life_U" xmi:type="uml:Lifeline"/>
+        <lifeline name="Окно Белладоны" xmi:id="_bell_scenario_16_seq_life_G" xmi:type="uml:Lifeline"/>
+        <lifeline name="Прикладной слой" xmi:id="_bell_scenario_16_seq_life_A" xmi:type="uml:Lifeline"/>
+        <lifeline name="SQLite" xmi:id="_bell_scenario_16_seq_life_D" xmi:type="uml:Lifeline"/>
+        <fragment message="_bell_scenario_16_seq_msg_1" covered="_bell_scenario_16_seq_life_U" xmi:id="_bell_scenario_16_seq_msg_1_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_1" covered="_bell_scenario_16_seq_life_G" xmi:id="_bell_scenario_16_seq_msg_1_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_2" covered="_bell_scenario_16_seq_life_G" xmi:id="_bell_scenario_16_seq_msg_2_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_2" covered="_bell_scenario_16_seq_life_A" xmi:id="_bell_scenario_16_seq_msg_2_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_3" covered="_bell_scenario_16_seq_life_A" xmi:id="_bell_scenario_16_seq_msg_3_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_3" covered="_bell_scenario_16_seq_life_D" xmi:id="_bell_scenario_16_seq_msg_3_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_4" covered="_bell_scenario_16_seq_life_A" xmi:id="_bell_scenario_16_seq_msg_4_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_4" covered="_bell_scenario_16_seq_life_D" xmi:id="_bell_scenario_16_seq_msg_4_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_5" covered="_bell_scenario_16_seq_life_D" xmi:id="_bell_scenario_16_seq_msg_5_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_5" covered="_bell_scenario_16_seq_life_A" xmi:id="_bell_scenario_16_seq_msg_5_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_6" covered="_bell_scenario_16_seq_life_A" xmi:id="_bell_scenario_16_seq_msg_6_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_6" covered="_bell_scenario_16_seq_life_G" xmi:id="_bell_scenario_16_seq_msg_6_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_7" covered="_bell_scenario_16_seq_life_G" xmi:id="_bell_scenario_16_seq_msg_7_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_16_seq_msg_7" covered="_bell_scenario_16_seq_life_U" xmi:id="_bell_scenario_16_seq_msg_7_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <message name="Подтверждает сумму и счета возврата" messageSort="synchCall" sendEvent="_bell_scenario_16_seq_msg_1_send" receiveEvent="_bell_scenario_16_seq_msg_1_receive" xmi:id="_bell_scenario_16_seq_msg_1" xmi:type="uml:Message"/>
+        <message name="confirm_refund" messageSort="synchCall" sendEvent="_bell_scenario_16_seq_msg_2_send" receiveEvent="_bell_scenario_16_seq_msg_2_receive" xmi:id="_bell_scenario_16_seq_msg_2" xmi:type="uml:Message"/>
+        <message name="Загрузить актуальные данные" messageSort="synchCall" sendEvent="_bell_scenario_16_seq_msg_3_send" receiveEvent="_bell_scenario_16_seq_msg_3_receive" xmi:id="_bell_scenario_16_seq_msg_3" xmi:type="uml:Message"/>
+        <message name="Предложить исходные счета, подтвердить" messageSort="synchCall" sendEvent="_bell_scenario_16_seq_msg_4_send" receiveEvent="_bell_scenario_16_seq_msg_4_receive" xmi:id="_bell_scenario_16_seq_msg_4" xmi:type="uml:Message"/>
+        <message name="Вернуть подтверждённый результат" messageSort="reply" sendEvent="_bell_scenario_16_seq_msg_5_send" receiveEvent="_bell_scenario_16_seq_msg_5_receive" xmi:id="_bell_scenario_16_seq_msg_5" xmi:type="uml:Message"/>
+        <message name="Вернуть состояние и причины" messageSort="reply" sendEvent="_bell_scenario_16_seq_msg_6_send" receiveEvent="_bell_scenario_16_seq_msg_6_receive" xmi:id="_bell_scenario_16_seq_msg_6" xmi:type="uml:Message"/>
+        <message name="Показать итог" messageSort="reply" sendEvent="_bell_scenario_16_seq_msg_7_send" receiveEvent="_bell_scenario_16_seq_msg_7_receive" xmi:id="_bell_scenario_16_seq_msg_7" xmi:type="uml:Message"/>
+      </ownedBehavior>
+      <ownedBehavior name="Деятельность" xmi:id="_bell_scenario_16_act" xmi:type="uml:Activity">
+        <node xmi:id="_bell_scenario_16_act_s" xmi:type="uml:InitialNode"/>
+        <node name="Проверить зачисление и исходную покупку" xmi:id="_bell_scenario_16_act_a" xmi:type="uml:OpaqueAction"/>
+        <node name="Разбивка очевидна?" xmi:id="_bell_scenario_16_act_b" xmi:type="uml:DecisionNode"/>
+        <node name="Предложить исходные счета, подтвердить" xmi:id="_bell_scenario_16_act_c" xmi:type="uml:OpaqueAction"/>
+        <node name="Выбрать счета вручную и подтвердить" xmi:id="_bell_scenario_16_act_d" xmi:type="uml:OpaqueAction"/>
+        <node xmi:id="_bell_scenario_16_act_t" xmi:type="uml:ActivityFinalNode"/>
+        <node xmi:id="_bell_scenario_16_act_f" xmi:type="uml:ActivityFinalNode"/>
+        <edge source="_bell_scenario_16_act_s" target="_bell_scenario_16_act_a" xmi:id="_bell_scenario_16_act_flow_1" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_16_act_a" target="_bell_scenario_16_act_b" xmi:id="_bell_scenario_16_act_flow_2" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_16_act_b" target="_bell_scenario_16_act_c" xmi:id="_bell_scenario_16_act_flow_3" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_16_act_flow_3_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Да</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_16_act_b" target="_bell_scenario_16_act_d" xmi:id="_bell_scenario_16_act_flow_4" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_16_act_flow_4_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Нет или покупки нет</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_16_act_c" target="_bell_scenario_16_act_t" xmi:id="_bell_scenario_16_act_flow_5" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_16_act_d" target="_bell_scenario_16_act_f" xmi:id="_bell_scenario_16_act_flow_6" xmi:type="uml:ControlFlow"/>
+      </ownedBehavior>
+    </packagedElement>
+    <packagedElement name="UC-19 · Продлить историю счёта назад" xmi:id="_bell_scenario_19" xmi:type="uml:UseCase">
+      <ownedBehavior name="Последовательность" xmi:id="_bell_scenario_19_seq" xmi:type="uml:Interaction">
+        <ownedAttribute name="Пользователь" type="_bell_use_case_behaviors_user" xmi:id="_bell_scenario_19_seq_actor" xmi:type="uml:Property"/>
+        <lifeline name="Пользователь" represents="_bell_scenario_19_seq_actor" xmi:id="_bell_scenario_19_seq_life_U" xmi:type="uml:Lifeline"/>
+        <lifeline name="Окно Белладоны" xmi:id="_bell_scenario_19_seq_life_G" xmi:type="uml:Lifeline"/>
+        <lifeline name="Прикладной слой" xmi:id="_bell_scenario_19_seq_life_A" xmi:type="uml:Lifeline"/>
+        <lifeline name="SQLite" xmi:id="_bell_scenario_19_seq_life_D" xmi:type="uml:Lifeline"/>
+        <fragment message="_bell_scenario_19_seq_msg_1" covered="_bell_scenario_19_seq_life_U" xmi:id="_bell_scenario_19_seq_msg_1_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_1" covered="_bell_scenario_19_seq_life_G" xmi:id="_bell_scenario_19_seq_msg_1_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_2" covered="_bell_scenario_19_seq_life_G" xmi:id="_bell_scenario_19_seq_msg_2_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_2" covered="_bell_scenario_19_seq_life_A" xmi:id="_bell_scenario_19_seq_msg_2_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_3" covered="_bell_scenario_19_seq_life_A" xmi:id="_bell_scenario_19_seq_msg_3_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_3" covered="_bell_scenario_19_seq_life_D" xmi:id="_bell_scenario_19_seq_msg_3_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_4" covered="_bell_scenario_19_seq_life_A" xmi:id="_bell_scenario_19_seq_msg_4_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_4" covered="_bell_scenario_19_seq_life_D" xmi:id="_bell_scenario_19_seq_msg_4_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_5" covered="_bell_scenario_19_seq_life_D" xmi:id="_bell_scenario_19_seq_msg_5_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_5" covered="_bell_scenario_19_seq_life_A" xmi:id="_bell_scenario_19_seq_msg_5_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_6" covered="_bell_scenario_19_seq_life_A" xmi:id="_bell_scenario_19_seq_msg_6_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_6" covered="_bell_scenario_19_seq_life_G" xmi:id="_bell_scenario_19_seq_msg_6_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_7" covered="_bell_scenario_19_seq_life_G" xmi:id="_bell_scenario_19_seq_msg_7_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_19_seq_msg_7" covered="_bell_scenario_19_seq_life_U" xmi:id="_bell_scenario_19_seq_msg_7_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <message name="Подтверждает новый начальный остаток" messageSort="synchCall" sendEvent="_bell_scenario_19_seq_msg_1_send" receiveEvent="_bell_scenario_19_seq_msg_1_receive" xmi:id="_bell_scenario_19_seq_msg_1" xmi:type="uml:Message"/>
+        <message name="extend_account_start" messageSort="synchCall" sendEvent="_bell_scenario_19_seq_msg_2_send" receiveEvent="_bell_scenario_19_seq_msg_2_receive" xmi:id="_bell_scenario_19_seq_msg_2" xmi:type="uml:Message"/>
+        <message name="Загрузить актуальные данные" messageSort="synchCall" sendEvent="_bell_scenario_19_seq_msg_3_send" receiveEvent="_bell_scenario_19_seq_msg_3_receive" xmi:id="_bell_scenario_19_seq_msg_3" xmi:type="uml:Message"/>
+        <message name="Перенести начало и провести строки" messageSort="synchCall" sendEvent="_bell_scenario_19_seq_msg_4_send" receiveEvent="_bell_scenario_19_seq_msg_4_receive" xmi:id="_bell_scenario_19_seq_msg_4" xmi:type="uml:Message"/>
+        <message name="Вернуть подтверждённый результат" messageSort="reply" sendEvent="_bell_scenario_19_seq_msg_5_send" receiveEvent="_bell_scenario_19_seq_msg_5_receive" xmi:id="_bell_scenario_19_seq_msg_5" xmi:type="uml:Message"/>
+        <message name="Вернуть состояние и причины" messageSort="reply" sendEvent="_bell_scenario_19_seq_msg_6_send" receiveEvent="_bell_scenario_19_seq_msg_6_receive" xmi:id="_bell_scenario_19_seq_msg_6" xmi:type="uml:Message"/>
+        <message name="Показать итог" messageSort="reply" sendEvent="_bell_scenario_19_seq_msg_7_send" receiveEvent="_bell_scenario_19_seq_msg_7_receive" xmi:id="_bell_scenario_19_seq_msg_7" xmi:type="uml:Message"/>
+      </ownedBehavior>
+      <ownedBehavior name="Деятельность" xmi:id="_bell_scenario_19_act" xmi:type="uml:Activity">
+        <node xmi:id="_bell_scenario_19_act_s" xmi:type="uml:InitialNode"/>
+        <node name="Вычислить остаток и проверить периоды" xmi:id="_bell_scenario_19_act_a" xmi:type="uml:OpaqueAction"/>
+        <node name="Периоды открыты?" xmi:id="_bell_scenario_19_act_b" xmi:type="uml:DecisionNode"/>
+        <node name="Перенести начало и провести строки" xmi:id="_bell_scenario_19_act_c" xmi:type="uml:OpaqueAction"/>
+        <node name="Показать период для переоткрытия" xmi:id="_bell_scenario_19_act_d" xmi:type="uml:OpaqueAction"/>
+        <node xmi:id="_bell_scenario_19_act_t" xmi:type="uml:ActivityFinalNode"/>
+        <node xmi:id="_bell_scenario_19_act_f" xmi:type="uml:ActivityFinalNode"/>
+        <edge source="_bell_scenario_19_act_s" target="_bell_scenario_19_act_a" xmi:id="_bell_scenario_19_act_flow_1" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_19_act_a" target="_bell_scenario_19_act_b" xmi:id="_bell_scenario_19_act_flow_2" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_19_act_b" target="_bell_scenario_19_act_c" xmi:id="_bell_scenario_19_act_flow_3" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_19_act_flow_3_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Да</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_19_act_b" target="_bell_scenario_19_act_d" xmi:id="_bell_scenario_19_act_flow_4" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_19_act_flow_4_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Есть закрытый период</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_19_act_c" target="_bell_scenario_19_act_t" xmi:id="_bell_scenario_19_act_flow_5" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_19_act_d" target="_bell_scenario_19_act_f" xmi:id="_bell_scenario_19_act_flow_6" xmi:type="uml:ControlFlow"/>
+      </ownedBehavior>
+    </packagedElement>
+    <packagedElement name="UC-20 · Сопоставить проведённую вручную оплату с выпиской" xmi:id="_bell_scenario_20" xmi:type="uml:UseCase">
+      <ownedBehavior name="Последовательность" xmi:id="_bell_scenario_20_seq" xmi:type="uml:Interaction">
+        <ownedAttribute name="Пользователь" type="_bell_use_case_behaviors_user" xmi:id="_bell_scenario_20_seq_actor" xmi:type="uml:Property"/>
+        <lifeline name="Пользователь" represents="_bell_scenario_20_seq_actor" xmi:id="_bell_scenario_20_seq_life_U" xmi:type="uml:Lifeline"/>
+        <lifeline name="Окно Белладоны" xmi:id="_bell_scenario_20_seq_life_G" xmi:type="uml:Lifeline"/>
+        <lifeline name="Прикладной слой" xmi:id="_bell_scenario_20_seq_life_A" xmi:type="uml:Lifeline"/>
+        <lifeline name="SQLite" xmi:id="_bell_scenario_20_seq_life_D" xmi:type="uml:Lifeline"/>
+        <fragment message="_bell_scenario_20_seq_msg_1" covered="_bell_scenario_20_seq_life_U" xmi:id="_bell_scenario_20_seq_msg_1_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_1" covered="_bell_scenario_20_seq_life_G" xmi:id="_bell_scenario_20_seq_msg_1_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_2" covered="_bell_scenario_20_seq_life_G" xmi:id="_bell_scenario_20_seq_msg_2_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_2" covered="_bell_scenario_20_seq_life_A" xmi:id="_bell_scenario_20_seq_msg_2_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_3" covered="_bell_scenario_20_seq_life_A" xmi:id="_bell_scenario_20_seq_msg_3_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_3" covered="_bell_scenario_20_seq_life_D" xmi:id="_bell_scenario_20_seq_msg_3_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_4" covered="_bell_scenario_20_seq_life_A" xmi:id="_bell_scenario_20_seq_msg_4_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_4" covered="_bell_scenario_20_seq_life_D" xmi:id="_bell_scenario_20_seq_msg_4_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_5" covered="_bell_scenario_20_seq_life_D" xmi:id="_bell_scenario_20_seq_msg_5_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_5" covered="_bell_scenario_20_seq_life_A" xmi:id="_bell_scenario_20_seq_msg_5_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_6" covered="_bell_scenario_20_seq_life_A" xmi:id="_bell_scenario_20_seq_msg_6_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_6" covered="_bell_scenario_20_seq_life_G" xmi:id="_bell_scenario_20_seq_msg_6_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_7" covered="_bell_scenario_20_seq_life_G" xmi:id="_bell_scenario_20_seq_msg_7_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_20_seq_msg_7" covered="_bell_scenario_20_seq_life_U" xmi:id="_bell_scenario_20_seq_msg_7_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <message name="Загружает выписку" messageSort="synchCall" sendEvent="_bell_scenario_20_seq_msg_1_send" receiveEvent="_bell_scenario_20_seq_msg_1_receive" xmi:id="_bell_scenario_20_seq_msg_1" xmi:type="uml:Message"/>
+        <message name="apply_bank_batch" messageSort="synchCall" sendEvent="_bell_scenario_20_seq_msg_2_send" receiveEvent="_bell_scenario_20_seq_msg_2_receive" xmi:id="_bell_scenario_20_seq_msg_2" xmi:type="uml:Message"/>
+        <message name="Загрузить актуальные данные" messageSort="synchCall" sendEvent="_bell_scenario_20_seq_msg_3_send" receiveEvent="_bell_scenario_20_seq_msg_3_receive" xmi:id="_bell_scenario_20_seq_msg_3" xmi:type="uml:Message"/>
+        <message name="Связать, сохранить один расход" messageSort="synchCall" sendEvent="_bell_scenario_20_seq_msg_4_send" receiveEvent="_bell_scenario_20_seq_msg_4_receive" xmi:id="_bell_scenario_20_seq_msg_4" xmi:type="uml:Message"/>
+        <message name="Вернуть подтверждённый результат" messageSort="reply" sendEvent="_bell_scenario_20_seq_msg_5_send" receiveEvent="_bell_scenario_20_seq_msg_5_receive" xmi:id="_bell_scenario_20_seq_msg_5" xmi:type="uml:Message"/>
+        <message name="Вернуть состояние и причины" messageSort="reply" sendEvent="_bell_scenario_20_seq_msg_6_send" receiveEvent="_bell_scenario_20_seq_msg_6_receive" xmi:id="_bell_scenario_20_seq_msg_6" xmi:type="uml:Message"/>
+        <message name="Показать итог" messageSort="reply" sendEvent="_bell_scenario_20_seq_msg_7_send" receiveEvent="_bell_scenario_20_seq_msg_7_receive" xmi:id="_bell_scenario_20_seq_msg_7" xmi:type="uml:Message"/>
+      </ownedBehavior>
+      <ownedBehavior name="Деятельность" xmi:id="_bell_scenario_20_act" xmi:type="uml:Activity">
+        <node xmi:id="_bell_scenario_20_act_s" xmi:type="uml:InitialNode"/>
+        <node name="Сравнить оплату и кандидатов" xmi:id="_bell_scenario_20_act_a" xmi:type="uml:OpaqueAction"/>
+        <node name="Однозначное совпадение?" xmi:id="_bell_scenario_20_act_b" xmi:type="uml:DecisionNode"/>
+        <node name="Связать, сохранить один расход" xmi:id="_bell_scenario_20_act_c" xmi:type="uml:OpaqueAction"/>
+        <node name="Показать расхождение и принять решение" xmi:id="_bell_scenario_20_act_d" xmi:type="uml:OpaqueAction"/>
+        <node xmi:id="_bell_scenario_20_act_t" xmi:type="uml:ActivityFinalNode"/>
+        <node xmi:id="_bell_scenario_20_act_f" xmi:type="uml:ActivityFinalNode"/>
+        <edge source="_bell_scenario_20_act_s" target="_bell_scenario_20_act_a" xmi:id="_bell_scenario_20_act_flow_1" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_20_act_a" target="_bell_scenario_20_act_b" xmi:id="_bell_scenario_20_act_flow_2" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_20_act_b" target="_bell_scenario_20_act_c" xmi:id="_bell_scenario_20_act_flow_3" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_20_act_flow_3_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Да</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_20_act_b" target="_bell_scenario_20_act_d" xmi:id="_bell_scenario_20_act_flow_4" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_20_act_flow_4_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Есть расхождение</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_20_act_c" target="_bell_scenario_20_act_t" xmi:id="_bell_scenario_20_act_flow_5" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_20_act_d" target="_bell_scenario_20_act_f" xmi:id="_bell_scenario_20_act_flow_6" xmi:type="uml:ControlFlow"/>
+      </ownedBehavior>
+    </packagedElement>
+    <packagedElement name="UC-21 · Исправить транзакцию и архивировать записи" xmi:id="_bell_scenario_21" xmi:type="uml:UseCase">
+      <ownedBehavior name="Последовательность" xmi:id="_bell_scenario_21_seq" xmi:type="uml:Interaction">
+        <ownedAttribute name="Пользователь" type="_bell_use_case_behaviors_user" xmi:id="_bell_scenario_21_seq_actor" xmi:type="uml:Property"/>
+        <lifeline name="Пользователь" represents="_bell_scenario_21_seq_actor" xmi:id="_bell_scenario_21_seq_life_U" xmi:type="uml:Lifeline"/>
+        <lifeline name="Окно Белладоны" xmi:id="_bell_scenario_21_seq_life_G" xmi:type="uml:Lifeline"/>
+        <lifeline name="Прикладной слой" xmi:id="_bell_scenario_21_seq_life_A" xmi:type="uml:Lifeline"/>
+        <lifeline name="SQLite" xmi:id="_bell_scenario_21_seq_life_D" xmi:type="uml:Lifeline"/>
+        <fragment message="_bell_scenario_21_seq_msg_1" covered="_bell_scenario_21_seq_life_U" xmi:id="_bell_scenario_21_seq_msg_1_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_1" covered="_bell_scenario_21_seq_life_G" xmi:id="_bell_scenario_21_seq_msg_1_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_2" covered="_bell_scenario_21_seq_life_G" xmi:id="_bell_scenario_21_seq_msg_2_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_2" covered="_bell_scenario_21_seq_life_A" xmi:id="_bell_scenario_21_seq_msg_2_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_3" covered="_bell_scenario_21_seq_life_A" xmi:id="_bell_scenario_21_seq_msg_3_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_3" covered="_bell_scenario_21_seq_life_D" xmi:id="_bell_scenario_21_seq_msg_3_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_4" covered="_bell_scenario_21_seq_life_A" xmi:id="_bell_scenario_21_seq_msg_4_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_4" covered="_bell_scenario_21_seq_life_D" xmi:id="_bell_scenario_21_seq_msg_4_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_5" covered="_bell_scenario_21_seq_life_D" xmi:id="_bell_scenario_21_seq_msg_5_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_5" covered="_bell_scenario_21_seq_life_A" xmi:id="_bell_scenario_21_seq_msg_5_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_6" covered="_bell_scenario_21_seq_life_A" xmi:id="_bell_scenario_21_seq_msg_6_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_6" covered="_bell_scenario_21_seq_life_G" xmi:id="_bell_scenario_21_seq_msg_6_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_7" covered="_bell_scenario_21_seq_life_G" xmi:id="_bell_scenario_21_seq_msg_7_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_21_seq_msg_7" covered="_bell_scenario_21_seq_life_U" xmi:id="_bell_scenario_21_seq_msg_7_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <message name="Подтверждает исправление" messageSort="synchCall" sendEvent="_bell_scenario_21_seq_msg_1_send" receiveEvent="_bell_scenario_21_seq_msg_1_receive" xmi:id="_bell_scenario_21_seq_msg_1" xmi:type="uml:Message"/>
+        <message name="update_manual_transaction" messageSort="synchCall" sendEvent="_bell_scenario_21_seq_msg_2_send" receiveEvent="_bell_scenario_21_seq_msg_2_receive" xmi:id="_bell_scenario_21_seq_msg_2" xmi:type="uml:Message"/>
+        <message name="Загрузить актуальные данные" messageSort="synchCall" sendEvent="_bell_scenario_21_seq_msg_3_send" receiveEvent="_bell_scenario_21_seq_msg_3_receive" xmi:id="_bell_scenario_21_seq_msg_3" xmi:type="uml:Message"/>
+        <message name="Записать правку и историю" messageSort="synchCall" sendEvent="_bell_scenario_21_seq_msg_4_send" receiveEvent="_bell_scenario_21_seq_msg_4_receive" xmi:id="_bell_scenario_21_seq_msg_4" xmi:type="uml:Message"/>
+        <message name="Вернуть подтверждённый результат" messageSort="reply" sendEvent="_bell_scenario_21_seq_msg_5_send" receiveEvent="_bell_scenario_21_seq_msg_5_receive" xmi:id="_bell_scenario_21_seq_msg_5" xmi:type="uml:Message"/>
+        <message name="Вернуть состояние и причины" messageSort="reply" sendEvent="_bell_scenario_21_seq_msg_6_send" receiveEvent="_bell_scenario_21_seq_msg_6_receive" xmi:id="_bell_scenario_21_seq_msg_6" xmi:type="uml:Message"/>
+        <message name="Показать итог" messageSort="reply" sendEvent="_bell_scenario_21_seq_msg_7_send" receiveEvent="_bell_scenario_21_seq_msg_7_receive" xmi:id="_bell_scenario_21_seq_msg_7" xmi:type="uml:Message"/>
+      </ownedBehavior>
+      <ownedBehavior name="Деятельность" xmi:id="_bell_scenario_21_act" xmi:type="uml:Activity">
+        <node xmi:id="_bell_scenario_21_act_s" xmi:type="uml:InitialNode"/>
+        <node name="Проверить версию, период и действие" xmi:id="_bell_scenario_21_act_a" xmi:type="uml:OpaqueAction"/>
+        <node name="Изменение допустимо?" xmi:id="_bell_scenario_21_act_b" xmi:type="uml:DecisionNode"/>
+        <node name="Записать правку и историю" xmi:id="_bell_scenario_21_act_c" xmi:type="uml:OpaqueAction"/>
+        <node name="Показать причину блокировки" xmi:id="_bell_scenario_21_act_d" xmi:type="uml:OpaqueAction"/>
+        <node xmi:id="_bell_scenario_21_act_t" xmi:type="uml:ActivityFinalNode"/>
+        <node xmi:id="_bell_scenario_21_act_f" xmi:type="uml:ActivityFinalNode"/>
+        <edge source="_bell_scenario_21_act_s" target="_bell_scenario_21_act_a" xmi:id="_bell_scenario_21_act_flow_1" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_21_act_a" target="_bell_scenario_21_act_b" xmi:id="_bell_scenario_21_act_flow_2" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_21_act_b" target="_bell_scenario_21_act_c" xmi:id="_bell_scenario_21_act_flow_3" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_21_act_flow_3_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Да</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_21_act_b" target="_bell_scenario_21_act_d" xmi:id="_bell_scenario_21_act_flow_4" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_21_act_flow_4_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Нет</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_21_act_c" target="_bell_scenario_21_act_t" xmi:id="_bell_scenario_21_act_flow_5" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_21_act_d" target="_bell_scenario_21_act_f" xmi:id="_bell_scenario_21_act_flow_6" xmi:type="uml:ControlFlow"/>
+      </ownedBehavior>
+    </packagedElement>
+    <packagedElement name="UC-22 · Настроить обмен книгой с Anytype" xmi:id="_bell_scenario_22" xmi:type="uml:UseCase">
+      <ownedBehavior name="Последовательность" xmi:id="_bell_scenario_22_seq" xmi:type="uml:Interaction">
+        <ownedAttribute name="Пользователь" type="_bell_use_case_behaviors_user" xmi:id="_bell_scenario_22_seq_actor" xmi:type="uml:Property"/>
+        <lifeline name="Пользователь" represents="_bell_scenario_22_seq_actor" xmi:id="_bell_scenario_22_seq_life_U" xmi:type="uml:Lifeline"/>
+        <lifeline name="Окно Белладоны" xmi:id="_bell_scenario_22_seq_life_G" xmi:type="uml:Lifeline"/>
+        <lifeline name="Прикладной слой" xmi:id="_bell_scenario_22_seq_life_A" xmi:type="uml:Lifeline"/>
+        <lifeline name="SQLite" xmi:id="_bell_scenario_22_seq_life_D" xmi:type="uml:Lifeline"/>
+        <lifeline name="Anytype" xmi:id="_bell_scenario_22_seq_life_X" xmi:type="uml:Lifeline"/>
+        <fragment message="_bell_scenario_22_seq_msg_1" covered="_bell_scenario_22_seq_life_U" xmi:id="_bell_scenario_22_seq_msg_1_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_1" covered="_bell_scenario_22_seq_life_G" xmi:id="_bell_scenario_22_seq_msg_1_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_2" covered="_bell_scenario_22_seq_life_G" xmi:id="_bell_scenario_22_seq_msg_2_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_2" covered="_bell_scenario_22_seq_life_A" xmi:id="_bell_scenario_22_seq_msg_2_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_3" covered="_bell_scenario_22_seq_life_A" xmi:id="_bell_scenario_22_seq_msg_3_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_3" covered="_bell_scenario_22_seq_life_D" xmi:id="_bell_scenario_22_seq_msg_3_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_4" covered="_bell_scenario_22_seq_life_A" xmi:id="_bell_scenario_22_seq_msg_4_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_4" covered="_bell_scenario_22_seq_life_D" xmi:id="_bell_scenario_22_seq_msg_4_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_5" covered="_bell_scenario_22_seq_life_A" xmi:id="_bell_scenario_22_seq_msg_5_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_5" covered="_bell_scenario_22_seq_life_X" xmi:id="_bell_scenario_22_seq_msg_5_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_6" covered="_bell_scenario_22_seq_life_X" xmi:id="_bell_scenario_22_seq_msg_6_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_6" covered="_bell_scenario_22_seq_life_A" xmi:id="_bell_scenario_22_seq_msg_6_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_7" covered="_bell_scenario_22_seq_life_A" xmi:id="_bell_scenario_22_seq_msg_7_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_7" covered="_bell_scenario_22_seq_life_D" xmi:id="_bell_scenario_22_seq_msg_7_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_8" covered="_bell_scenario_22_seq_life_D" xmi:id="_bell_scenario_22_seq_msg_8_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_8" covered="_bell_scenario_22_seq_life_A" xmi:id="_bell_scenario_22_seq_msg_8_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_9" covered="_bell_scenario_22_seq_life_A" xmi:id="_bell_scenario_22_seq_msg_9_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_9" covered="_bell_scenario_22_seq_life_G" xmi:id="_bell_scenario_22_seq_msg_9_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_10" covered="_bell_scenario_22_seq_life_G" xmi:id="_bell_scenario_22_seq_msg_10_send" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <fragment message="_bell_scenario_22_seq_msg_10" covered="_bell_scenario_22_seq_life_U" xmi:id="_bell_scenario_22_seq_msg_10_receive" xmi:type="uml:MessageOccurrenceSpecification"/>
+        <message name="Сохраняет сопоставления и запускает обмен" messageSort="synchCall" sendEvent="_bell_scenario_22_seq_msg_1_send" receiveEvent="_bell_scenario_22_seq_msg_1_receive" xmi:id="_bell_scenario_22_seq_msg_1" xmi:type="uml:Message"/>
+        <message name="start_sync" messageSort="synchCall" sendEvent="_bell_scenario_22_seq_msg_2_send" receiveEvent="_bell_scenario_22_seq_msg_2_receive" xmi:id="_bell_scenario_22_seq_msg_2" xmi:type="uml:Message"/>
+        <message name="Загрузить актуальные данные" messageSort="synchCall" sendEvent="_bell_scenario_22_seq_msg_3_send" receiveEvent="_bell_scenario_22_seq_msg_3_receive" xmi:id="_bell_scenario_22_seq_msg_3" xmi:type="uml:Message"/>
+        <message name="Сохранить план отправки" messageSort="synchCall" sendEvent="_bell_scenario_22_seq_msg_4_send" receiveEvent="_bell_scenario_22_seq_msg_4_receive" xmi:id="_bell_scenario_22_seq_msg_4" xmi:type="uml:Message"/>
+        <message name="Опубликовать переносимые данные" messageSort="synchCall" sendEvent="_bell_scenario_22_seq_msg_5_send" receiveEvent="_bell_scenario_22_seq_msg_5_receive" xmi:id="_bell_scenario_22_seq_msg_5" xmi:type="uml:Message"/>
+        <message name="Вернуть ID и результаты" messageSort="reply" sendEvent="_bell_scenario_22_seq_msg_6_send" receiveEvent="_bell_scenario_22_seq_msg_6_receive" xmi:id="_bell_scenario_22_seq_msg_6" xmi:type="uml:Message"/>
+        <message name="Подтвердить привязки" messageSort="synchCall" sendEvent="_bell_scenario_22_seq_msg_7_send" receiveEvent="_bell_scenario_22_seq_msg_7_receive" xmi:id="_bell_scenario_22_seq_msg_7" xmi:type="uml:Message"/>
+        <message name="Вернуть подтверждённый результат" messageSort="reply" sendEvent="_bell_scenario_22_seq_msg_8_send" receiveEvent="_bell_scenario_22_seq_msg_8_receive" xmi:id="_bell_scenario_22_seq_msg_8" xmi:type="uml:Message"/>
+        <message name="Вернуть состояние и причины" messageSort="reply" sendEvent="_bell_scenario_22_seq_msg_9_send" receiveEvent="_bell_scenario_22_seq_msg_9_receive" xmi:id="_bell_scenario_22_seq_msg_9" xmi:type="uml:Message"/>
+        <message name="Показать итог" messageSort="reply" sendEvent="_bell_scenario_22_seq_msg_10_send" receiveEvent="_bell_scenario_22_seq_msg_10_receive" xmi:id="_bell_scenario_22_seq_msg_10" xmi:type="uml:Message"/>
+      </ownedBehavior>
+      <ownedBehavior name="Деятельность" xmi:id="_bell_scenario_22_act" xmi:type="uml:Activity">
+        <node xmi:id="_bell_scenario_22_act_s" xmi:type="uml:InitialNode"/>
+        <node name="Проверить типы, поля и ссылки" xmi:id="_bell_scenario_22_act_a" xmi:type="uml:OpaqueAction"/>
+        <node name="Набор переносим?" xmi:id="_bell_scenario_22_act_b" xmi:type="uml:DecisionNode"/>
+        <node name="Отправить данные, сохранить привязки" xmi:id="_bell_scenario_22_act_c" xmi:type="uml:OpaqueAction"/>
+        <node name="Пропустить набор, показать причину" xmi:id="_bell_scenario_22_act_d" xmi:type="uml:OpaqueAction"/>
+        <node xmi:id="_bell_scenario_22_act_t" xmi:type="uml:ActivityFinalNode"/>
+        <node xmi:id="_bell_scenario_22_act_f" xmi:type="uml:ActivityFinalNode"/>
+        <edge source="_bell_scenario_22_act_s" target="_bell_scenario_22_act_a" xmi:id="_bell_scenario_22_act_flow_1" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_22_act_a" target="_bell_scenario_22_act_b" xmi:id="_bell_scenario_22_act_flow_2" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_22_act_b" target="_bell_scenario_22_act_c" xmi:id="_bell_scenario_22_act_flow_3" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_22_act_flow_3_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Да</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_22_act_b" target="_bell_scenario_22_act_d" xmi:id="_bell_scenario_22_act_flow_4" xmi:type="uml:ControlFlow">
+          <guard xmi:id="_bell_scenario_22_act_flow_4_guard" xmi:type="uml:OpaqueExpression">
+            <language>Текст</language>
+            <body>Не хватает сопоставления</body>
+          </guard>
+        </edge>
+        <edge source="_bell_scenario_22_act_c" target="_bell_scenario_22_act_t" xmi:id="_bell_scenario_22_act_flow_5" xmi:type="uml:ControlFlow"/>
+        <edge source="_bell_scenario_22_act_d" target="_bell_scenario_22_act_f" xmi:id="_bell_scenario_22_act_flow_6" xmi:type="uml:ControlFlow"/>
       </ownedBehavior>
     </packagedElement>
   </packagedElement>

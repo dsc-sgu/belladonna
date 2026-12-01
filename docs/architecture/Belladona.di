@@ -79,6 +79,51 @@
     <availablePage xmi:id="_bell_scenario_09_act_diagram_page">
       <emfPageIdentifier href="Belladona.notation#_bell_scenario_09_act_diagram"/>
     </availablePage>
+    <availablePage xmi:id="_bell_accounting_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_accounting_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_11_seq_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_11_seq_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_11_act_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_11_act_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_15_seq_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_15_seq_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_15_act_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_15_act_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_16_seq_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_16_seq_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_16_act_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_16_act_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_19_seq_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_19_seq_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_19_act_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_19_act_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_20_seq_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_20_seq_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_20_act_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_20_act_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_21_seq_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_21_seq_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_21_act_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_21_act_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_22_seq_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_22_seq_diagram"/>
+    </availablePage>
+    <availablePage xmi:id="_bell_scenario_22_act_diagram_page">
+      <emfPageIdentifier href="Belladona.notation#_bell_scenario_22_act_diagram"/>
+    </availablePage>
   </pageList>
   <sashModel xmi:id="_layout" currentSelection="_folder">
     <windows xmi:id="_window">
@@ -118,6 +163,9 @@
         </children>
         <children>
           <emfPageIdentifier href="Belladona.notation#_bell_scenario_04_act_diagram"/>
+        </children>
+        <children xmi:id="_bell_accounting_tab">
+          <emfPageIdentifier href="Belladona.notation#_bell_accounting_diagram"/>
         </children>
       </children>
     </windows>
