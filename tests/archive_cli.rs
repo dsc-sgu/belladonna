@@ -220,3 +220,43 @@ fn an_archive_claiming_another_account_leaves_history_intact() {
     fixture.run(&["sync", "run"]);
     assert_eq!(fixture.published(), before);
 }
+
+#[test]
+fn a_receipt_without_detail_has_no_expenses() {
+    let fixture = Fixture::new();
+    let mut input = archive();
+    input["fiscalData"] = json!({});
+    fixture.import(&input);
+    fixture.run(&["sync", "run"]);
+    let snapshot = fixture.published();
+    assert_eq!(snapshot["receipts"][0]["reported_total_cents"], 25000);
+    assert_eq!(snapshot["receipts"][0]["item_total_cents"], Value::Null);
+    assert_eq!(snapshot["expenses"], json!([]));
+}
+
+#[test]
+fn details_arriving_later_extend_the_original_receipt() {
+    let fixture = Fixture::new();
+    let mut input = archive();
+    let detail = std::mem::replace(&mut input["fiscalData"], json!({}));
+    fixture.import(&input);
+    fixture.run(&["sync", "run"]);
+    let before = fixture.published();
+    let id = &before["receipts"][0]["id"];
+
+    input["fiscalData"] = detail;
+    assert_eq!(fixture.import(&input)["applied"], 1);
+    fixture.run(&["sync", "run"]);
+    let after = fixture.published();
+    assert_eq!(after["receipts"].as_array().unwrap().len(), 1);
+    assert_eq!(&after["receipts"][0]["id"], id);
+    assert_eq!(after["receipts"][0]["item_total_cents"], 25000);
+    assert_eq!(after["expenses"].as_array().unwrap().len(), 2);
+    assert!(
+        after["expenses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| &row["receipt_id"] == id)
+    );
+}

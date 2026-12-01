@@ -95,53 +95,53 @@ pub(crate) async fn insert_receipt(
     incoming: &IncomingReceipt<'_>,
 ) -> Result<bool> {
     let receipt = &incoming.receipt;
-    let previous: Option<(String, Option<String>)> = sqlx::query_as(
-        "SELECT s.payload_json, r.fiscal_json
-         FROM source_records s
-         JOIN entity_bindings b ON b.connection_id = s.connection_id AND b.external_id = s.record_key
-         JOIN receipts r ON r.id = b.entity_id
-         WHERE s.connection_id = ? AND s.record_kind = 'receipt_header'
-           AND s.record_key = ? AND b.external_type = 'receipt'
-         ORDER BY s.id DESC LIMIT 1"
-    ).bind(connection).bind(&receipt.key).fetch_optional(&mut **tx).await?;
-    if let Some((header, detail)) = previous
-        && header == incoming.header.get()
-        && detail.as_deref() == incoming.detail.map(RawValue::get)
+    let previous: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT b.entity_id, r.fiscal_json,
+                (SELECT payload_json FROM source_records s
+                 WHERE s.connection_id = b.connection_id AND s.record_kind = 'receipt_header'
+                   AND s.record_key = b.external_id ORDER BY s.observed_at DESC, s.id DESC LIMIT 1)
+         FROM entity_bindings b JOIN receipts r ON r.id = b.entity_id
+         WHERE b.connection_id = ? AND b.external_type = 'receipt' AND b.external_id = ?",
+    )
+    .bind(connection)
+    .bind(&receipt.key)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let raw_detail = incoming.detail.map(RawValue::get);
+    if let Some((_, stored_detail, header)) = &previous
+        && header.as_deref() == Some(incoming.header.get())
+        && (raw_detail.is_none() || stored_detail.as_deref() == raw_detail)
     {
         return Ok(false);
     }
-    let id = new_id();
-    sqlx::query("INSERT INTO entities(id, kind) VALUES (?, 'receipt')")
+    let id = previous
+        .as_ref()
+        .map_or_else(new_id, |(id, _, _)| id.clone());
+    if previous.is_none() {
+        sqlx::query("INSERT INTO entities(id, kind) VALUES (?, 'receipt')")
+            .bind(&id)
+            .execute(&mut **tx)
+            .await?;
+    }
+    if previous
+        .as_ref()
+        .is_none_or(|(_, detail, _)| detail.is_none())
+        || raw_detail.is_some()
+    {
+        save_receipt(tx, &id, incoming).await?;
+    }
+    if previous.is_none() {
+        sqlx::query(
+            "INSERT INTO entity_bindings(id, connection_id, external_type, external_id, entity_id)
+             VALUES (?, ?, 'receipt', ?, ?)",
+        )
+        .bind(new_id())
+        .bind(connection)
+        .bind(&receipt.key)
         .bind(&id)
         .execute(&mut **tx)
         .await?;
-    sqlx::query(
-        "INSERT INTO receipts(id, occurred_at, fiscal_operation, reported_total_cents,
-             item_total_cents, detail_state, fiscal_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(&id)
-    .bind(&receipt.occurred_at)
-    .bind(receipt.operation.map(FiscalOperation::as_str))
-    .bind(receipt.reported_total.get())
-    .bind(receipt.item_total()?.map(MoneyCents::get))
-    .bind(if incoming.detail.is_some() {
-        "available"
-    } else {
-        "missing"
-    })
-    .bind(incoming.detail.map(serde_json::value::RawValue::get))
-    .execute(&mut **tx)
-    .await?;
-    sqlx::query(
-        "INSERT INTO entity_bindings(id, connection_id, external_type, external_id, entity_id)
-         VALUES (?, ?, 'receipt', ?, ?)",
-    )
-    .bind(new_id())
-    .bind(connection)
-    .bind(&receipt.key)
-    .bind(&id)
-    .execute(&mut **tx)
-    .await?;
+    }
     record_source(
         tx,
         connection,
@@ -155,11 +155,49 @@ pub(crate) async fn insert_receipt(
         record_source(tx, connection, &id, "receipt_detail", &receipt.key, detail).await?;
     }
     record_change(tx, &id).await?;
+    save_positions(tx, &id, incoming).await?;
+    Ok(true)
+}
+
+async fn save_receipt(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: &str,
+    incoming: &IncomingReceipt<'_>,
+) -> Result<()> {
+    let receipt = &incoming.receipt;
+    sqlx::query(
+        "INSERT INTO receipts(id, occurred_at, fiscal_operation, reported_total_cents,
+             item_total_cents, detail_state, fiscal_json) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET occurred_at = excluded.occurred_at,
+             fiscal_operation = excluded.fiscal_operation, reported_total_cents = excluded.reported_total_cents,
+             item_total_cents = excluded.item_total_cents, detail_state = excluded.detail_state,
+             fiscal_json = excluded.fiscal_json"
+    ).bind(id).bind(&receipt.occurred_at).bind(receipt.operation.map(FiscalOperation::as_str))
+        .bind(receipt.reported_total.get()).bind(receipt.item_total()?.map(MoneyCents::get))
+        .bind(if incoming.detail.is_some() { "available" } else { "missing" })
+        .bind(incoming.detail.map(RawValue::get)).execute(&mut **tx).await?;
+    Ok(())
+}
+
+async fn save_positions(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: &str,
+    incoming: &IncomingReceipt<'_>,
+) -> Result<()> {
+    let receipt = &incoming.receipt;
     if let Some(items) = &receipt.detail {
         for (index, item) in items.iter().enumerate() {
-            let expense_id = new_id();
             let position =
                 i64::try_from(index + 1).map_err(|_| Error::Invalid("Слишком много позиций"))?;
+            let existing: Option<String> = sqlx::query_scalar(
+                "SELECT ex.id FROM expenses ex JOIN entities e ON e.id = ex.id
+                 WHERE ex.receipt_id = ? AND ex.receipt_position = ? AND e.archived_at IS NULL",
+            )
+            .bind(id)
+            .bind(position)
+            .fetch_optional(&mut **tx)
+            .await?;
+            let expense_id = existing.clone().unwrap_or_else(new_id);
             let amount = receipt.operation.map_or(item.amount, |operation| {
                 operation.expense_amount(item.amount)
             });
@@ -168,19 +206,23 @@ pub(crate) async fn insert_receipt(
                 .split('T')
                 .next()
                 .unwrap_or(&receipt.occurred_at);
-            sqlx::query("INSERT INTO entities(id, kind) VALUES (?, 'expense')")
-                .bind(&expense_id)
-                .execute(&mut **tx)
-                .await?;
+            if existing.is_none() {
+                sqlx::query("INSERT INTO entities(id, kind) VALUES (?, 'expense')")
+                    .bind(&expense_id)
+                    .execute(&mut **tx)
+                    .await?;
+            }
             sqlx::query(
                 "INSERT INTO expenses(id, origin_kind, title, expense_date, amount_cents, receipt_id, receipt_position)
-                 VALUES (?, 'receipt_item', ?, ?, ?, ?, ?)"
-            ).bind(&expense_id).bind(&item.title).bind(date).bind(amount.get()).bind(&id)
+                 VALUES (?, 'receipt_item', ?, ?, ?, ?, ?)
+                 ON CONFLICT(id) DO UPDATE SET title = excluded.title, expense_date = excluded.expense_date,
+                      amount_cents = excluded.amount_cents"
+            ).bind(&expense_id).bind(&item.title).bind(date).bind(amount.get()).bind(id)
                 .bind(position).execute(&mut **tx).await?;
             record_change(tx, &expense_id).await?;
         }
     }
-    Ok(true)
+    Ok(())
 }
 
 async fn record_source(
