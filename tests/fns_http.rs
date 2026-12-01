@@ -191,7 +191,7 @@ async fn detail(
     (
         StatusCode::OK,
         Json(
-            json!({"totalSum": "125", "operationType": "1", "items": [{"name": key, "sum": "125", "price": "125"}]}),
+            json!({"totalSum": 1.25, "operationType": "1", "items": [{"name": (key != "c").then_some(key), "sum": 1.25, "price": "1.25"}]}),
         ),
     )
 }
@@ -490,6 +490,13 @@ async fn each_run_reads_the_first_page_and_fetches_only_missing_receipt_details(
             .unwrap()
             .total_cents,
         375
+    );
+    let report = app.get_expense_report(None, None).await.unwrap();
+    assert!(
+        report
+            .expenses
+            .iter()
+            .any(|row| row.title == "Позиция без названия" && row.amount_cents == 125)
     );
     let fixture = fixture.lock().unwrap();
     assert_eq!(fixture.offsets, [0, 1, 2]);

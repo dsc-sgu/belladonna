@@ -69,7 +69,7 @@ struct Header {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Detail {
-    #[serde(default, deserialize_with = "optional_integer")]
+    #[serde(default, deserialize_with = "optional_amount")]
     total_sum: Option<i64>,
     #[serde(default, deserialize_with = "optional_integer")]
     operation_type: Option<u8>,
@@ -123,11 +123,11 @@ impl FiscalFields {
 
 #[derive(Deserialize)]
 struct Item {
-    name: String,
-    #[serde(deserialize_with = "integer")]
+    name: Option<String>,
+    #[serde(deserialize_with = "amount")]
     sum: i64,
     quantity: Option<Value>,
-    #[serde(default, deserialize_with = "optional_integer")]
+    #[serde(default, deserialize_with = "optional_amount")]
     price: Option<i64>,
 }
 
@@ -149,12 +149,36 @@ impl<T: std::str::FromStr> WireInteger<T> {
     }
 }
 
-fn integer<'de, D, T>(input: D) -> std::result::Result<T, D::Error>
+fn amount<'de, D>(input: D) -> std::result::Result<i64, D::Error>
 where
     D: serde::Deserializer<'de>,
-    T: Deserialize<'de> + std::str::FromStr,
 {
-    WireInteger::deserialize(input)?.parse()
+    amount_cents(Value::deserialize(input)?)
+}
+
+fn optional_amount<'de, D>(input: D) -> std::result::Result<Option<i64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<Value>::deserialize(input)?
+        .map(amount_cents)
+        .transpose()
+}
+
+fn amount_cents<E: serde::de::Error>(value: Value) -> std::result::Result<i64, E> {
+    let text = match value {
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => text,
+        _ => return Err(E::custom("ожидалась денежная сумма")),
+    };
+    // The FNS API returns decimal rubles. Older archives and clients can supply integer kopecks.
+    if text.contains('.') {
+        return MoneyCents::rubles(&text)
+            .map(MoneyCents::get)
+            .map_err(|_| E::custom("ожидалась сумма в рублях с точностью до копейки"));
+    }
+    text.parse()
+        .map_err(|_| E::custom("ожидалась сумма в целых копейках"))
 }
 
 fn optional_integer<'de, D, T>(input: D) -> std::result::Result<Option<T>, D::Error>
@@ -298,7 +322,10 @@ impl Archive {
                         .into_iter()
                         .map(|item| {
                             Ok(ReceiptItem {
-                                title: item.name,
+                                title: item
+                                    .name
+                                    .filter(|name| !name.trim().is_empty())
+                                    .unwrap_or_else(|| "Позиция без названия".into()),
                                 amount: MoneyCents::nonnegative(item.sum)?,
                                 quantity: item.quantity.map(quantity_decimal).transpose()?,
                                 price: item.price.map(MoneyCents::nonnegative).transpose()?,
