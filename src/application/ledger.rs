@@ -106,6 +106,34 @@ impl Application {
         self.store.configure_account(draft).await
     }
 
+    /// Closes an inclusive accounting period in the book.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid range, an overlapping period or failed write.
+    pub async fn close_accounting_period(
+        &self,
+        book: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<String> {
+        check_date(from)?;
+        check_date(to)?;
+        if from > to {
+            return Err(Error::Invalid(
+                "Начало периода должно предшествовать его концу",
+            ));
+        }
+        self.store.close_accounting_period(book, from, to).await
+    }
+
+    /// Reopens the selected accounting period for new writings.
+    ///
+    /// # Errors
+    /// Returns an error if the period is outside the book or storage fails.
+    pub async fn reopen_accounting_period(&self, book: &str, period: &str) -> Result<()> {
+        self.store.reopen_accounting_period(book, period).await
+    }
+
     /// Reads the normal-side balance through the supplied date inclusively.
     ///
     /// # Errors

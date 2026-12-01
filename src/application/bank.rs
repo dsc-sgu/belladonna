@@ -1,6 +1,6 @@
-use super::{Application, fns::SourceFailure, sync::SelectedConnection};
+use super::{Application, fns::SourceFailure, ledger::check_date, sync::SelectedConnection};
 use crate::{Error, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
@@ -13,6 +13,48 @@ pub struct BankEntryView {
     pub currency_code: String,
     pub signed_amount_minor: i64,
     pub counterparty_name: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtendAccountHistoryDraft {
+    pub command_id: String,
+    pub expected_starts_on: String,
+    pub starts_on: String,
+    pub bank_entry_ids: Vec<String>,
+}
+
+impl ExtendAccountHistoryDraft {
+    fn validate(&self) -> Result<()> {
+        check_date(&self.expected_starts_on)?;
+        check_date(&self.starts_on)?;
+        if self.starts_on >= self.expected_starts_on || self.command_id.trim().is_empty() {
+            return Err(Error::Invalid(
+                "Укажите более раннюю дату начала и идентификатор команды",
+            ));
+        }
+        let unique: std::collections::BTreeSet<_> = self.bank_entry_ids.iter().collect();
+        if unique.len() != self.bank_entry_ids.len() || unique.is_empty() {
+            return Err(Error::Invalid("Выберите неповторяющиеся строки выписки"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct AccountHistoryPreview {
+    pub previous_opening_minor: i64,
+    pub new_opening_minor: i64,
+    pub closed_period_ids: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct AccountHistoryExtension {
+    pub preview: AccountHistoryPreview,
+    pub previous_opening_transaction_id: Option<String>,
+    pub opening_transaction_id: Option<String>,
+    pub opening_reversal_id: Option<String>,
+    pub bank_transaction_ids: Vec<String>,
 }
 
 impl Application {
@@ -65,6 +107,34 @@ impl Application {
         entries: &[String],
     ) -> Result<Vec<String>> {
         self.store.post_saved_bank_entries(book, entries).await
+    }
+
+    /// Computes the opening balance after including the selected early statement entries.
+    ///
+    /// # Errors
+    /// Returns an error when the request is stale or the entries cannot be used.
+    pub async fn preview_account_history_extension(
+        &self,
+        account: &str,
+        draft: &ExtendAccountHistoryDraft,
+    ) -> Result<AccountHistoryPreview> {
+        draft.validate()?;
+        self.store
+            .preview_account_history_extension(account, draft)
+            .await
+    }
+
+    /// Extends the monetary account history and posts the chosen early entries in one commit.
+    ///
+    /// # Errors
+    /// Returns an error for a stale request, closed periods, invalid entries or failed write.
+    pub async fn extend_account_history(
+        &self,
+        account: &str,
+        draft: &ExtendAccountHistoryDraft,
+    ) -> Result<AccountHistoryExtension> {
+        draft.validate()?;
+        self.store.extend_account_history(account, draft).await
     }
 
     pub(super) async fn read_ofx(

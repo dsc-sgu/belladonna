@@ -54,6 +54,8 @@ pub enum Error {
     },
     #[error("Идентификатор команды уже использован для другого действия")]
     CommandIdConflict,
+    #[error("Операция затрагивает закрытые периоды книги")]
+    ClosedPeriods(Vec<String>),
     #[error("Не удалось выполнить операцию с данными")]
     Database(#[from] sqlx::Error),
     #[error("Не удалось применить миграции")]
@@ -100,7 +102,8 @@ impl Error {
             | Self::DuplicateAccount(_)
             | Self::RevisionConflict { .. }
             | Self::AllocationLimit { .. }
-            | Self::CommandIdConflict => 2,
+            | Self::CommandIdConflict
+            | Self::ClosedPeriods(_) => 2,
             Self::SyncBusy(_) => 4,
             _ => 1,
         }
@@ -118,6 +121,7 @@ impl Error {
                 obligation: false, ..
             } => "allocation_exceeds_payment",
             Self::CommandIdConflict => "command_id_conflict",
+            Self::ClosedPeriods(_) => "closed_accounting_periods",
             Self::ProviderStatus { .. } | Self::Http { .. } => "provider_error",
             Self::Browser(_) => "browser_authentication_error",
             Self::AccountMismatch => "account_mismatch",
@@ -162,6 +166,7 @@ impl Error {
                 json!({ (key): entity_id, "available_minor": available_minor,
                     "requested_minor": requested_minor, "currency_code": currency_code })
             }
+            Self::ClosedPeriods(ids) => json!({"period_ids": ids}),
             Self::SyncBusy(Some(id)) => json!({"run_id": id}),
             Self::FnsDetailDiagnostics(reports) => json!({"fns_details": reports}),
             _ => json!({}),

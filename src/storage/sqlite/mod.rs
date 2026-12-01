@@ -1,3 +1,4 @@
+mod account_history;
 mod anytype;
 mod anytype_import;
 mod bank;

@@ -4,7 +4,9 @@ pub use crate::platform::desktop::{DesktopNotifier, open_window};
 #[cfg(target_os = "windows")]
 pub use crate::platform::desktop_windows::activate as activate_notification;
 mod bank;
-pub use bank::BankEntryView;
+pub use bank::{
+    AccountHistoryExtension, AccountHistoryPreview, BankEntryView, ExtendAccountHistoryDraft,
+};
 mod evidence;
 pub use evidence::{
     DocumentSourceView, ReceiptDocumentView, ReceiptItemView, ReceiptSettlementView,

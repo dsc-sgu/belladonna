@@ -38,46 +38,77 @@ impl SqliteStore {
         .bind(&draft.starts_on)
         .execute(&mut *tx)
         .await?;
-        if let Some(balance) = draft.opening_minor.filter(|balance| *balance != 0) {
-            let opening = opening_account(&mut tx, &draft.book_id).await?;
-            let amount = balance
-                .checked_abs()
-                .ok_or(Error::Invalid("Переполнение начального остатка"))?;
-            let side = if balance.is_positive() {
-                draft.account_type.normal_side()
-            } else {
-                draft.account_type.normal_side().opposite()
-            };
-            let postings = [
-                PostingDraft {
-                    account_id: id.clone(),
-                    side,
-                    amount_minor: amount,
-                },
-                PostingDraft {
-                    account_id: opening,
-                    side: side.opposite(),
-                    amount_minor: amount,
-                },
-            ];
-            let transaction_id = post_transaction(
-                &mut tx,
-                &draft.book_id,
-                &draft.starts_on,
-                "opening_balance",
-                "Начальный остаток",
-                &postings,
-            )
+        let opening = post_opening_balance(
+            &mut tx,
+            &draft.book_id,
+            &id,
+            &draft.starts_on,
+            draft.account_type,
+            draft.opening_minor.unwrap_or(0),
+            "Начальный остаток",
+        )
+        .await?;
+        sqlx::query("UPDATE ledger_accounts SET opening_transaction_id = ? WHERE id = ?")
+            .bind(opening)
+            .bind(&id)
+            .execute(&mut *tx)
             .await?;
-            sqlx::query("UPDATE ledger_accounts SET opening_transaction_id = ? WHERE id = ?")
-                .bind(transaction_id)
-                .bind(&id)
-                .execute(&mut *tx)
-                .await?;
-        }
         let account = sqlx::query_as(ACCOUNT).bind(id).fetch_one(&mut *tx).await?;
         tx.commit().await?;
         Ok(account)
+    }
+
+    pub(crate) async fn close_accounting_period(
+        &self,
+        book: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<String> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        check_book(&mut tx, book).await?;
+        let overlap: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM accounting_periods WHERE book_id = ?
+               AND starts_on <= ? AND ends_on >= ? AND (starts_on <> ? OR ends_on <> ?))",
+        )
+        .bind(book)
+        .bind(to)
+        .bind(from)
+        .bind(from)
+        .bind(to)
+        .fetch_one(&mut *tx)
+        .await?;
+        if overlap {
+            return Err(Error::Invalid(
+                "Период пересекается с другим учётным периодом",
+            ));
+        }
+        let id = sqlx::query_scalar(
+            "INSERT INTO accounting_periods(id, book_id, starts_on, ends_on, status)
+             VALUES (?, ?, ?, ?, 'closed') ON CONFLICT(book_id, starts_on)
+             DO UPDATE SET status = 'closed' RETURNING id",
+        )
+        .bind(new_id())
+        .bind(book)
+        .bind(from)
+        .bind(to)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
+    pub(crate) async fn reopen_accounting_period(&self, book: &str, period: &str) -> Result<()> {
+        let result = sqlx::query(
+            "UPDATE accounting_periods SET status = 'open' WHERE book_id = ? AND id = ?",
+        )
+        .bind(book)
+        .bind(period)
+        .execute(&self.pool)
+        .await?;
+        if result.rows_affected() != 1 {
+            return Err(Error::Invalid("Период не найден в этой книге"));
+        }
+        Ok(())
     }
 
     pub(crate) async fn account_balance(&self, account_id: &str, through: &str) -> Result<i64> {
@@ -216,6 +247,61 @@ async fn opening_account(db: &mut SqliteConnection, book_id: &str) -> Result<Str
     .await?)
 }
 
+pub(super) async fn closed_period_ids(
+    db: &mut SqliteConnection,
+    book: &str,
+    from: &str,
+    to: &str,
+) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM accounting_periods WHERE book_id = ? AND status = 'closed'
+           AND starts_on <= ? AND ends_on >= ? ORDER BY starts_on",
+    )
+    .bind(book)
+    .bind(to)
+    .bind(from)
+    .fetch_all(db)
+    .await?)
+}
+
+pub(super) async fn post_opening_balance(
+    db: &mut SqliteConnection,
+    book: &str,
+    account: &str,
+    date: &str,
+    account_type: AccountType,
+    balance: i64,
+    description: &str,
+) -> Result<Option<String>> {
+    if balance == 0 {
+        return Ok(None);
+    }
+    let amount = balance
+        .checked_abs()
+        .ok_or(Error::Invalid("Переполнение начального остатка"))?;
+    let opening = opening_account(db, book).await?;
+    let side = if balance.is_positive() {
+        account_type.normal_side()
+    } else {
+        account_type.normal_side().opposite()
+    };
+    let postings = [
+        PostingDraft {
+            account_id: account.to_owned(),
+            side,
+            amount_minor: amount,
+        },
+        PostingDraft {
+            account_id: opening,
+            side: side.opposite(),
+            amount_minor: amount,
+        },
+    ];
+    post_transaction(db, book, date, "opening_balance", description, &postings)
+        .await
+        .map(Some)
+}
+
 pub(super) async fn post_transaction(
     db: &mut SqliteConnection,
     book: &str,
@@ -225,6 +311,10 @@ pub(super) async fn post_transaction(
     postings: &[PostingDraft],
 ) -> Result<String> {
     validate_postings(postings)?;
+    let periods = closed_period_ids(db, book, date, date).await?;
+    if !periods.is_empty() {
+        return Err(Error::ClosedPeriods(periods));
+    }
     for posting in postings {
         let valid: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM ledger_accounts WHERE id = ? AND book_id = ?

@@ -112,7 +112,11 @@ impl SqliteStore {
     }
 }
 
-async fn post_bank_entry(db: &mut SqliteConnection, book: &str, entry: &str) -> Result<String> {
+pub(super) async fn post_bank_entry(
+    db: &mut SqliteConnection,
+    book: &str,
+    entry: &str,
+) -> Result<String> {
     let posted = sqlx::query_scalar(
         "SELECT p.transaction_id FROM bank_posting_links l JOIN postings p ON p.id = l.posting_id
          WHERE l.book_id = ? AND l.bank_entry_id = ?",
@@ -124,20 +128,7 @@ async fn post_bank_entry(db: &mut SqliteConnection, book: &str, entry: &str) -> 
     if let Some(id) = posted {
         return Ok(id);
     }
-    let movement: BankMovement = sqlx::query_as(
-        "SELECT m.ledger_account_id, e.accounting_date, e.currency_code, e.signed_amount_minor,
-                e.counterparty_name
-         FROM bank_entries e JOIN bank_account_mappings m
-           ON m.bank_account_id = e.bank_account_id AND m.currency_code = e.currency_code
-         WHERE e.id = ? AND m.book_id = ?",
-    )
-    .bind(entry)
-    .bind(book)
-    .fetch_optional(&mut *db)
-    .await?
-    .ok_or(Error::Invalid(
-        "Строка выписки не найдена или её счёт и валюта не сопоставлены",
-    ))?;
+    let movement = bank_movement(db, book, entry).await?;
     let amount = movement
         .signed_amount_minor
         .checked_abs()
@@ -193,12 +184,33 @@ async fn post_bank_entry(db: &mut SqliteConnection, book: &str, entry: &str) -> 
     Ok(id)
 }
 
+pub(super) async fn bank_movement(
+    db: &mut SqliteConnection,
+    book: &str,
+    entry: &str,
+) -> Result<BankMovement> {
+    sqlx::query_as(
+        "SELECT m.ledger_account_id, e.accounting_date, e.currency_code, e.signed_amount_minor,
+                e.counterparty_name
+         FROM bank_entries e JOIN bank_account_mappings m
+           ON m.bank_account_id = e.bank_account_id AND m.currency_code = e.currency_code
+         WHERE e.id = ? AND m.book_id = ?",
+    )
+    .bind(entry)
+    .bind(book)
+    .fetch_optional(&mut *db)
+    .await?
+    .ok_or(Error::Invalid(
+        "Строка выписки не найдена или её счёт и валюта не сопоставлены",
+    ))
+}
+
 #[derive(sqlx::FromRow)]
-struct BankMovement {
-    ledger_account_id: String,
-    accounting_date: String,
+pub(super) struct BankMovement {
+    pub(super) ledger_account_id: String,
+    pub(super) accounting_date: String,
     currency_code: String,
-    signed_amount_minor: i64,
+    pub(super) signed_amount_minor: i64,
     counterparty_name: Option<String>,
 }
 

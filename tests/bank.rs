@@ -1,8 +1,22 @@
 use belladonna::application::Application;
 
 fn statement_file(directory: &std::path::Path) -> std::path::PathBuf {
+    write_statement(directory, "20260328", "-250.00")
+}
+
+fn write_statement(directory: &std::path::Path, date: &str, amount: &str) -> std::path::PathBuf {
     let path = directory.join("Выписка.ofx");
-    std::fs::write(&path, "OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>RUB\n<BANKACCTFROM><BANKID>fixture-bank\n<ACCTID>42\n<ACCTTYPE>CHECKING\n</BANKACCTFROM><BANKTRANLIST><STMTTRN><TRNTYPE>DEBIT\n<DTPOSTED>20260328183000[3:MSK]\n<TRNAMT>-250.00\n<FITID>op-42\n<NAME>Магазин\n</STMTTRN></BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>").unwrap();
+    let statement = format!(
+        concat!(
+            "OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS>",
+            "<CURDEF>RUB\n<BANKACCTFROM><BANKID>fixture-bank\n<ACCTID>42\n<ACCTTYPE>CHECKING\n",
+            "</BANKACCTFROM><BANKTRANLIST><STMTTRN><TRNTYPE>DEBIT\n<DTPOSTED>{}183000[3:MSK]\n",
+            "<TRNAMT>{}\n<FITID>op-42\n<NAME>Магазин\n</STMTTRN></BANKTRANLIST>",
+            "</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>",
+        ),
+        date, amount
+    );
+    std::fs::write(&path, statement).unwrap();
     path
 }
 
@@ -101,4 +115,107 @@ async fn saved_statement_can_be_posted_once_without_its_file() {
     assert_eq!(bank.amount_minor, 25_000);
     assert_eq!(unallocated.side, PostingSide::Debit);
     assert_eq!(unallocated.amount_minor, 25_000);
+}
+
+#[rstest::rstest]
+#[case("-200.00", 120_000)]
+#[case("200.00", 80_000)]
+#[tokio::test]
+async fn extending_accounting_history_preserves_the_balance_at_the_old_boundary(
+    #[case] amount: &str,
+    #[case] new_opening: i64,
+) {
+    use belladonna::Error;
+    use belladonna::application::{AccountDraft, AccountType, ExtendAccountHistoryDraft};
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let path = write_statement(dir.path(), "20260215", amount);
+    let source = app.add_ofx_connection("Выписка", &path).await.unwrap();
+    app.set_selected_connections(&[source]).await.unwrap();
+    app.sync_run().await.unwrap();
+    let entry = app.list_bank_entries().await.unwrap().pop().unwrap();
+
+    let book = app.create_book("Дом").await.unwrap();
+    let account = app
+        .configure_account(AccountDraft {
+            book_id: book.id.clone(),
+            name: "Банк".into(),
+            account_type: AccountType::Asset,
+            starts_on: "2026-03-01".into(),
+            opening_minor: Some(100_000),
+        })
+        .await
+        .unwrap();
+    app.map_bank_account(&book.id, &entry.bank_account_id, &account.id)
+        .await
+        .unwrap();
+    let draft = ExtendAccountHistoryDraft {
+        command_id: "extend-bank-to-february".into(),
+        expected_starts_on: "2026-03-01".into(),
+        starts_on: "2026-02-01".into(),
+        bank_entry_ids: vec![entry.id],
+    };
+    let january = app
+        .close_accounting_period(&book.id, "2026-01-01", "2026-01-31")
+        .await
+        .unwrap();
+    let preview = app
+        .preview_account_history_extension(&account.id, &draft)
+        .await
+        .unwrap();
+    assert_eq!(preview.new_opening_minor, new_opening);
+    assert_eq!(preview.previous_opening_minor, 100_000);
+    assert_eq!(app.book_journal(&book.id).await.unwrap().len(), 1);
+    let february = app
+        .close_accounting_period(&book.id, "2026-02-01", "2026-02-28")
+        .await
+        .unwrap();
+    assert!(matches!(
+        app.extend_account_history(&account.id, &draft).await,
+        Err(Error::ClosedPeriods(ids)) if ids == vec![february.clone()] && !ids.contains(&january)
+    ));
+    assert_eq!(app.book_journal(&book.id).await.unwrap().len(), 1);
+    app.reopen_accounting_period(&book.id, &february)
+        .await
+        .unwrap();
+    let outcome = app
+        .extend_account_history(&account.id, &draft)
+        .await
+        .unwrap();
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    assert_eq!(
+        outcome,
+        reopened
+            .extend_account_history(&account.id, &draft)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        reopened
+            .account_balance(&account.id, "2026-02-01")
+            .await
+            .unwrap(),
+        new_opening
+    );
+    assert_eq!(
+        reopened
+            .account_balance(&account.id, "2026-03-01")
+            .await
+            .unwrap(),
+        100_000
+    );
+    let journal = reopened.book_journal(&book.id).await.unwrap();
+    assert_eq!(
+        journal
+            .iter()
+            .filter(|row| row.transaction_kind == "bank_movement")
+            .count(),
+        1
+    );
+    assert!(
+        journal
+            .iter()
+            .any(|row| Some(&row.id) == account.opening_transaction_id.as_ref())
+    );
 }
