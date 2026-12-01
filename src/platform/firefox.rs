@@ -1,12 +1,12 @@
 use crate::application::{FnsAuthenticator, FnsSession};
+use crate::drivers::fns::account_id;
 use crate::{Error, Result};
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use playwright_rs::{
     Browser, BrowserContextOptions, LaunchOptions, Playwright, locator,
     protocol::WaitForFunctionOptions,
 };
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
 const FNS_ORIGIN: &str = "https://mco.nalog.ru";
@@ -138,22 +138,6 @@ impl BrowserSession {
             "metaDetails": {"userAgent": self.user_agent}
         });
         Ok(FnsSession::new(account_id, self.token).with_device(self.refresh_token, device))
-    }
-}
-
-fn account_id(token: &str) -> Result<String> {
-    let invalid = || Error::Invalid("Не удалось определить ID аккаунта ФНС");
-    let payload = token.split('.').nth(1).ok_or_else(invalid)?;
-    let payload = URL_SAFE_NO_PAD.decode(payload).map_err(|_| invalid())?;
-    let payload: Value = serde_json::from_slice(&payload).map_err(|_| invalid())?;
-    let subject = match &payload["sub"] {
-        Value::String(text) => serde_json::from_str(text).map_err(|_| invalid())?,
-        value => value.clone(),
-    };
-    match &subject["id"] {
-        Value::String(id) if !id.trim().is_empty() => Ok(id.clone()),
-        Value::Number(id) => Ok(id.to_string()),
-        _ => Err(invalid()),
     }
 }
 

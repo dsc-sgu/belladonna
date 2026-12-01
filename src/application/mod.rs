@@ -1,3 +1,4 @@
+pub use crate::drivers::fns::http::FnsHttpReader;
 pub use crate::platform::firefox::FirefoxAuthenticator;
 pub(crate) mod fns;
 pub use fns::{FnsAuthenticator, FnsPage, FnsReader, FnsSession};
@@ -102,7 +103,10 @@ impl Application {
             directory: std::path::absolute(directory)?,
             json_writer: Arc::new(crate::drivers::json_file::JsonFile),
             active: Arc::new(Mutex::new(None)),
-            fns: None,
+            fns: Some(fns::FnsPorts {
+                auth: Arc::new(FirefoxAuthenticator::default()),
+                reader: Arc::new(FnsHttpReader::new("https://mco.nalog.ru")?),
+            }),
         })
     }
 

@@ -3,6 +3,7 @@ use crate::application::sync::SelectedConnection;
 use crate::drivers::fns::Archive;
 use crate::{Error, Result};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
 impl SqliteStore {
     pub(crate) async fn insert_live_fns(&self, name: &str, phone: &str) -> Result<String> {
@@ -47,6 +48,18 @@ impl SqliteStore {
             .await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    pub(crate) async fn known_fns_details(&self, connection: &str) -> Result<HashSet<String>> {
+        let keys: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT record_key FROM source_records
+             WHERE connection_id = ? AND record_kind = 'receipt_detail'
+               AND json_type(payload_json, '$.items') = 'array'",
+        )
+        .bind(connection)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(keys.into_iter().collect())
     }
 
     pub(crate) async fn apply_fns_archive(

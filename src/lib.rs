@@ -12,6 +12,14 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     #[error("{0}")]
     Invalid(&'static str),
+    #[error("{provider} вернул HTTP {status}")]
+    ProviderStatus { provider: &'static str, status: u16 },
+    #[error("Не удалось получить ответ от {provider}")]
+    Http {
+        provider: &'static str,
+        #[source]
+        source: Box<reqwest::Error>,
+    },
     #[error("Не удалось завершить вход в ФНС через Firefox")]
     Browser(#[source] Box<playwright_rs::Error>),
     #[error("Вход в ФНС подтвердил другой аккаунт")]
@@ -56,6 +64,7 @@ impl Error {
     pub fn response(&self) -> Value {
         let code = match self {
             Self::Invalid(_) => "invalid_input",
+            Self::ProviderStatus { .. } | Self::Http { .. } => "provider_error",
             Self::Browser(_) => "browser_authentication_error",
             Self::AccountMismatch => "account_mismatch",
             Self::DuplicateAccount(_) => "account_already_connected",

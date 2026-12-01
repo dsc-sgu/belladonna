@@ -5,6 +5,8 @@ use crate::{Error, Result};
 use serde_json::{Value, value::RawValue};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 /// A confirmed account and the credentials for one isolated reading session.
@@ -13,6 +15,7 @@ pub struct FnsSession {
     token: String,
     refresh_token: Option<String>,
     device: Value,
+    next_request: Option<Instant>,
 }
 
 impl FnsSession {
@@ -23,6 +26,7 @@ impl FnsSession {
             token,
             refresh_token: None,
             device: Value::Null,
+            next_request: None,
         }
     }
 
@@ -39,6 +43,20 @@ impl FnsSession {
         self.refresh_token = refresh;
         self.device = device;
         self
+    }
+
+    pub(crate) fn replace_token(&mut self, token: String, refresh: Option<String>) {
+        self.token = token;
+        if let Some(refresh) = refresh {
+            self.refresh_token = Some(refresh);
+        }
+    }
+
+    pub(crate) async fn pace(&mut self, interval: Duration) {
+        if let Some(next) = self.next_request {
+            tokio::time::sleep_until(next).await;
+        }
+        self.next_request = Some(Instant::now() + interval);
     }
 
     #[must_use]
@@ -62,6 +80,15 @@ pub trait FnsAuthenticator: Send + Sync {
 pub trait FnsReader: Send + Sync {
     /// Reads one offset of the account's receipt history.
     async fn list_page(&self, session: &mut FnsSession, offset: usize) -> Result<FnsPage>;
+
+    /// Reads fiscal details if the provider made them available.
+    async fn get_detail(
+        &self,
+        _session: &mut FnsSession,
+        _receipt_key: &str,
+    ) -> Result<Option<Box<RawValue>>> {
+        Ok(None)
+    }
 }
 
 pub struct FnsPage {
@@ -81,8 +108,8 @@ impl FnsPage {
 
 #[derive(Clone)]
 pub(crate) struct FnsPorts {
-    auth: Arc<dyn FnsAuthenticator>,
-    reader: Arc<dyn FnsReader>,
+    pub(super) auth: Arc<dyn FnsAuthenticator>,
+    pub(super) reader: Arc<dyn FnsReader>,
 }
 
 pub(crate) struct SourceFailure {
@@ -143,6 +170,7 @@ impl Application {
             .confirm_fns_scope(source, session.account_id())
             .await?;
 
+        let known_details = self.store.known_fns_details(&source.id).await?;
         let mut offset = 0usize;
         let mut seen = HashSet::new();
         loop {
@@ -164,9 +192,31 @@ impl Application {
                 rows.insert(key, record);
             }
             if !rows.is_empty() {
-                let archive = Archive::from_page(rows, BTreeMap::new());
+                let mut details = BTreeMap::new();
+                let mut reading_error = None;
+                for key in rows.keys().filter(|key| !known_details.contains(*key)) {
+                    let result = tokio::select! {
+                        biased;
+                        () = cancel.cancelled() => return Err(Error::Cancelled),
+                        result = fns.reader.get_detail(&mut session, key) => result,
+                    };
+                    match result {
+                        Ok(Some(detail)) => {
+                            details.insert(key.clone(), detail);
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            reading_error = Some(error);
+                            break;
+                        }
+                    }
+                }
+                let archive = Archive::from_page(rows, details);
                 self.store.apply_fns_archive(&source.id, &archive).await?;
                 *applied = true;
+                if let Some(error) = reading_error {
+                    return Err(error);
+                }
             }
             if !page.has_more {
                 return Ok(());

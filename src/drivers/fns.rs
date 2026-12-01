@@ -1,7 +1,10 @@
+pub(crate) mod http;
+
 use crate::domain::{
     FiscalIdentity, FiscalOperation, MoneyCents, Receipt, ReceiptItem, Seller, StoreLocation,
 };
 use crate::{Error, Result};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
 use serde_json::{Value, value::RawValue};
 use std::collections::BTreeMap;
@@ -243,4 +246,20 @@ fn quantity_decimal(value: Value) -> Result<String> {
         return Err(invalid);
     }
     Ok(text)
+}
+
+pub(crate) fn account_id(token: &str) -> Result<String> {
+    let invalid = || Error::Invalid("Не удалось определить ID аккаунта ФНС");
+    let payload = token.split('.').nth(1).ok_or_else(invalid)?;
+    let payload = URL_SAFE_NO_PAD.decode(payload).map_err(|_| invalid())?;
+    let payload: Value = serde_json::from_slice(&payload).map_err(|_| invalid())?;
+    let subject = match &payload["sub"] {
+        Value::String(text) => serde_json::from_str(text).map_err(|_| invalid())?,
+        value => value.clone(),
+    };
+    match &subject["id"] {
+        Value::String(id) if !id.trim().is_empty() => Ok(id.clone()),
+        Value::Number(id) => Ok(id.to_string()),
+        _ => Err(invalid()),
+    }
 }

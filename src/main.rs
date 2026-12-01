@@ -62,6 +62,12 @@ enum Provider {
         #[arg(long)]
         account_id: String,
     },
+    FnsLive {
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        phone: String,
+    },
     Json {
         #[arg(long)]
         name: String,
@@ -115,6 +121,7 @@ async fn execute(cli: Cli) -> Result<Value> {
                     Provider::Fns { name, account_id } => {
                         app.add_archive(&name, &account_id).await?
                     }
+                    Provider::FnsLive { name, phone } => app.add_live_fns(&name, &phone).await?,
                     Provider::Json { name, output } => app.add_json(&name, &output).await?,
                 };
                 Ok(json!({"connection_id": id}))
