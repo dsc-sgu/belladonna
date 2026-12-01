@@ -90,13 +90,15 @@ impl SqliteStore {
         &self,
         run: &str,
         connection: &str,
-        error: &Error,
+        status: &str,
+        error: Option<&Error>,
     ) -> Result<()> {
         sqlx::query(
-            "UPDATE sync_run_connections SET read_status = 'failed', error_json = ?
+            "UPDATE sync_run_connections SET read_status = ?, error_json = ?
              WHERE run_id = ? AND connection_id = ?",
         )
-        .bind(error.response().to_string())
+        .bind(status)
+        .bind(error.map(|error| error.response().to_string()))
         .bind(run)
         .bind(connection)
         .execute(&self.pool)

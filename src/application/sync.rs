@@ -164,8 +164,22 @@ impl Application {
             if cancel.is_cancelled() {
                 break;
             }
-            let error = Error::Invalid("Для архивного подключения используйте import fns-archive");
-            self.store.set_read_result(id, &source.id, &error).await?;
+            self.store
+                .set_read_result(id, &source.id, "running", None)
+                .await?;
+            self.publish_sync_status(id, updates).await?;
+            let result = self.read_fns(source, cancel).await;
+            let (status, error) = match &result {
+                Ok(()) => ("succeeded", None),
+                Err(failure) if matches!(failure.error, Error::Cancelled) => {
+                    ("interrupted", Some(&failure.error))
+                }
+                Err(failure) if failure.applied => ("partial", Some(&failure.error)),
+                Err(failure) => ("failed", Some(&failure.error)),
+            };
+            self.store
+                .set_read_result(id, &source.id, status, error)
+                .await?;
             self.publish_sync_status(id, updates).await?;
         }
         if !cancel.is_cancelled() {

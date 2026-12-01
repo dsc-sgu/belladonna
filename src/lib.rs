@@ -11,6 +11,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     #[error("{0}")]
     Invalid(&'static str),
+    #[error("Вход в ФНС подтвердил другой аккаунт")]
+    AccountMismatch,
     #[error("Аккаунт ФНС уже подключён")]
     DuplicateAccount(String),
     #[error("Не удалось выполнить операцию с данными")]
@@ -51,6 +53,7 @@ impl Error {
     pub fn response(&self) -> Value {
         let code = match self {
             Self::Invalid(_) => "invalid_input",
+            Self::AccountMismatch => "account_mismatch",
             Self::DuplicateAccount(_) => "account_already_connected",
             Self::Json(_) => "invalid_json",
             Self::Io(_) => "file_error",

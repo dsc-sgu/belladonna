@@ -1,0 +1,168 @@
+use super::Application;
+use super::sync::SelectedConnection;
+use crate::drivers::fns::Archive;
+use crate::{Error, Result};
+use serde_json::value::RawValue;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
+
+/// A confirmed account and the credentials for one isolated reading session.
+pub struct FnsSession {
+    account_id: String,
+    token: String,
+}
+
+impl FnsSession {
+    #[must_use]
+    pub fn new(account_id: String, token: String) -> Self {
+        Self { account_id, token }
+    }
+
+    #[must_use]
+    pub fn account_id(&self) -> &str {
+        &self.account_id
+    }
+
+    #[must_use]
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+}
+
+#[async_trait::async_trait]
+pub trait FnsAuthenticator: Send + Sync {
+    /// Opens a sign-in flow for the given phone and returns the confirmed session.
+    async fn sign_in(&self, phone: &str, cancel: &CancellationToken) -> Result<FnsSession>;
+}
+
+#[async_trait::async_trait]
+pub trait FnsReader: Send + Sync {
+    /// Reads one offset of the account's receipt history.
+    async fn list_page(&self, session: &mut FnsSession, offset: usize) -> Result<FnsPage>;
+}
+
+pub struct FnsPage {
+    pub receipts: Vec<Box<RawValue>>,
+    pub has_more: bool,
+}
+
+impl FnsPage {
+    #[must_use]
+    pub fn empty() -> Self {
+        Self {
+            receipts: Vec::new(),
+            has_more: false,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct FnsPorts {
+    auth: Arc<dyn FnsAuthenticator>,
+    reader: Arc<dyn FnsReader>,
+}
+
+pub(crate) struct SourceFailure {
+    pub(crate) error: Error,
+    pub(crate) applied: bool,
+}
+
+impl Application {
+    #[must_use]
+    pub fn with_fns(mut self, auth: Arc<dyn FnsAuthenticator>, reader: Arc<dyn FnsReader>) -> Self {
+        self.fns = Some(FnsPorts { auth, reader });
+        self
+    }
+
+    /// Configures a connection that will confirm its account on the first sign-in.
+    ///
+    /// # Errors
+    /// Returns an error when the phone, name or database is invalid.
+    pub async fn add_live_fns(&self, name: &str, phone: &str) -> Result<String> {
+        if name.trim().is_empty() {
+            return Err(Error::Invalid("Укажите название подключения"));
+        }
+        let phone = normalize_phone(phone)?;
+        self.store.insert_live_fns(name, &phone).await
+    }
+
+    pub(crate) async fn read_fns(
+        &self,
+        source: &SelectedConnection,
+        cancel: &CancellationToken,
+    ) -> std::result::Result<(), SourceFailure> {
+        let mut applied = false;
+        self.read_fns_pages(source, cancel, &mut applied)
+            .await
+            .map_err(|error| SourceFailure { error, applied })
+    }
+
+    async fn read_fns_pages(
+        &self,
+        source: &SelectedConnection,
+        cancel: &CancellationToken,
+        applied: &mut bool,
+    ) -> Result<()> {
+        let phone = source.settings_json["phone"]
+            .as_str()
+            .ok_or(Error::Invalid(
+                "Для архивного подключения используйте import fns-archive",
+            ))?;
+        let fns = self
+            .fns
+            .as_ref()
+            .ok_or(Error::Invalid("Живой драйвер ФНС недоступен"))?;
+        let mut session = fns.auth.sign_in(phone, cancel).await?;
+        if session.account_id().trim().is_empty() {
+            return Err(Error::Invalid("ФНС не подтвердила ID аккаунта"));
+        }
+        self.store
+            .confirm_fns_scope(source, session.account_id())
+            .await?;
+
+        let mut offset = 0usize;
+        let mut seen = HashSet::new();
+        loop {
+            let page = tokio::select! {
+                biased;
+                () = cancel.cancelled() => return Err(Error::Cancelled),
+                page = fns.reader.list_page(&mut session, offset) => page?,
+            };
+            let count = page.receipts.len();
+            if page.has_more && count == 0 {
+                return Err(Error::Invalid("ФНС вернула пустую промежуточную страницу"));
+            }
+            let mut rows = BTreeMap::new();
+            for record in page.receipts {
+                let key = Archive::receipt_key(&record)?;
+                if !seen.insert(key.clone()) {
+                    return Err(Error::Invalid("Страницы истории ФНС пересеклись"));
+                }
+                rows.insert(key, record);
+            }
+            if !rows.is_empty() {
+                let archive = Archive::from_page(rows, BTreeMap::new());
+                self.store.apply_fns_archive(&source.id, &archive).await?;
+                *applied = true;
+            }
+            if !page.has_more {
+                return Ok(());
+            }
+            offset = offset
+                .checked_add(count)
+                .ok_or(Error::Invalid("Превышен размер истории ФНС"))?;
+        }
+    }
+}
+
+fn normalize_phone(phone: &str) -> Result<String> {
+    let digits: String = phone.chars().filter(char::is_ascii_digit).collect();
+    let normalized = match digits.as_bytes() {
+        [b'7', ..] if digits.len() == 11 => digits,
+        [b'8', ..] if digits.len() == 11 => format!("7{}", &digits[1..]),
+        _ if digits.len() == 10 => format!("7{digits}"),
+        _ => return Err(Error::Invalid("Укажите российский номер телефона")),
+    };
+    Ok(normalized)
+}

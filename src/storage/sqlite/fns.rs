@@ -1,0 +1,81 @@
+use super::{SqliteStore, insert_receipt, new_id};
+use crate::application::sync::SelectedConnection;
+use crate::drivers::fns::Archive;
+use crate::{Error, Result};
+use serde_json::{Value, json};
+
+impl SqliteStore {
+    pub(crate) async fn insert_live_fns(&self, name: &str, phone: &str) -> Result<String> {
+        let id = new_id();
+        sqlx::query("INSERT INTO connections(id, provider_key, name, read_enabled, write_enabled, settings_json)
+             VALUES (?, 'fns', ?, 1, 0, ?)")
+            .bind(&id).bind(name).bind(json!({"phone": phone}).to_string())
+            .execute(&self.pool).await?;
+        Ok(id)
+    }
+
+    pub(crate) async fn confirm_fns_scope(
+        &self,
+        source: &SelectedConnection,
+        account: &str,
+    ) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let current: (Option<String>, i64) = sqlx::query_as(
+            "SELECT external_scope_id, config_revision FROM connections WHERE id = ? AND removed_at IS NULL"
+        ).bind(&source.id).fetch_optional(&mut *tx).await?
+            .ok_or(Error::Invalid("Подключение ФНС удалено"))?;
+        if let (Some(expected), _) = &current {
+            if expected != account {
+                return Err(Error::AccountMismatch);
+            }
+            tx.commit().await?;
+            return Ok(());
+        }
+        if current.1 != source.config_revision {
+            return Err(Error::Invalid("Настройки изменились во время входа в ФНС"));
+        }
+        let active: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM connections WHERE provider_key = 'fns' AND external_scope_id = ? AND removed_at IS NULL"
+        ).bind(account).fetch_optional(&mut *tx).await?;
+        if let Some(id) = active {
+            return Err(Error::DuplicateAccount(id));
+        }
+        sqlx::query("UPDATE connections SET external_scope_id = ? WHERE id = ?")
+            .bind(account)
+            .bind(&source.id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub(crate) async fn apply_fns_archive(
+        &self,
+        connection: &str,
+        archive: &Archive,
+    ) -> Result<Value> {
+        let receipts = archive.receipts().collect::<Result<Vec<_>>>()?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let scope: String = sqlx::query_scalar(
+            "SELECT external_scope_id FROM connections
+             WHERE id = ? AND provider_key = 'fns' AND removed_at IS NULL AND external_scope_id IS NOT NULL",
+        ).bind(connection).fetch_optional(&mut *tx).await?
+            .ok_or(Error::Invalid("Не найдено подтверждённое подключение ФНС"))?;
+        if archive.account_id.as_ref().is_some_and(|id| id != &scope) {
+            tx.rollback().await?;
+            return Err(Error::Invalid("Архив принадлежит другому аккаунту ФНС"));
+        }
+        let mut applied = 0;
+        for receipt in &receipts {
+            match insert_receipt(&mut tx, connection, receipt).await {
+                Ok(changed) => applied += usize::from(changed),
+                Err(error) => {
+                    tx.rollback().await?;
+                    return Err(error);
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(json!({"applied": applied, "unchanged": receipts.len() - applied, "skipped": 0}))
+    }
+}

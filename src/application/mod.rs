@@ -1,3 +1,6 @@
+pub(crate) mod fns;
+pub use fns::{FnsAuthenticator, FnsPage, FnsReader, FnsSession};
+
 pub(crate) mod delivery;
 
 pub use delivery::{Reconciliation, WriteAttempt, WriteContext, WriteDriver};
@@ -6,7 +9,7 @@ pub(crate) mod sync;
 pub use sync::{ConnectionResult, RunStatus};
 
 use crate::drivers::fns::Archive;
-use crate::storage::sqlite::{SqliteStore, insert_receipt, new_id};
+use crate::storage::sqlite::{SqliteStore, new_id};
 use crate::{Error, Result};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -18,6 +21,7 @@ pub struct Application {
     store: SqliteStore,
     directory: PathBuf,
     json_writer: Arc<dyn WriteDriver>,
+    fns: Option<fns::FnsPorts>,
     active: Arc<Mutex<Option<sync::ActiveRun>>>,
 }
 
@@ -97,6 +101,7 @@ impl Application {
             directory: std::path::absolute(directory)?,
             json_writer: Arc::new(crate::drivers::json_file::JsonFile),
             active: Arc::new(Mutex::new(None)),
+            fns: None,
         })
     }
 
@@ -212,32 +217,7 @@ impl Application {
     pub async fn import_archive(&self, connection: &str, path: &Path) -> Result<Value> {
         let text = tokio::fs::read_to_string(path).await?;
         let archive = Archive::parse(&text)?;
-        let receipts = archive.receipts().collect::<Result<Vec<_>>>()?;
-        let mut tx = self.store.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let scope: String = sqlx::query_scalar(
-            "SELECT external_scope_id FROM connections
-             WHERE id = ? AND provider_key = 'fns' AND removed_at IS NULL",
-        )
-        .bind(connection)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(Error::Invalid("Не найдено подключение для архива ФНС"))?;
-        if archive.account_id.as_ref().is_some_and(|id| id != &scope) {
-            tx.rollback().await?;
-            return Err(Error::Invalid("Архив принадлежит другому аккаунту ФНС"));
-        }
-        let mut applied = 0;
-        for receipt in &receipts {
-            match insert_receipt(&mut tx, connection, receipt).await {
-                Ok(changed) => applied += usize::from(changed),
-                Err(error) => {
-                    tx.rollback().await?;
-                    return Err(error);
-                }
-            }
-        }
-        tx.commit().await?;
-        Ok(json!({"applied": applied, "unchanged": receipts.len() - applied, "skipped": 0}))
+        self.store.apply_fns_archive(connection, &archive).await
     }
 
     /// Returns active expenses for the inclusive date range.

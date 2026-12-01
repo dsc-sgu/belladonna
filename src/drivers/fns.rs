@@ -97,6 +97,26 @@ pub(crate) struct IncomingReceipt<'a> {
 }
 
 impl Archive {
+    pub(crate) fn from_page(
+        receipts: BTreeMap<String, Box<RawValue>>,
+        fiscal_data: BTreeMap<String, Box<RawValue>>,
+    ) -> Self {
+        Self {
+            version: 1,
+            account_id: None,
+            receipts,
+            fiscal_data,
+        }
+    }
+
+    pub(crate) fn receipt_key(raw: &RawValue) -> Result<String> {
+        let header: Header = serde_json::from_str(raw.get())?;
+        header
+            .key
+            .filter(|key| !key.is_empty())
+            .ok_or(Error::Invalid("ФНС вернула чек без ключа"))
+    }
+
     pub(crate) fn parse(text: &str) -> Result<Self> {
         let archive: Self = serde_json::from_str(text)?;
         if archive.version != 1 {
