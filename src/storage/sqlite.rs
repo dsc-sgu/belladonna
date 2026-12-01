@@ -1,4 +1,5 @@
 mod merge;
+mod sync;
 
 use crate::application::{ConnectionView, ExpenseSummary, ExpenseView, ReceiptView, Snapshot};
 use crate::domain::{FiscalIdentity, FiscalOperation, MoneyCents, StoreLocation};

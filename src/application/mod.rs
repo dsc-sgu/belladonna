@@ -1,4 +1,8 @@
-use crate::drivers::{fns::Archive, json_file};
+pub(crate) mod sync;
+
+pub use sync::{ConnectionResult, RunStatus};
+
+use crate::drivers::fns::Archive;
 use crate::storage::sqlite::{SqliteStore, insert_receipt, new_id};
 use crate::{Error, Result};
 use serde::Serialize;
@@ -220,42 +224,5 @@ impl Application {
             total_cents,
             expenses,
         })
-    }
-
-    /// Publishes the local history to the selected JSON destinations.
-    ///
-    /// # Errors
-    /// Returns an error if no destination is selected or publishing fails.
-    pub async fn sync_run(&self) -> Result<Value> {
-        let selected: Vec<_> = self
-            .list_connections()
-            .await?
-            .into_iter()
-            .filter(|connection| connection.selected)
-            .collect();
-        if selected.is_empty() {
-            return Err(Error::Invalid("Выберите хотя бы одно подключение"));
-        }
-        let mut results = Vec::new();
-        for connection in selected {
-            if connection.provider_key != "json" {
-                return Err(Error::Invalid(
-                    "Для архивного подключения используйте import fns-archive",
-                ));
-            }
-            let path: String =
-                sqlx::query_scalar("SELECT external_scope_id FROM connections WHERE id = ?")
-                    .bind(&connection.connection_id)
-                    .fetch_one(&self.store.pool)
-                    .await?;
-            json_file::publish(path.into(), self.store.snapshot().await?).await?;
-            results.push(json!({
-                "connection_id": connection.connection_id,
-                "read_status": null, "write_status": "succeeded"
-            }));
-        }
-        Ok(
-            json!({"run_id": new_id(), "state": "succeeded", "phase": "finished", "connections": results}),
-        )
     }
 }

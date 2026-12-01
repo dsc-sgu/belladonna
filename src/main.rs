@@ -83,6 +83,7 @@ enum Import {
 #[derive(Subcommand)]
 enum Sync {
     Run,
+    Status { run_id: Option<String> },
 }
 
 fn default_directory() -> Option<PathBuf> {
@@ -127,7 +128,12 @@ async fn execute(cli: Cli) -> Result<Value> {
         Command::Import {
             command: Import::FnsArchive { connection, input },
         } => app.import_archive(&connection, &input).await,
-        Command::Sync { command: Sync::Run } => app.sync_run().await,
+        Command::Sync { command: Sync::Run } => Ok(serde_json::to_value(app.sync_run().await?)?),
+        Command::Sync {
+            command: Sync::Status { run_id },
+        } => Ok(serde_json::to_value(
+            app.get_sync_status(run_id.as_deref()).await?,
+        )?),
     }
 }
 
@@ -173,6 +179,7 @@ async fn main() -> ExitCode {
         }
     };
     let format = cli.format;
+    let waits_for_sync = matches!(cli.command, Command::Sync { command: Sync::Run });
     match execute(cli).await {
         Ok(data) => {
             if format == Format::Json {
@@ -180,7 +187,17 @@ async fn main() -> ExitCode {
             } else {
                 println!("{data:#}");
             }
-            ExitCode::SUCCESS
+            let code = if waits_for_sync {
+                match data["state"].as_str() {
+                    Some("partial") => 3,
+                    Some("interrupted") => 130,
+                    Some("succeeded") => 0,
+                    _ => 1,
+                }
+            } else {
+                0
+            };
+            ExitCode::from(code)
         }
         Err(error) => {
             if format == Format::Json {

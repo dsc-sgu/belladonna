@@ -420,3 +420,37 @@ fn the_export_preserves_fiscal_data_and_resolves_the_shop_for_positions() {
     assert_eq!(position["store_id"], receipt["store_id"]);
     assert_eq!(snapshot["expenses"][1]["store_id"], receipt["store_id"]);
 }
+
+#[test]
+fn the_selected_connections_are_persisted_and_an_invalid_selection_is_atomic() {
+    let fixture = Fixture::new();
+    let before = fixture.run(&["connections", "list"]);
+    assert_eq!(
+        before
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["selected"] == true)
+            .count(),
+        1
+    );
+    let output = invoke(
+        &fixture.temporary.path().join("data"),
+        &["connections", "select", "unknown"],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(fixture.run(&["connections", "list"]), before);
+    fixture.run(&["connections", "select", "--none"]);
+    let output = invoke(&fixture.temporary.path().join("data"), &["sync", "run"]);
+    assert_eq!(output.status.code(), Some(2));
+}
+
+#[test]
+fn a_new_process_can_query_the_latest_run_or_its_id() {
+    let fixture = Fixture::new();
+    assert_eq!(fixture.run(&["sync", "status"]), Value::Null);
+    let result = fixture.run(&["sync", "run"]);
+    let id = result["run_id"].as_str().unwrap();
+    assert_eq!(fixture.run(&["sync", "status"]), result);
+    assert_eq!(fixture.run(&["sync", "status", id]), result);
+}

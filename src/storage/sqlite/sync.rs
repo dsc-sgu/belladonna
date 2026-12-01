@@ -1,0 +1,140 @@
+use super::{SqliteStore, new_id, timestamp};
+use crate::application::sync::{ConnectionResult, RunStatus, SelectedConnection};
+use crate::{Error, Result};
+
+impl SqliteStore {
+    pub(crate) async fn prepare_run(&self) -> Result<(String, Vec<SelectedConnection>)> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let selected: Vec<SelectedConnection> = sqlx::query_as(
+            "SELECT id, provider_key, external_scope_id, read_enabled, write_enabled,
+                    config_revision, settings_json, credential_ref
+             FROM connections WHERE selected = 1 AND removed_at IS NULL ORDER BY name, id",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        if selected.is_empty() {
+            tx.rollback().await?;
+            return Err(Error::Invalid("Выберите хотя бы одно подключение"));
+        }
+        let id = new_id();
+        sqlx::query(
+            "INSERT INTO sync_runs(id, state, phase, started_at) VALUES (?, 'running', 'read', ?)",
+        )
+        .bind(&id)
+        .bind(timestamp())
+        .execute(&mut *tx)
+        .await?;
+        for connection in &selected {
+            sqlx::query(
+                "INSERT INTO sync_run_connections(run_id, connection_id, config_snapshot_json, read_status, write_status)
+                 VALUES (?, ?, ?, ?, ?)",
+            ).bind(&id).bind(&connection.id).bind(serde_json::to_string(connection)?)
+                .bind(connection.read_enabled.then_some("pending"))
+                .bind(connection.write_enabled.then_some("pending"))
+                .execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok((id, selected))
+    }
+
+    pub(crate) async fn load_run(&self, id: Option<&str>) -> Result<Option<RunStatus>> {
+        let mut tx = self.pool.begin().await?;
+        let run: Option<(String, String, String)> = sqlx::query_as(
+            "SELECT id, state, phase FROM sync_runs WHERE (?1 IS NULL OR id = ?1)
+             ORDER BY started_at DESC, rowid DESC LIMIT 1",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((run_id, state, phase)) = run else {
+            return Ok(None);
+        };
+        let connections: Vec<ConnectionResult> = sqlx::query_as(
+            "SELECT connection_id, read_status, write_status, error_json AS error
+             FROM sync_run_connections WHERE run_id = ? ORDER BY rowid",
+        )
+        .bind(&run_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(Some(RunStatus {
+            run_id,
+            state,
+            phase,
+            connections,
+        }))
+    }
+
+    pub(crate) async fn set_phase(&self, run: &str, phase: &str) -> Result<()> {
+        sqlx::query("UPDATE sync_runs SET phase = ? WHERE id = ?")
+            .bind(phase)
+            .bind(run)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn set_read_result(
+        &self,
+        run: &str,
+        connection: &str,
+        error: &Error,
+    ) -> Result<()> {
+        sqlx::query(
+            "UPDATE sync_run_connections SET read_status = 'failed', error_json = ?
+             WHERE run_id = ? AND connection_id = ?",
+        )
+        .bind(error.response().to_string())
+        .bind(run)
+        .bind(connection)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn set_write_result(
+        &self,
+        run: &str,
+        connection: &str,
+        status: &str,
+        error: Option<&Error>,
+    ) -> Result<()> {
+        sqlx::query(
+            "UPDATE sync_run_connections SET write_status = ?, error_json = COALESCE(?, error_json)
+             WHERE run_id = ? AND connection_id = ?",
+        )
+        .bind(status)
+        .bind(error.map(|error| error.response().to_string()))
+        .bind(run)
+        .bind(connection)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn fail_pending_writes(&self, run: &str) -> Result<()> {
+        sqlx::query("UPDATE sync_run_connections SET write_status = 'skipped' WHERE run_id = ? AND write_status = 'pending'")
+            .bind(run).execute(&self.pool).await?;
+        Ok(())
+    }
+
+    pub(crate) async fn finish_run(&self, run: &str) -> Result<RunStatus> {
+        sqlx::query(
+            "WITH directions(status) AS (
+                 SELECT read_status FROM sync_run_connections WHERE run_id = ?1 AND read_status IS NOT NULL
+                 UNION ALL
+                 SELECT write_status FROM sync_run_connections WHERE run_id = ?1 AND write_status IS NOT NULL
+             )
+             UPDATE sync_runs SET phase = 'finished', finished_at = ?2,
+                 state = CASE
+                     WHEN NOT EXISTS(SELECT 1 FROM directions WHERE status <> 'succeeded') THEN 'succeeded'
+                     WHEN EXISTS(SELECT 1 FROM directions WHERE status IN ('succeeded', 'partial')) THEN 'partial'
+                     ELSE 'failed'
+                 END
+             WHERE id = ?1",
+        ).bind(run).bind(timestamp()).execute(&self.pool).await?;
+        self.load_run(Some(run))
+            .await?
+            .ok_or(Error::Invalid("Запуск синхронизации не найден"))
+    }
+}
