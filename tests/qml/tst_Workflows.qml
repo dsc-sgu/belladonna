@@ -110,6 +110,30 @@ Item {
             compare(tokenField.text, "")
         }
 
+        function test_fnsDiagnosticCanBeReadDuringSync() {
+            const previous = application.snapshot
+            application.busy = true
+            application.snapshot = Object.assign({}, previous, {run: {connections: [{
+                connection_id: "initial",
+                error: {message: "Ошибка детализации", details: {fns_details: [{
+                    method: "POST", endpoint: "/api/v1/receipt/fiscal_data",
+                    request: {key: "fixture"}, status: 200, response: "<invalid>", reason: "JSON"
+                }]}}
+            }]}})
+            const button = findChild(page, "fnsDetails")
+            tryCompare(button, "visible", true)
+            mouseClick(button)
+            const diagnostics = findChild(page, "fnsDiagnostics")
+            tryCompare(diagnostics, "visible", true)
+            compare(diagnostics.modality, Qt.NonModal)
+            const text = findChild(diagnostics, "fnsDiagnosticText")
+            verify(text.text.includes("POST /api/v1/receipt/fiscal_data"))
+            verify(text.text.includes("<invalid>"))
+            diagnostics.close()
+            application.busy = false
+            application.snapshot = previous
+        }
+
         function test_selectionAndRun() {
             const all = findChild(page, "selectAllConnections")
             const run = findChild(page, "runSynchronization")

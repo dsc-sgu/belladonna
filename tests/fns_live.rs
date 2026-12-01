@@ -30,7 +30,12 @@ impl FnsAuthenticator for FnsStand {
 
 #[async_trait::async_trait]
 impl FnsReader for FnsStand {
-    async fn list_page(&self, session: &mut FnsSession, offset: usize) -> Result<FnsPage> {
+    async fn list_page(
+        &self,
+        session: &mut FnsSession,
+        offset: usize,
+        _: Option<chrono::NaiveDate>,
+    ) -> Result<FnsPage> {
         assert_eq!(offset, 0);
         if std::mem::take(&mut *self.expired.lock().unwrap()) {
             return Err(belladonna::Error::FnsSessionExpired);

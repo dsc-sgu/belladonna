@@ -8,6 +8,16 @@ use serde_json::{Value, json};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+#[derive(Debug, serde::Serialize)]
+pub struct FnsDetailDiagnostic {
+    method: &'static str,
+    endpoint: &'static str,
+    request: Value,
+    status: u16,
+    response: String,
+    reason: String,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{0}")]
@@ -42,6 +52,8 @@ pub enum Error {
         #[source]
         source: Option<serde_json::Error>,
     },
+    #[error("Не удалось разобрать детализацию чеков ФНС: {}", .0.len())]
+    FnsDetailDiagnostics(Vec<FnsDetailDiagnostic>),
     #[error("Этот процесс не управляет указанным запуском")]
     NotRunOwner,
     #[error("Синхронизация остановлена")]
@@ -84,7 +96,9 @@ impl Error {
             Self::AccountMismatch => "account_mismatch",
             Self::FnsSessionExpired => "fns_session_expired",
             Self::DuplicateAccount(_) => "account_already_connected",
-            Self::Json(_) | Self::FnsPayload { .. } => "invalid_json",
+            Self::Json(_) | Self::FnsPayload { .. } | Self::FnsDetailDiagnostics(_) => {
+                "invalid_json"
+            }
             Self::Io(_) => "file_error",
             Self::Database(_) | Self::Migration(_) => "database_error",
             Self::Task(_) => "task_error",
@@ -100,6 +114,7 @@ impl Error {
         let details = match self {
             Self::DuplicateAccount(id) => json!({"connection_id": id}),
             Self::SyncBusy(Some(id)) => json!({"run_id": id}),
+            Self::FnsDetailDiagnostics(reports) => json!({"fns_details": reports}),
             _ => json!({}),
         };
         json!({"code": code, "message": self.to_string(), "details": details})

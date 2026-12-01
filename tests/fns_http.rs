@@ -34,6 +34,8 @@ struct Fixture {
     refreshes: usize,
     malformed_detail: bool,
     offsets: Vec<u64>,
+    date_filters: Vec<Value>,
+    old_page_offset: Option<u64>,
     details: Vec<String>,
 }
 
@@ -64,8 +66,9 @@ async fn receipts(
         return (StatusCode::UNAUTHORIZED, Json(Value::Null));
     }
     let offset = body["offset"].as_u64().unwrap();
-    assert!(body["dateFrom"].is_null() && body["dateTo"].is_null());
+    assert!(body["dateTo"].is_null());
     fixture.offsets.push(offset);
+    fixture.date_filters.push(body["dateFrom"].clone());
     if fixture.fail_second_page && offset > 0 {
         return (StatusCode::SERVICE_UNAVAILABLE, Json(Value::Null));
     }
@@ -75,19 +78,98 @@ async fn receipts(
         &["17", "b"]
     };
     let index = usize::try_from(offset).unwrap();
-    let key = list[index];
+    let old_page = fixture.old_page_offset.is_some_and(|start| offset >= start);
+    let key = if old_page && offset == 1 && !body["dateFrom"].is_null() {
+        "old-uncached"
+    } else {
+        list[index]
+    };
     let key = if key == "17" && !fixture.second_pass {
         json!(17)
     } else {
         json!(key)
     };
+    let created_date = if old_page {
+        "2000-01-01T12:00:00".to_owned()
+    } else if let Some(cutoff) = body["dateFrom"]
+        .as_str()
+        .filter(|_| fixture.old_page_offset.is_some())
+    {
+        format!("{cutoff}T00:00:00")
+    } else {
+        format!("{}T12:00:00", chrono::Local::now().date_naive())
+    };
     (
         StatusCode::OK,
         Json(json!({
-            "receipts": [{"key": key, "createdDate": "2026-11-28T15:22:30", "totalSum": "1.25"}],
+            "receipts": [{"key": key, "createdDate": created_date, "totalSum": "1.25"}],
             "hasMore": index + 1 < list.len(), "brands": [{"id": 12, "logo": "fixture-logo"}],
         })),
     )
+}
+
+#[tokio::test]
+async fn later_runs_cover_the_gap_since_the_last_complete_scan_plus_one_month() {
+    let fixture = Arc::new(Mutex::new(Fixture {
+        second_pass: true,
+        fail_second_page: true,
+        old_page_offset: Some(1),
+        ..Fixture::default()
+    }));
+    let (origin, server) = start_fixture(fixture.clone()).await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()))
+        .with_fns(
+            Arc::new(Account),
+            Arc::new(FnsHttpReader::new(&origin).unwrap()),
+        );
+    let id = app.add_live_fns("Тест", "9000000001").await.unwrap();
+    app.set_selected_connections(std::slice::from_ref(&id))
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "partial");
+    fixture.lock().unwrap().fail_second_page = false;
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let previous_scan = chrono::DateTime::parse_from_rfc3339("2020-05-31T12:00:00Z").unwrap();
+    let db = sqlx::SqlitePool::connect_with(
+        sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(directory.path().join("belladonna.sqlite")),
+    )
+    .await
+    .unwrap();
+    assert_eq!(sqlx::query("UPDATE source_checkpoints SET cursor_json = json_object('scan_started_at', ?) WHERE connection_id = ?")
+        .bind(previous_scan.timestamp_millis()).bind(&id).execute(&db).await.unwrap().rows_affected(), 1);
+    {
+        let mut fixture = fixture.lock().unwrap();
+        assert_eq!(fixture.offsets, [0, 1, 0, 1, 2]);
+        assert!(fixture.date_filters.iter().all(Value::is_null));
+        assert_eq!(fixture.details, ["c", "17", "b"]);
+        fixture.offsets.clear();
+        fixture.date_filters.clear();
+        fixture.details.clear();
+    }
+
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let history = app.get_expense_report(None, None).await.unwrap();
+    assert_eq!(history.expenses.len(), 3);
+    let cutoff = previous_scan
+        .with_timezone(&chrono::Local)
+        .date_naive()
+        .checked_sub_months(chrono::Months::new(1))
+        .unwrap()
+        .to_string();
+    let records = app.get_fns_source_records(&id).await.unwrap();
+    assert!(records.iter().any(|row| row.kind == "receipt_header"
+        && row.key == "c"
+        && row.payload_json.contains(&format!("{cutoff}T00:00:00"))));
+    let fixture = fixture.lock().unwrap();
+    assert_eq!(fixture.date_filters, [json!(cutoff), json!(cutoff)]);
+    assert_eq!(fixture.offsets, [0, 1]);
+    assert_eq!(fixture.details, Vec::<String>::new());
+    server.abort();
 }
 
 async fn detail(
@@ -338,6 +420,17 @@ async fn a_malformed_detail_does_not_block_other_receipts_and_is_retried() {
         run.connections[0].error.as_ref().unwrap()["code"],
         "invalid_json"
     );
+    let diagnostic = &run.connections[0].error.as_ref().unwrap()["details"]["fns_details"][0];
+    assert_eq!(diagnostic["request"], json!({"key": "17"}));
+    assert_eq!(diagnostic["status"], 200);
+    assert!(
+        diagnostic["reason"]
+            .as_str()
+            .unwrap()
+            .contains("items[0].sum")
+    );
+    let response: Value = serde_json::from_str(diagnostic["response"].as_str().unwrap()).unwrap();
+    assert_eq!(response["items"][0]["sum"], json!({"amount": 125}));
     let report = app.get_expense_report(None, None).await.unwrap();
     assert_eq!(report.expenses.len(), 2);
     assert_eq!(report.unallocated_receipts.len(), 1);

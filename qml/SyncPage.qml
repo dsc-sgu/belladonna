@@ -11,8 +11,11 @@ Pane {
     readonly property var run: desktop.snapshot.run || {}
     readonly property var schedule: desktop.snapshot.schedule || {}
 
-    function status(connection) {
-        const row = (run.connections || []).find(item => item.connection_id === connection)
+    function connectionResult(connection) {
+        return (run.connections || []).find(item => item.connection_id === connection)
+    }
+
+    function status(row) {
         if (!row)
             return ""
         if (row.error)
@@ -64,6 +67,8 @@ Pane {
                 required property string name
                 required property string provider_key
                 required property bool selected
+                readonly property var result: page.connectionResult(connection_id)
+                readonly property var diagnostics: result?.error?.details?.fns_details || []
                 readonly property var connection: ({
                     connection_id: connection_id, name: name, provider_key: provider_key
                 })
@@ -93,8 +98,14 @@ Pane {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: page.status(delegate.connection_id)
+                        text: page.status(delegate.result)
                         wrapMode: Text.Wrap
+                    }
+                    Button {
+                        objectName: "fnsDetails"
+                        text: qsTr("Подробности…")
+                        visible: delegate.diagnostics.length > 0
+                        onClicked: detailDiagnostics.showReports(delegate.diagnostics)
                     }
                     Button {
                         text: qsTr("Настроить")
@@ -147,6 +158,7 @@ Pane {
 
     ConnectionDialog { id: wizard; desktop: page.desktop }
     ScheduleDialog { id: editor; desktop: page.desktop }
+    FnsDiagnosticsWindow { id: detailDiagnostics; objectName: "fnsDiagnostics" }
 
     ModalDialog {
         id: confirmation

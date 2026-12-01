@@ -1,6 +1,7 @@
 use crate::application::{FnsAuxiliary, FnsPage, FnsReader, FnsRecord, FnsSession};
-use crate::{Error, Result};
+use crate::{Error, FnsDetailDiagnostic, Result};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use chrono::NaiveDate;
 use reqwest::{Client, Response, StatusCode, header};
 use serde::Deserialize;
 use serde_json::{Value, json, value::RawValue};
@@ -11,6 +12,7 @@ use url::Url;
 
 const LIMIT: usize = 10;
 const INTERVAL: Duration = Duration::from_millis(300);
+const DETAIL_ENDPOINT: &str = "/api/v1/receipt/fiscal_data";
 
 pub struct FnsHttpReader {
     client: Client,
@@ -237,6 +239,19 @@ struct ReceiptPage {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReceiptDate {
+    created_date: String,
+}
+
+fn receipt_date(raw: &RawValue) -> Result<NaiveDate> {
+    let header: ReceiptDate = super::decode(raw, "дата заголовка чека")?;
+    let date = header.created_date.split('T').next().unwrap_or_default();
+    NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .map_err(|_| Error::Invalid("Некорректная дата заголовка чека ФНС"))
+}
+
+#[derive(Deserialize)]
 struct Partners {
     partners: Vec<Partner>,
 }
@@ -265,9 +280,14 @@ struct RefreshedToken {
 
 #[async_trait::async_trait]
 impl FnsReader for FnsHttpReader {
-    async fn list_page(&self, session: &mut FnsSession, offset: usize) -> Result<FnsPage> {
+    async fn list_page(
+        &self,
+        session: &mut FnsSession,
+        offset: usize,
+        date_from: Option<NaiveDate>,
+    ) -> Result<FnsPage> {
         let body = json!({
-            "limit": LIMIT, "offset": offset, "dateFrom": null, "dateTo": null,
+            "limit": LIMIT, "offset": offset, "dateFrom": date_from, "dateTo": null,
             "orderBy": "CREATED_DATE:DESC", "inn": null, "kktOwner": "",
         });
         let page: ReceiptPage = require_success(
@@ -279,16 +299,25 @@ impl FnsReader for FnsHttpReader {
         .map_err(http_error)?;
         let mut metadata = Vec::new();
         let brand_ids = collect_named_records(&mut metadata, "brands", page.brands)?;
-        let keys = page
-            .receipts
-            .iter()
-            .map(|record| super::Archive::receipt_key(record))
-            .collect::<Result<Vec<_>>>()?;
+        let mut receipts = Vec::new();
+        let mut keys = Vec::new();
+        let mut has_more = page.has_more;
+        for record in page.receipts {
+            if let Some(cutoff) = date_from
+                && receipt_date(&record)? < cutoff
+            {
+                // Stop following offsets once the descending list crosses the cutoff.
+                has_more = false;
+                continue;
+            }
+            keys.push(super::Archive::receipt_key(&record)?);
+            receipts.push(record);
+        }
         metadata.push(metadata_record("receiptPageMetadata", offset.to_string(),
             &json!({"metadata": page.metadata, "keys": keys, "brandIds": brand_ids, "hasMore": page.has_more}))?);
         Ok(FnsPage {
-            receipts: page.receipts,
-            has_more: page.has_more,
+            receipts,
+            has_more,
             metadata,
         })
     }
@@ -299,9 +328,7 @@ impl FnsReader for FnsHttpReader {
         receipt_key: &str,
     ) -> Result<Option<Box<RawValue>>> {
         let body = json!({"key": receipt_key});
-        let response = self
-            .request(session, "/api/v1/receipt/fiscal_data", Some(&body))
-            .await?;
+        let response = self.request(session, DETAIL_ENDPOINT, Some(&body)).await?;
         if matches!(
             response.status(),
             StatusCode::NO_CONTENT
@@ -311,26 +338,25 @@ impl FnsReader for FnsHttpReader {
         ) {
             return Ok(None);
         }
-        let raw: Box<RawValue> = require_success(response)?
-            .json()
+        let status = response.status().as_u16();
+        let bytes = require_success(response)?
+            .bytes()
             .await
             .map_err(http_error)?;
-        if raw.get() == "null" {
-            return Ok(None);
-        }
-        let value: Value = serde_json::from_str(raw.get())?;
-        if !value.is_object()
-            || (value.get("items").and_then(Value::as_array).is_none()
-                && value.get("fiscalDriveNumber").is_none()
-                && value.get("fiscalDocumentNumber").is_none())
-        {
-            return Err(Error::FnsPayload {
-                record: "детализация чека",
-                source: None,
-            });
-        }
-        super::decode::<super::Detail>(&raw, "детализация чека")?;
-        Ok(Some(raw))
+        parse_detail(&bytes).map_err(|reason| {
+            eprintln!(
+                "ФНС: POST {DETAIL_ENDPOINT}, ключ чека {}, HTTP {status}: {reason}",
+                body["key"]
+            );
+            Error::FnsDetailDiagnostics(vec![FnsDetailDiagnostic {
+                method: "POST",
+                endpoint: DETAIL_ENDPOINT,
+                request: body,
+                status,
+                response: String::from_utf8_lossy(&bytes).into_owned(),
+                reason,
+            }])
+        })
     }
     async fn read_auxiliary(
         &self,
@@ -348,6 +374,25 @@ impl FnsReader for FnsHttpReader {
             error: result.err(),
         }
     }
+}
+
+fn parse_detail(bytes: &[u8]) -> std::result::Result<Option<Box<RawValue>>, String> {
+    let raw: Box<RawValue> = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+    if raw.get() == "null" {
+        return Ok(None);
+    }
+    let value: Value = serde_json::from_str(raw.get()).map_err(|error| error.to_string())?;
+    if !value.is_object()
+        || (value.get("items").and_then(Value::as_array).is_none()
+            && value.get("fiscalDriveNumber").is_none()
+            && value.get("fiscalDocumentNumber").is_none())
+    {
+        return Err("Ответ не содержит массива позиций или фискальных реквизитов".into());
+    }
+    let mut deserializer = serde_json::Deserializer::from_str(raw.get());
+    serde_path_to_error::deserialize::<_, super::Detail>(&mut deserializer)
+        .map_err(|error| error.to_string())?;
+    Ok(Some(raw))
 }
 
 fn collect_named_records(

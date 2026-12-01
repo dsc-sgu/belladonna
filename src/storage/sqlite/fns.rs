@@ -7,6 +7,33 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 impl SqliteStore {
+    pub(crate) async fn last_fns_scan_start(&self, id: &str) -> Result<Option<i64>> {
+        // Successful reads from before the checkpoint was introduced covered the entire list.
+        Ok(sqlx::query_scalar(
+            "SELECT COALESCE(
+                (SELECT json_extract(cursor_json, '$.scan_started_at') FROM source_checkpoints WHERE connection_id = ?1),
+                (SELECT MAX(r.started_at) FROM sync_run_connections c
+                 JOIN sync_runs r ON r.id = c.run_id
+                 WHERE c.connection_id = ?1 AND c.read_status = 'succeeded')
+            )",
+        )
+        .bind(id)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub(crate) async fn mark_fns_scan(&self, id: &str, started_at: i64) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO source_checkpoints(connection_id, cursor_json) VALUES (?, json_object('scan_started_at', ?))
+             ON CONFLICT(connection_id) DO UPDATE SET cursor_json = excluded.cursor_json",
+        )
+        .bind(id)
+        .bind(started_at)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     pub(crate) async fn replace_fns_session(
         &self,
         id: &str,

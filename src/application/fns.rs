@@ -2,6 +2,7 @@ use super::sync::SelectedConnection;
 use super::{Application, SavedConnection};
 use crate::drivers::fns::Archive;
 use crate::{Error, Result};
+use chrono::{DateTime, Local, Months, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 use std::collections::{BTreeMap, HashSet};
@@ -87,8 +88,13 @@ pub trait FnsAuthenticator: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait FnsReader: Send + Sync {
-    /// Reads one offset of the account's receipt history.
-    async fn list_page(&self, session: &mut FnsSession, offset: usize) -> Result<FnsPage>;
+    /// Reads one offset of the account's receipt history, optionally from an inclusive date.
+    async fn list_page(
+        &self,
+        session: &mut FnsSession,
+        offset: usize,
+        date_from: Option<NaiveDate>,
+    ) -> Result<FnsPage>;
 
     /// Reads fiscal details if the provider made them available.
     async fn get_detail(
@@ -199,7 +205,7 @@ impl Application {
             .as_ref()
             .ok_or(Error::Invalid("Живой драйвер ФНС недоступен"))?;
         let mut session = FnsSession::new(account, token.to_owned());
-        fns.reader.list_page(&mut session, 0).await?;
+        fns.reader.list_page(&mut session, 0, None).await?;
         let reference = self
             .secrets
             .put(&serde_json::to_string(&(&phone, &session))?)
@@ -391,15 +397,31 @@ impl Application {
         cancel: &CancellationToken,
         applied: &mut bool,
     ) -> Result<()> {
+        let started_at = Utc::now().timestamp_millis();
+        let date_from = self
+            .store
+            .last_fns_scan_start(source_id)
+            .await?
+            .map(|previous| {
+                DateTime::from_timestamp_millis(previous.min(started_at))
+                    .and_then(|date| {
+                        date.with_timezone(&Local)
+                            .date_naive()
+                            .checked_sub_months(Months::new(1))
+                    })
+                    .ok_or(Error::Invalid("Не удалось вычислить начало периода ФНС"))
+            })
+            .transpose()?;
         let known_details = self.store.known_fns_details(source_id).await?;
         let mut detail_error = None;
+        let mut detail_diagnostics = Vec::new();
         let mut offset = 0usize;
         let mut seen = HashSet::new();
         loop {
             let page = tokio::select! {
                 biased;
                 () = cancel.cancelled() => return Err(Error::Cancelled),
-                page = fns.reader.list_page(session, offset) => page?,
+                page = fns.reader.list_page(session, offset, date_from) => page?,
             };
             let count = page.receipts.len();
             if page.has_more && count == 0 {
@@ -430,6 +452,9 @@ impl Application {
                         Err(error @ Error::FnsPayload { .. }) => {
                             detail_error.get_or_insert(error);
                         }
+                        Err(Error::FnsDetailDiagnostics(mut reports)) => {
+                            detail_diagnostics.append(&mut reports);
+                        }
                         Err(error) => {
                             reading_error = Some(error);
                             break;
@@ -452,12 +477,18 @@ impl Application {
                 .checked_add(count)
                 .ok_or(Error::Invalid("Превышен размер истории ФНС"))?;
         }
+        if detail_error.is_none() && detail_diagnostics.is_empty() {
+            self.store.mark_fns_scan(source_id, started_at).await?;
+        }
         let additional = fns.reader.read_auxiliary(session, cancel).await;
         if !additional.records.is_empty() {
             self.store
                 .save_fns_metadata(source_id, &additional.records)
                 .await?;
             *applied = true;
+        }
+        if !detail_diagnostics.is_empty() {
+            return Err(Error::FnsDetailDiagnostics(detail_diagnostics));
         }
         additional.error.or(detail_error).map_or(Ok(()), Err)
     }
