@@ -86,7 +86,15 @@ impl Application {
         connection: &SelectedConnection,
         cancel: &CancellationToken,
     ) -> std::result::Result<(), Incomplete> {
-        let writer = self.json_writer.as_ref();
+        let anytype = if connection.provider_key == "anytype" {
+            Some(self.anytype_writer(connection).await?)
+        } else {
+            None
+        };
+        let writer: &dyn WriteDriver = anytype.as_ref().map_or_else(
+            || self.json_writer.as_ref(),
+            |writer| writer as &dyn WriteDriver,
+        );
         self.store.supersede_rejected_plan(connection).await?;
         if let Some(plan) = self.store.pending_plan(&connection.id).await? {
             self.send_plan(connection, &plan, writer, cancel).await?;
@@ -162,7 +170,9 @@ impl Application {
                 .unwrap_or(Reconciliation::Unknown)
             {
                 Reconciliation::Confirmed(ack) => {
-                    self.store.confirm_operation(key, &ack).await?;
+                    self.store
+                        .confirm_operation(&context.connection_id, key, &ack)
+                        .await?;
                     return Ok(ack);
                 }
                 Reconciliation::Unknown => return Err(Error::DeliveryUnknown),
@@ -191,7 +201,9 @@ impl Application {
             .unwrap_or(WriteAttempt::Unknown)
         {
             WriteAttempt::Confirmed(ack) => {
-                self.store.confirm_operation(key, &ack).await?;
+                self.store
+                    .confirm_operation(&context.connection_id, key, &ack)
+                    .await?;
                 Ok(ack)
             }
             WriteAttempt::Rejected => {

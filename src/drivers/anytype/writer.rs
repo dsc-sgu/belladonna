@@ -1,0 +1,286 @@
+use super::{AnytypeClient, decode};
+use crate::application::{
+    AnytypeFieldMapping, AnytypeMapping, FieldDirection, Reconciliation, WriteAttempt,
+    WriteContext, WriteDriver,
+};
+use reqwest::Method;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, HashMap};
+
+pub(crate) struct AnytypeWriter {
+    pub(crate) client: AnytypeClient,
+    pub(crate) space: String,
+    pub(crate) mappings: Vec<AnytypeMapping>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct ObjectOperation {
+    entity: String,
+    external_type: String,
+    external_id: Option<String>,
+    fields: Map<String, Value>,
+    #[serde(default)]
+    links: BTreeMap<String, String>,
+}
+
+impl AnytypeWriter {
+    fn plan(&self, current: &Value) -> Vec<Value> {
+        let bindings: Vec<Binding> =
+            serde_json::from_value(current["bindings"].clone()).unwrap_or_default();
+        let mut operations = Vec::new();
+        let affected = current["affected"].as_array();
+        let mut planned = HashMap::new();
+        for (kind, section) in [
+            ("store", "stores"),
+            ("counterparty", "counterparties"),
+            ("expense_category", "categories"),
+            ("receipt", "receipts"),
+            ("expense", "expenses"),
+        ] {
+            let Some(mapping) = self.mappings.iter().find(|rule| rule.local_type == kind) else {
+                continue;
+            };
+            let Some(rows) = current[section].as_array() else {
+                continue;
+            };
+            for row in rows {
+                let Some(id) = row["id"].as_str() else {
+                    continue;
+                };
+                if affected.is_some_and(|ids| !ids.iter().any(|entry| entry == id)) {
+                    continue;
+                }
+                let bound = bindings.iter().find(|binding| {
+                    binding.entity_id == id && binding.external_type == mapping.external_type
+                });
+                if bound.is_some_and(|b| b.state != "active") {
+                    continue;
+                }
+                if let Some(operation) =
+                    prepare_object(row, id, mapping, bound, &bindings, &planned)
+                {
+                    planned.insert(id, mapping.external_type.as_str());
+                    operations.push(operation);
+                }
+            }
+        }
+        operations
+    }
+}
+
+#[derive(Deserialize)]
+struct Binding {
+    entity_id: String,
+    external_type: String,
+    external_id: String,
+    state: String,
+    fields: Option<Value>,
+}
+
+fn prepare_object(
+    row: &Value,
+    id: &str,
+    mapping: &AnytypeMapping,
+    current: Option<&Binding>,
+    bindings: &[Binding],
+    planned: &HashMap<&str, &str>,
+) -> Option<Value> {
+    let mut operation = ObjectOperation {
+        entity: id.to_owned(),
+        external_type: mapping.external_type.clone(),
+        external_id: current.map(|binding| binding.external_id.clone()),
+        fields: Map::new(),
+        links: BTreeMap::new(),
+    };
+    for field in mapping.fields.iter().filter(|field| {
+        matches!(
+            field.direction,
+            FieldDirection::Export | FieldDirection::Both
+        )
+    }) {
+        let Some(value) = row.get(&field.local_field) else {
+            continue;
+        };
+        if let Some(local) = linked_entity(&field.local_field, value) {
+            if let Some(binding) = bindings
+                .iter()
+                .find(|binding| binding.entity_id == local && binding.state == "active")
+            {
+                operation
+                    .fields
+                    .insert(field.external_field.clone(), json!([binding.external_id]));
+            } else if planned.contains_key(local) {
+                operation
+                    .links
+                    .insert(field.external_field.clone(), local.to_owned());
+            }
+        } else {
+            operation
+                .fields
+                .insert(field.external_field.clone(), outgoing_value(field, value));
+        }
+    }
+    if let Some(previous) = current.and_then(|binding| binding.fields.as_ref()) {
+        operation
+            .fields
+            .retain(|key, value| previous.get(key) != Some(value));
+    }
+    if operation.fields.is_empty() && operation.links.is_empty() {
+        return None;
+    }
+    serde_json::to_value(operation).ok()
+}
+
+fn linked_entity<'a>(field: &str, value: &'a Value) -> Option<&'a str> {
+    matches!(
+        field,
+        "receipt_id" | "store_id" | "counterparty_id" | "category_id"
+    )
+    .then(|| value.as_str())
+    .flatten()
+}
+
+fn outgoing_value(field: &AnytypeFieldMapping, value: &Value) -> Value {
+    if field.conversion.as_deref() == Some("rubles")
+        && let Some(cents) = value.as_i64()
+    {
+        let amount = cents.unsigned_abs();
+        let sign = if cents < 0 { "-" } else { "" };
+        let decimal = format!("{sign}{}.{:02}", amount / 100, amount % 100);
+        return serde_json::from_str(&decimal).unwrap_or_else(|_| value.clone());
+    }
+    value.clone()
+}
+
+fn acknowledgement(operation: &ObjectOperation, external_id: &str) -> Value {
+    json!({"binding": {
+        "entity_id": operation.entity, "external_type": operation.external_type,
+        "external_id": external_id, "fields": operation.fields,
+    }})
+}
+
+#[derive(Deserialize)]
+struct Created {
+    id: String,
+}
+
+#[async_trait::async_trait]
+impl WriteDriver for AnytypeWriter {
+    fn prepare(&self, current: &Value) -> Vec<Value> {
+        self.plan(current)
+    }
+
+    fn resolve(&self, operation: &Value, previous: &[Value]) -> Value {
+        let mut result = operation.clone();
+        let mut fields = result["fields"].as_object().cloned().unwrap_or_default();
+        if let Some(links) = operation["links"].as_object() {
+            for (field, link) in links {
+                let bound = previous
+                    .iter()
+                    .map(|ack| &ack["binding"])
+                    .find(|binding| binding["entity_id"] == *link);
+                if let Some(id) = bound.and_then(|binding| binding["external_id"].as_str()) {
+                    fields.insert(field.clone(), json!([id]));
+                }
+            }
+        }
+        result["fields"] = Value::Object(fields);
+        result
+    }
+
+    async fn write(&self, _: &WriteContext, request: &Value) -> WriteAttempt {
+        let Ok(operation) = serde_json::from_value::<ObjectOperation>(request.clone()) else {
+            return WriteAttempt::Rejected;
+        };
+        if operation.fields.is_empty() {
+            return WriteAttempt::Confirmed(Value::Null);
+        }
+        self.send(&operation).await
+    }
+
+    async fn reconcile(&self, _: &WriteContext, request: &Value) -> Reconciliation {
+        let Ok(operation) = serde_json::from_value::<ObjectOperation>(request.clone()) else {
+            return Reconciliation::Unknown;
+        };
+        let Some(id) = operation.external_id.as_deref() else {
+            return Reconciliation::Unknown;
+        };
+        let response = self
+            .client
+            .request(
+                Method::GET,
+                &["spaces", &self.space, "objects", id],
+                &[],
+                None,
+            )
+            .await;
+        let Ok(response) = response else {
+            return Reconciliation::Unknown;
+        };
+        let Ok(object) = decode::<Value>(response).await else {
+            return Reconciliation::Unknown;
+        };
+        if operation
+            .fields
+            .iter()
+            .all(|(key, value)| &object["properties"][key] == value)
+        {
+            return Reconciliation::Confirmed(acknowledgement(&operation, id));
+        }
+        Reconciliation::Unknown
+    }
+}
+
+impl AnytypeWriter {
+    async fn send(&self, operation: &ObjectOperation) -> WriteAttempt {
+        let mut path = vec!["spaces", &self.space, "objects"];
+        let (method, body) = if let Some(external_id) = &operation.external_id {
+            path.push(external_id);
+            let set: Map<String, Value> = operation
+                .fields
+                .iter()
+                .filter(|(_, value)| !value.is_null())
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            let unset: Vec<&str> = operation
+                .fields
+                .iter()
+                .filter(|(_, value)| value.is_null())
+                .map(|(key, _)| key.as_str())
+                .collect();
+            (
+                Method::PATCH,
+                json!({"ops":[{"op":"set_properties", "set":set, "unset":unset}]}),
+            )
+        } else {
+            let mut fields = operation.fields.clone();
+            let name = fields.remove("name");
+            fields.retain(|_, value| !value.is_null());
+            let mut body = json!({"type":operation.external_type, "properties":fields});
+            if let Some(name) = name.filter(Value::is_string) {
+                body["name"] = name;
+            }
+            (Method::POST, body)
+        };
+        let Ok(response) = self.client.request(method, &path, &[], Some(&body)).await else {
+            return WriteAttempt::Unknown;
+        };
+        let status = response.status();
+        if status.is_success() {
+            if let Some(id) = &operation.external_id {
+                return WriteAttempt::Confirmed(acknowledgement(operation, id));
+            }
+            return match decode::<Created>(response).await {
+                Ok(created) if !created.id.is_empty() => {
+                    WriteAttempt::Confirmed(acknowledgement(operation, &created.id))
+                }
+                _ => WriteAttempt::Unknown,
+            };
+        }
+        if status.is_client_error() && !matches!(status.as_u16(), 408 | 429) {
+            return WriteAttempt::Rejected;
+        }
+        WriteAttempt::Unknown
+    }
+}

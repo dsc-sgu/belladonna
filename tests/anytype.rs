@@ -147,3 +147,197 @@ async fn stale_anytype_settings_discard_the_prepared_secret() {
     assert_eq!(secrets.values().collect::<Vec<_>>(), ["fixture-token"]);
     server.abort();
 }
+
+#[derive(Default)]
+struct RemoteObjects {
+    rows: Mutex<BTreeMap<String, Value>>,
+    lose_next_create: std::sync::atomic::AtomicBool,
+}
+
+async fn object_type() -> Json<Value> {
+    Json(json!({
+        "type_settings": {"property_definitions": [
+            {"property":"total", "name":"Итог", "format":"number"},
+            {"property":"parent", "name":"Чек", "format":"objects"},
+            {"property":"amount", "name":"Сумма", "format":"number"}
+        ]}, "icon":{"format":"emoji", "emoji":"🧾"}
+    }))
+}
+
+async fn create_object(
+    axum::extract::State(remote): axum::extract::State<Arc<RemoteObjects>>,
+    Json(body): Json<Value>,
+) -> (StatusCode, Json<Value>) {
+    let mut rows = remote.rows.lock().unwrap();
+    let id = format!("object-{}", rows.len() + 1);
+    rows.insert(id.clone(), body);
+    if remote
+        .lose_next_create
+        .swap(false, std::sync::atomic::Ordering::SeqCst)
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, Json(Value::Null));
+    }
+    (StatusCode::CREATED, Json(json!({"id": id, "created":true})))
+}
+
+async fn patch_object(
+    axum::extract::State(remote): axum::extract::State<Arc<RemoteObjects>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    let mut rows = remote.rows.lock().unwrap();
+    let object = rows.get_mut(&id).unwrap();
+    if let Some(fields) = body["ops"][0]["set"].as_object() {
+        for (key, value) in fields {
+            object["properties"][key] = value.clone();
+        }
+    }
+    Json(json!({"etag":"fixture"}))
+}
+
+fn field(local: &str, external: &str) -> belladona::application::AnytypeFieldMapping {
+    belladona::application::AnytypeFieldMapping {
+        local_field: local.to_owned(),
+        external_field: external.to_owned(),
+        direction: belladona::application::FieldDirection::Export,
+        conversion: None,
+    }
+}
+
+fn mapped_export(base: String) -> AnytypeDraft {
+    use belladona::application::AnytypeMapping;
+
+    let mut draft = draft(base);
+    draft.read = false;
+    draft.mappings = vec![
+        AnytypeMapping {
+            local_type: "receipt".into(),
+            external_type: "invoice".into(),
+            fields: vec![field("reported_total_cents", "total")],
+        },
+        AnytypeMapping {
+            local_type: "expense".into(),
+            external_type: "spending".into(),
+            fields: vec![
+                field("title", "name"),
+                field("amount_cents", "amount"),
+                field("receipt_id", "parent"),
+            ],
+        },
+    ];
+    draft
+}
+
+async fn import_test_receipt(app: &Application, data: &std::path::Path) -> String {
+    let fns = app.add_archive("Архив", "fixture-fns").await.unwrap();
+    let path = data.join("archive.json");
+    std::fs::write(&path, json!({
+        "version":1,
+        "receipts": {"receipt-1":{"key":"receipt-1","createdDate":"2026-11-28T15:22:30","totalSum":"250.00"}},
+        "fiscalData":{"receipt-1":{"totalSum":25000,"operationType":1,"items":[
+            {"name":"Сыр","sum":19999},{"name":"Хлеб","sum":5001}
+        ]}}
+    }).to_string()).unwrap();
+    app.import_archive(&fns, &path).await.unwrap();
+    fns
+}
+
+#[tokio::test]
+async fn publishing_a_receipt_links_both_expenses_to_the_confirmed_object() {
+    use axum::routing::{patch, post};
+
+    let remote = Arc::new(RemoteObjects::default());
+    let routes = Router::new()
+        .route("/v2/spaces", get(spaces))
+        .route("/v2/spaces/s1/types/{key}", get(object_type))
+        .route("/v2/spaces/s1/objects", post(create_object))
+        .route("/v2/spaces/s1/objects/{id}", patch(patch_object))
+        .with_state(remote.clone());
+    let (base, server) = serve(routes).await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()));
+    let fns = import_test_receipt(&app, directory.path()).await;
+    let connection = app
+        .save_anytype(
+            &mapped_export(base),
+            AnytypeCredential::Input("fixture-token"),
+        )
+        .await
+        .unwrap();
+    app.set_selected_connections(&[connection.connection_id])
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    {
+        let objects = remote.rows.lock().unwrap();
+        assert_eq!(objects.len(), 3);
+        assert_eq!(objects["object-1"]["type"], "invoice");
+        assert_eq!(objects["object-1"]["properties"]["total"], 25000);
+        for id in ["object-2", "object-3"] {
+            assert_eq!(objects[id]["properties"]["parent"], json!(["object-1"]));
+        }
+    }
+    let path = directory.path().join("archive.json");
+    let mut archive: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    archive["fiscalData"]["receipt-1"]["totalSum"] = json!(24999);
+    std::fs::write(&path, archive.to_string()).unwrap();
+    app.import_archive(&fns, &path).await.unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let objects = remote.rows.lock().unwrap();
+    assert_eq!(objects.len(), 3);
+    assert_eq!(objects["object-1"]["properties"]["total"], 24999);
+    server.abort();
+}
+
+#[tokio::test]
+async fn an_unconfirmed_create_is_not_replayed_when_anytype_cannot_identify_the_object() {
+    let remote = Arc::new(RemoteObjects::default());
+    remote
+        .lose_next_create
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let (base, server) = serve(
+        Router::new()
+            .route("/v2/spaces", get(spaces))
+            .route("/v2/spaces/s1/types/{key}", get(object_type))
+            .route("/v2/spaces/s1/objects", axum::routing::post(create_object))
+            .with_state(remote.clone()),
+    )
+    .await;
+    let directory = tempfile::tempdir().unwrap();
+    let secrets = Arc::new(MemorySecrets::default());
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(secrets.clone());
+    import_test_receipt(&app, directory.path()).await;
+    let connection = app
+        .save_anytype(
+            &mapped_export(base),
+            AnytypeCredential::Input("fixture-token"),
+        )
+        .await
+        .unwrap();
+    app.set_selected_connections(&[connection.connection_id])
+        .await
+        .unwrap();
+    let initial = app.sync_run().await.unwrap();
+    assert_eq!(
+        initial.connections[0].error.as_ref().unwrap()["code"],
+        "delivery_unknown"
+    );
+    drop(app);
+    let restored = Application::open(directory.path(), false)
+        .await
+        .unwrap()
+        .with_secret_store(secrets);
+    let repeated = restored.sync_run().await.unwrap();
+    assert_eq!(
+        repeated.connections[0].error.as_ref().unwrap()["code"],
+        "delivery_unknown"
+    );
+    assert_eq!(remote.rows.lock().unwrap().len(), 1);
+    server.abort();
+}

@@ -1,3 +1,5 @@
+pub(crate) mod writer;
+
 use crate::application::{AnytypeField, AnytypeSpace, AnytypeType};
 use crate::{Error, Result};
 use reqwest::{Client, Method, Response};

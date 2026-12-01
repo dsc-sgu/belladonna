@@ -67,7 +67,18 @@ impl SqliteStore {
             }
             .to_owned(),
         };
-        let snapshot = serde_json::to_value(Self::snapshot(&mut tx).await?)?;
+        let mut snapshot = serde_json::to_value(Self::snapshot(&mut tx).await?)?;
+        if connection.provider_key == "anytype" {
+            super::anytype::populate_plan_projection(
+                &mut tx,
+                &connection.id,
+                plan.from_change_seq,
+                plan.batch_kind == "snapshot",
+                plan.through_change_seq,
+                &mut snapshot,
+            )
+            .await?;
+        }
         let operations = writer.prepare(&snapshot);
         insert_plan(&mut tx, &connection.id, &plan, &operations).await?;
         tx.commit().await?;
@@ -97,16 +108,35 @@ impl SqliteStore {
         Ok(())
     }
 
-    pub(crate) async fn confirm_operation(&self, key: &str, ack: &Value) -> Result<()> {
-        sqlx::query(
+    pub(crate) async fn confirm_operation(
+        &self,
+        connection: &str,
+        key: &str,
+        ack: &Value,
+    ) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let updated = sqlx::query(
             "UPDATE delivery_operations SET state = 'confirmed', ack_json = ?, updated_at = ?
              WHERE operation_key = ? AND state IN ('in_flight', 'unknown')",
         )
         .bind(ack.to_string())
         .bind(timestamp())
         .bind(key)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        if updated.rows_affected() != 1 {
+            tx.rollback().await?;
+            return Err(Error::Invalid("Состояние операции отправки изменилось"));
+        }
+        let anytype: bool =
+            sqlx::query_scalar("SELECT provider_key = 'anytype' FROM connections WHERE id = ?")
+                .bind(connection)
+                .fetch_one(&mut *tx)
+                .await?;
+        if anytype {
+            Self::record_anytype_binding(&mut tx, connection, ack).await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 

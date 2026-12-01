@@ -1,3 +1,4 @@
+mod anytype_sync;
 pub(crate) mod connections;
 pub use crate::drivers::fns::http::FnsHttpReader;
 pub use crate::platform::firefox::FirefoxAuthenticator;
