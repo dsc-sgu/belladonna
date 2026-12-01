@@ -2,6 +2,7 @@ mod anytype;
 mod anytype_import;
 mod connections;
 mod delivery;
+mod expenses;
 mod fns;
 mod merge;
 mod sync;
@@ -80,10 +81,20 @@ impl SqliteStore {
         to: Option<&str>,
     ) -> Result<Vec<ExpenseSummary>> {
         Ok(sqlx::query_as(
-            "SELECT ex.id, ex.receipt_id, ex.expense_date, ex.title, ex.amount_cents, c.name AS category, ex.note
+            "WITH confirmed AS (
+                SELECT m.manual_expense_id, m.receipt_item_id FROM expense_matches m
+                JOIN entities manual ON manual.id = m.manual_expense_id
+                JOIN entities position ON position.id = m.receipt_item_id
+                WHERE m.confirmed_at IS NOT NULL AND manual.archived_at IS NULL AND position.archived_at IS NULL
+             )
+             SELECT ex.id, ex.receipt_id, ex.expense_date, ex.title, ex.amount_cents,
+                    c.name AS category, COALESCE(ex.note, manual.note) AS note
              FROM expenses ex JOIN entities e USING(id)
-             LEFT JOIN expense_categories c ON c.id = ex.category_id
+             LEFT JOIN confirmed matched ON matched.receipt_item_id = ex.id
+             LEFT JOIN expenses manual ON manual.id = matched.manual_expense_id
+             LEFT JOIN expense_categories c ON c.id = COALESCE(ex.category_id, manual.category_id)
              WHERE e.archived_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM confirmed WHERE manual_expense_id = ex.id)
                AND (?1 IS NULL OR ex.expense_date >= ?1) AND (?2 IS NULL OR ex.expense_date <= ?2)
              ORDER BY ex.expense_date DESC, ex.id"
         ).bind(from).bind(to).fetch_all(&self.pool).await?)

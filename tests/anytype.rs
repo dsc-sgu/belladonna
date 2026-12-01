@@ -886,3 +886,63 @@ async fn only_the_chosen_space_can_change_a_shared_field() {
     source_server.abort();
     copy_server.abort();
 }
+
+#[tokio::test]
+async fn confirming_a_match_counts_the_receipt_item_once() {
+    let remote = Arc::new(RemoteObjects::default());
+    remote.rows.lock().unwrap().insert(
+        "manual".into(),
+        json!({
+            "name":"Сыр", "type":"spending", "properties":{
+                "amount":19999, "day":"2026-11-28", "note":"Из ручной истории"
+            }
+        }),
+    );
+    let (base, server) = serve(edit_expenses_routes(remote)).await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()));
+    import_test_receipt(&app, directory.path()).await;
+    let mut config = mapped_expenses(base);
+    config.write = false;
+    for mapping in &mut config.mappings {
+        for field in &mut mapping.fields {
+            field.direction = belladona::application::FieldDirection::Import;
+        }
+    }
+    let connection = app
+        .save_anytype(&config, AnytypeCredential::Input("fixture-token"))
+        .await
+        .unwrap();
+    app.set_selected_connections(&[connection.connection_id])
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let before = app.get_expense_report(None, None).await.unwrap();
+    assert_eq!(before.total_cents, 44999);
+    let manual = before
+        .expenses
+        .iter()
+        .find(|row| row.receipt_id.is_none())
+        .unwrap();
+    let candidates = app.find_expense_matches(&manual.id).await.unwrap();
+    assert_eq!(candidates.len(), 1);
+    app.confirm_expense_match(&manual.id, &candidates[0].id)
+        .await
+        .unwrap();
+    let after = app.get_expense_report(None, None).await.unwrap();
+    assert_eq!(after.total_cents, 25000);
+    assert_eq!(
+        after
+            .expenses
+            .iter()
+            .find(|row| row.id == candidates[0].id)
+            .unwrap()
+            .note
+            .as_deref(),
+        Some("Из ручной истории")
+    );
+    server.abort();
+}

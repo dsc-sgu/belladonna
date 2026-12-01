@@ -1,5 +1,6 @@
 mod anytype_sync;
 pub(crate) mod connections;
+mod expenses;
 pub use crate::drivers::fns::http::FnsHttpReader;
 pub use crate::platform::firefox::FirefoxAuthenticator;
 pub use connections::{
