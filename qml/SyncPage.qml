@@ -148,11 +148,9 @@ Pane {
     ConnectionDialog { id: wizard; desktop: page.desktop }
     ScheduleDialog { id: editor; desktop: page.desktop }
 
-    Dialog {
+    ModalDialog {
         id: confirmation
         property var connection
-        anchors.centerIn: parent
-        modal: true
         title: qsTr("Удалить подключение?")
         standardButtons: Dialog.Yes | Dialog.No
         ColumnLayout {

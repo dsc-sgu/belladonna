@@ -11,6 +11,8 @@ ApplicationWindow {
     height: 630
     minimumWidth: 620
     minimumHeight: 420
+    flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
+           | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint
     visible: true
     title: qsTr("Белладона")
 

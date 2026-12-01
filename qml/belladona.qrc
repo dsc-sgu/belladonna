@@ -2,6 +2,7 @@
   <qresource prefix="/belladona">
     <file>Main.qml</file>
     <file>SyncPage.qml</file>
+    <file>ModalDialog.qml</file>
     <file>ScheduleDialog.qml</file>
     <file>ConnectionDialog.qml</file>
     <file>ExpensesPage.qml</file>

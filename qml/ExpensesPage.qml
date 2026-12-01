@@ -126,10 +126,8 @@ Pane {
         }
     }
 
-    Dialog {
+    ModalDialog {
         id: details
-        anchors.centerIn: parent
-        modal: true
         width: Math.min(560, parent.width - 35)
         title: page.current ? page.current.title : qsTr("Чек")
         standardButtons: Dialog.Close

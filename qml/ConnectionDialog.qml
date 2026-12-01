@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 
-Dialog {
+ModalDialog {
     id: wizard
     required property var desktop
     property int step: 0
@@ -39,10 +39,8 @@ Dialog {
         billing_from: qsTr("Начало расчётного периода"), billing_to: qsTr("Конец расчётного периода"),
         name: qsTr("Название"), address: qsTr("Адрес")
     })
-    anchors.centerIn: parent
     width: Math.min(720, parent.width - 30)
     height: Math.min(610, parent.height - 30)
-    modal: true
     title: draftId ? qsTr("Настроить подключение") : qsTr("Добавить агрегатор")
 
     function openFor(connection) {

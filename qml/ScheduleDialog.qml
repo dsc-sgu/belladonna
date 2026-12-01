@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+ModalDialog {
     id: editor
     required property var desktop
     property int serial: 0
@@ -10,8 +10,6 @@ Dialog {
     property bool manual: false
     property string validationError: ""
     property var preview: null
-    anchors.centerIn: parent
-    modal: true
     width: 490
     title: qsTr("Расписание напоминаний")
 
