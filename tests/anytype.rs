@@ -165,7 +165,11 @@ async fn object_type() -> Json<Value> {
             {"property":"day", "name":"Дата", "format":"date"},
             {"property":"from", "name":"Начало", "format":"date"},
             {"property":"to", "name":"Конец", "format":"date"},
-            {"property":"note", "name":"Заметка", "format":"text"}
+            {"property":"note", "name":"Заметка", "format":"text"},
+            {"property":"category_ref", "name":"Категория", "format":"objects"},
+            {"property":"store_ref", "name":"Магазин", "format":"objects"},
+            {"property":"party_ref", "name":"Контрагент", "format":"objects"},
+            {"property":"address", "name":"Адрес", "format":"text"}
         ]}, "icon":{"format":"emoji", "emoji":"🧾"}
     }))
 }
@@ -944,5 +948,69 @@ async fn confirming_a_match_counts_the_receipt_item_once() {
             .as_deref(),
         Some("Из ручной истории")
     );
+    server.abort();
+}
+
+#[tokio::test]
+async fn imported_expenses_resolve_categories_shops_and_counterparties() {
+    use belladona::application::{AnytypeMapping, FieldDirection};
+
+    let remote = Arc::new(RemoteObjects::default());
+    remote.rows.lock().unwrap().extend([
+        ("category".into(), json!({"type":"category", "name":"Связь", "properties":{}})),
+        ("shop".into(), json!({"type":"shop", "name":"Торговая точка", "properties":{"address":"Адрес"}})),
+        ("party".into(), json!({"type":"party", "name":"Провайдер", "properties":{}})),
+        ("manual".into(), json!({"type":"spending", "name":"Интернет", "properties":{
+            "amount":12500, "category_ref":["category"], "store_ref":["shop"], "party_ref":["party"]
+        }})),
+    ]);
+    let (base, server) = serve(edit_expenses_routes(remote)).await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()));
+    let output = directory.path().join("export.json");
+    let json_connection = app.add_json("Выгрузка", &output).await.unwrap();
+    let mut config = mapped_expenses(base);
+    config.mappings[0].fields.extend([
+        field("category_id", "category_ref"),
+        field("store_id", "store_ref"),
+        field("counterparty_id", "party_ref"),
+    ]);
+    for (local, external) in [
+        ("expense_category", "category"),
+        ("store", "shop"),
+        ("counterparty", "party"),
+    ] {
+        config.mappings.push(AnytypeMapping {
+            local_type: local.into(),
+            external_type: external.into(),
+            fields: if local == "store" {
+                vec![field("name", "name"), field("address", "address")]
+            } else {
+                vec![field("name", "name")]
+            },
+        });
+    }
+    config.write = false;
+    for rule in &mut config.mappings {
+        for field in &mut rule.fields {
+            field.direction = FieldDirection::Import;
+        }
+    }
+    let connection = app
+        .save_anytype(&config, AnytypeCredential::Input("fixture-token"))
+        .await
+        .unwrap();
+    app.set_selected_connections(&[json_connection, connection.connection_id])
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let report = app.get_expense_report(None, None).await.unwrap();
+    assert_eq!(report.expenses[0].category.as_deref(), Some("Связь"));
+    let snapshot: Value = serde_json::from_slice(&std::fs::read(output).unwrap()).unwrap();
+    assert!(snapshot["expenses"][0]["store_id"].is_string());
+    assert!(snapshot["expenses"][0]["counterparty_id"].is_string());
     server.abort();
 }

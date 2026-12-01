@@ -1,3 +1,5 @@
+mod directory;
+
 use super::{SqliteStore, new_id, record_change, upsert_source};
 use crate::application::{AnytypeFieldMapping, AnytypeMapping};
 use crate::domain::MoneyCents;
@@ -40,7 +42,7 @@ async fn apply_object(
     raw: &RawValue,
 ) -> Result<()> {
     let source = upsert_source(tx, connection, "anytype", &remote.id, raw).await?;
-    if rule.local_type != "expense" {
+    if rule.local_type == "receipt" {
         return Ok(());
     }
     let previous: Option<LocalBinding> = sqlx::query_as(
@@ -64,12 +66,26 @@ async fn apply_object(
         .as_ref()
         .and_then(|binding| binding.fields.as_ref())
         .map_or_else(Map::new, |fields| fields.0.clone());
-    let id = if let Some(binding) = previous {
-        let permitted = owned_fields(tx, connection, &binding.entity_id, &fields).await?;
-        update_expense(tx, &binding.entity_id, &permitted, &baseline).await?;
-        binding.entity_id
+    let id = if rule.local_type == "expense" {
+        if let Some(binding) = previous {
+            let permitted = owned_fields(tx, connection, &binding.entity_id, &fields).await?;
+            update_expense(tx, connection, &binding.entity_id, &permitted, &baseline).await?;
+            binding.entity_id
+        } else {
+            let Some(id) = insert_expense(tx, connection, &fields, rule).await? else {
+                return Ok(());
+            };
+            id
+        }
     } else {
-        let Some(id) = insert_expense(tx, connection, &fields).await? else {
+        let Some(id) = directory::import(
+            tx,
+            &rule.local_type,
+            previous.as_ref().map(|b| b.entity_id.as_str()),
+            &fields,
+        )
+        .await?
+        else {
             return Ok(());
         };
         id
@@ -128,7 +144,7 @@ async fn owned_fields<'a>(
         .collect())
 }
 
-#[derive(PartialEq, sqlx::FromRow)]
+#[derive(Clone, PartialEq, sqlx::FromRow)]
 struct ExpenseFields {
     title: String,
     expense_date: String,
@@ -137,6 +153,9 @@ struct ExpenseFields {
     billing_from: Option<String>,
     billing_to: Option<String>,
     origin_kind: String,
+    category_id: Option<String>,
+    store_id: Option<String>,
+    counterparty_id: Option<String>,
 }
 
 impl ExpenseFields {
@@ -149,6 +168,9 @@ impl ExpenseFields {
             billing_from: None,
             billing_to: None,
             origin_kind: "standalone".to_owned(),
+            category_id: None,
+            store_id: None,
+            counterparty_id: None,
         }
     }
 
@@ -196,6 +218,7 @@ async fn insert_expense(
     tx: &mut Transaction<'_, Sqlite>,
     connection: &str,
     fields: &[(&AnytypeFieldMapping, Value)],
+    mapping: &AnytypeMapping,
 ) -> Result<Option<String>> {
     let Some((field, amount)) = fields
         .iter()
@@ -205,13 +228,18 @@ async fn insert_expense(
     };
     let mut expense = ExpenseFields::new(parse_amount(field, amount)?);
     expense.patch(fields.iter())?;
+    directory::apply_links(tx, connection, &mut expense, fields.iter()).await?;
     let id = new_id();
     sqlx::query("INSERT INTO entities(id, kind) VALUES (?, 'expense')")
         .bind(&id)
         .execute(&mut **tx)
         .await?;
     persist_expense(tx, &id, &expense).await?;
-    for (field, _) in fields {
+    for field in mapping
+        .fields
+        .iter()
+        .filter(|field| field.direction.imports())
+    {
         sqlx::query(
             "INSERT INTO entity_field_owners(entity_id, field_key, connection_id) VALUES (?, ?, ?)
              ON CONFLICT DO NOTHING",
@@ -228,32 +256,26 @@ async fn insert_expense(
 
 async fn update_expense(
     tx: &mut Transaction<'_, Sqlite>,
+    connection: &str,
     id: &str,
     fields: &[&(&AnytypeFieldMapping, Value)],
     baseline: &Map<String, Value>,
 ) -> Result<()> {
     let previous: ExpenseFields = sqlx::query_as(
-        "SELECT title, expense_date, amount_cents, note, billing_from, billing_to, origin_kind
+        "SELECT title, expense_date, amount_cents, note, billing_from, billing_to, origin_kind, category_id, store_id, counterparty_id
          FROM expenses WHERE id = ?",
     )
     .bind(id)
     .fetch_one(&mut **tx)
     .await?;
-    let mut changed = ExpenseFields {
-        title: previous.title.clone(),
-        expense_date: previous.expense_date.clone(),
-        amount_cents: previous.amount_cents,
-        note: previous.note.clone(),
-        billing_from: previous.billing_from.clone(),
-        billing_to: previous.billing_to.clone(),
-        origin_kind: previous.origin_kind.clone(),
-    };
+    let mut changed = previous.clone();
     changed.patch(
         fields
             .iter()
             .copied()
             .filter(|(field, value)| baseline.get(&field.external_field) != Some(value)),
     )?;
+    directory::apply_links(tx, connection, &mut changed, fields.iter().copied()).await?;
     if changed != previous {
         persist_expense(tx, id, &changed).await?;
         record_change(tx, id).await?;
@@ -267,13 +289,16 @@ async fn persist_expense(
     expense: &ExpenseFields,
 ) -> Result<()> {
     sqlx::query(
-        "INSERT INTO expenses(id, origin_kind, title, expense_date, amount_cents, note, billing_from, billing_to)
-         VALUES (?, 'standalone', ?, ?, ?, ?, ?, ?)
+        "INSERT INTO expenses(id, origin_kind, title, expense_date, amount_cents, note, billing_from, billing_to,
+             category_id, store_id, counterparty_id)
+         VALUES (?, 'standalone', ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET title = excluded.title, expense_date = excluded.expense_date,
              amount_cents = excluded.amount_cents, note = excluded.note,
-             billing_from = excluded.billing_from, billing_to = excluded.billing_to"
+             billing_from = excluded.billing_from, billing_to = excluded.billing_to,
+             category_id = excluded.category_id, store_id = excluded.store_id, counterparty_id = excluded.counterparty_id"
     ).bind(id).bind(&expense.title).bind(&expense.expense_date).bind(expense.amount_cents)
         .bind(&expense.note).bind(&expense.billing_from).bind(&expense.billing_to)
+        .bind(&expense.category_id).bind(&expense.store_id).bind(&expense.counterparty_id)
         .execute(&mut **tx).await?;
     Ok(())
 }
