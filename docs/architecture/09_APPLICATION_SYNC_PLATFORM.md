@@ -121,7 +121,7 @@ impl Application {
 
 | Порт | Что предоставляет | Предлагаемый адаптер на Linux |
 | --- | --- | --- |
-| `FnsAuthenticator` | `sign_in(phone, cancel)` открывает форму входа и возвращает данные сессии после ручной проверки пользователя. | Playwright с Firefox, изолированный браузерный контекст для каждого подключения. Проверка ID аккаунта перед чтением остаётся у прикладного сценария. |
+| `FnsAuthenticator` | `sign_in(phone, cancel)` открывает форму входа при отсутствии сессии или после окончательного отказа в её продлении. | Playwright с Firefox, изолированный браузерный контекст для каждого подключения. Прикладной сценарий сверяет ID аккаунта и сохраняет сессию через `SecretStore`. HTTP-драйвер пробует продление при отказе в авторизации. Сетевая ошибка при продлении завершает попытку синхронизации с ошибкой. |
 | `SecretStore` | Сохраняет секрет и возвращает ссылку. По ссылке выдаёт секрет драйверу на время обращения. | Secret Service. Конфигурация, журнал и интерфейс используют ссылку или признак наличия секрета. |
 | `Clock` и часовой пояс | Дают момент отсчёта и пояс для расчёта ближайших срабатываний. | Системные часы и системный часовой пояс. Для тестов используются фиксированные значения. |
 | `NotificationSink` | Показывает уведомление с действием открытия синхронизации. | Системные уведомления Linux. |
@@ -140,6 +140,7 @@ pub trait FnsAuthenticator: Send + Sync {
 pub trait SecretStore: Send + Sync {
     async fn put(&self, value: SecretInput) -> Result<SecretRef, SecretError>;
     async fn get(&self, key: &SecretRef) -> Result<SecretValue, SecretError>;
+    async fn find(&self, key: &SecretRef) -> Result<Option<SecretValue>, SecretError>;
     async fn remove(&self, key: &SecretRef) -> Result<(), SecretError>;
 }
 
