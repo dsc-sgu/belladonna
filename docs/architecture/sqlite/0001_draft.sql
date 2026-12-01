@@ -240,20 +240,51 @@ CREATE TABLE purchase_items (
     FOREIGN KEY (id, kind) REFERENCES entities(id, kind)
 ) STRICT;
 
+CREATE TABLE purchase_aliases (
+    alias_id TEXT PRIMARY KEY REFERENCES purchases(id),
+    canonical_id TEXT NOT NULL REFERENCES purchases(id),
+    confirmed_at INTEGER NOT NULL,
+    CHECK (alias_id <> canonical_id)
+) STRICT;
+
+CREATE TABLE receipt_item_attributions (
+    id TEXT PRIMARY KEY,
+    receipt_item_id TEXT NOT NULL REFERENCES receipt_items(id),
+    purchase_id TEXT NOT NULL REFERENCES purchases(id),
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    confirmed_at INTEGER NOT NULL,
+    superseded_at INTEGER
+) STRICT;
+
+CREATE INDEX active_attributions_item
+    ON receipt_item_attributions(receipt_item_id) WHERE superseded_at IS NULL;
+
 CREATE TABLE obligations (
     id TEXT PRIMARY KEY,
     purchase_id TEXT REFERENCES purchases(id),
-    counterparty_id TEXT REFERENCES counterparties(id),
+    counterparty_id TEXT NOT NULL REFERENCES counterparties(id),
+    direction TEXT NOT NULL CHECK (direction IN ('payable', 'receivable')),
     currency_code TEXT NOT NULL CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
-    payable_minor INTEGER NOT NULL CHECK (payable_minor >= 0),
+    principal_minor INTEGER NOT NULL CHECK (principal_minor >= 0),
     revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
     UNIQUE (id, currency_code)
+) STRICT;
+
+CREATE TABLE funding_sources (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('bank', 'cash', 'wallet', 'other_party')),
+    bank_account_id TEXT UNIQUE REFERENCES bank_accounts(id),
+    counterparty_id TEXT REFERENCES counterparties(id),
+    label TEXT NOT NULL,
+    CHECK ((kind = 'bank') = (bank_account_id IS NOT NULL)),
+    CHECK ((kind = 'other_party') = (counterparty_id IS NOT NULL))
 ) STRICT;
 
 CREATE TABLE payments (
     id TEXT PRIMARY KEY,
     kind TEXT GENERATED ALWAYS AS ('payment') STORED,
     bank_entry_id TEXT UNIQUE REFERENCES bank_entries(id),
+    funding_source_id TEXT REFERENCES funding_sources(id),
     paid_on TEXT NOT NULL,
     direction TEXT NOT NULL CHECK (direction IN ('incoming', 'outgoing')),
     currency_code TEXT NOT NULL CHECK (currency_code GLOB '[A-Z][A-Z][A-Z]'),
@@ -296,8 +327,10 @@ CREATE TABLE payment_designations (
     kind TEXT NOT NULL CHECK (kind IN ('direct', 'advance', 'overpayment')),
     amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
     description TEXT NOT NULL,
+    counterparty_id TEXT REFERENCES counterparties(id),
     confirmed_at INTEGER NOT NULL,
-    superseded_at INTEGER
+    superseded_at INTEGER,
+    CHECK (kind = 'direct' OR counterparty_id IS NOT NULL)
 ) STRICT;
 
 CREATE TABLE transfers (
@@ -317,10 +350,43 @@ CREATE TABLE transfers (
 CREATE TABLE refunds (
     id TEXT PRIMARY KEY,
     kind TEXT GENERATED ALWAYS AS ('refund') STORED,
-    credit_payment_id TEXT NOT NULL UNIQUE REFERENCES payments(id),
+    credit_payment_id TEXT NOT NULL REFERENCES payments(id),
     purchase_id TEXT REFERENCES purchases(id),
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
     FOREIGN KEY (id, kind) REFERENCES entities(id, kind)
 ) STRICT;
+
+CREATE TABLE advance_resolutions (
+    id TEXT PRIMARY KEY,
+    designation_id TEXT NOT NULL REFERENCES payment_designations(id),
+    obligation_id TEXT REFERENCES obligations(id),
+    refund_payment_id TEXT REFERENCES payments(id),
+    applied_on TEXT NOT NULL,
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    superseded_at INTEGER,
+    CHECK ((obligation_id IS NOT NULL) <> (refund_payment_id IS NOT NULL))
+) STRICT;
+
+CREATE INDEX active_advance_resolutions_designation
+    ON advance_resolutions(designation_id) WHERE superseded_at IS NULL;
+CREATE INDEX active_advance_resolutions_obligation
+    ON advance_resolutions(obligation_id) WHERE superseded_at IS NULL;
+
+-- Payment budget: write commands read this view under a write reservation.
+-- Fees included in a payment are direct designations. An advance application
+-- uses the designation balance instead of consuming its original payment again.
+CREATE VIEW active_payment_uses AS
+SELECT payment_id, 'settlement' AS use_kind, id AS use_id, amount_minor
+ FROM settlement_allocations WHERE superseded_at IS NULL
+UNION ALL SELECT payment_id, kind, id, amount_minor
+ FROM payment_designations WHERE superseded_at IS NULL
+UNION ALL SELECT outgoing_id, 'transfer_out', id, principal_minor
+ FROM transfers WHERE outgoing_id IS NOT NULL
+UNION ALL SELECT incoming_id, 'transfer_in', id, principal_minor
+ FROM transfers WHERE incoming_id IS NOT NULL
+UNION ALL SELECT credit_payment_id, 'refund', id, amount_minor FROM refunds
+UNION ALL SELECT refund_payment_id, 'advance_refund', id, amount_minor
+ FROM advance_resolutions WHERE superseded_at IS NULL AND refund_payment_id IS NOT NULL;
 
 CREATE TABLE payment_reviews (
     id TEXT PRIMARY KEY,
@@ -456,10 +522,9 @@ CREATE TABLE recognition_classifications (
     id TEXT PRIMARY KEY,
     book_id TEXT NOT NULL,
     currency_code TEXT NOT NULL,
-    source_kind TEXT NOT NULL CHECK (source_kind IN ('settlement', 'designation', 'refund')),
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('settlement', 'designation', 'refund', 'advance_resolution')),
     source_id TEXT NOT NULL,
     account_id TEXT NOT NULL,
-    classification TEXT NOT NULL CHECK (classification IN ('expense', 'asset', 'advance', 'liability', 'income')),
     amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
     recorded_at INTEGER NOT NULL,
     superseded_at INTEGER,
@@ -471,7 +536,7 @@ CREATE TABLE recognition_links (
     book_id TEXT NOT NULL,
     recognition_key TEXT NOT NULL,
     origin_kind TEXT NOT NULL CHECK (origin_kind IN (
-        'bank_entry', 'payment', 'settlement', 'designation', 'transfer_leg', 'refund', 'opening'
+        'bank_entry', 'payment', 'settlement', 'designation', 'advance_resolution', 'transfer_leg', 'refund', 'opening'
     )),
     origin_id TEXT NOT NULL,
     transaction_id TEXT NOT NULL,
