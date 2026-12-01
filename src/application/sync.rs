@@ -169,10 +169,10 @@ impl Application {
                 .await?;
             self.publish_sync_status(id, updates).await?;
             let mut resolved_id = source.id.clone();
-            let result = if source.provider_key == "anytype" {
-                self.read_anytype(source, cancel).await
-            } else {
-                self.read_fns(source, id, &mut resolved_id, cancel).await
+            let result = match source.provider_key.as_str() {
+                "anytype" => self.read_anytype(source, cancel).await,
+                "ofx" => self.read_ofx(source, cancel).await,
+                _ => self.read_fns(source, id, &mut resolved_id, cancel).await,
             };
             let (status, error) = match &result {
                 Ok(()) => ("succeeded", None),

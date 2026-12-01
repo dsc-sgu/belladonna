@@ -1,5 +1,6 @@
 mod anytype;
 mod anytype_import;
+mod bank;
 mod connections;
 mod delivery;
 mod evidence;
