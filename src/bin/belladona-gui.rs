@@ -1,3 +1,6 @@
+#[path = "desktop/models.rs"]
+mod models;
+
 use belladona::application::{Application, RunStatus, system_timezone};
 use belladona::{Error, Result};
 use clap::Parser;
@@ -18,6 +21,8 @@ struct DesktopContext {
     application: Application,
     runtime: Handle,
     activation: PathBuf,
+    connections: Rc<RefCell<models::ConnectionsModel>>,
+    expenses: Rc<RefCell<models::ExpensesModel>>,
 }
 
 #[derive(Default)]
@@ -139,6 +144,12 @@ impl Desktop {
                     Ok(value) => (value, String::new()),
                     Err(error) => (Value::Null, error.to_string()),
                 };
+                if action == "report"
+                    && error.is_empty()
+                    && let Some(context) = &desktop.context
+                {
+                    context.expenses.borrow_mut().replace(&data["expenses"]);
+                }
                 if request.is_empty() {
                     desktop.notice = error;
                     desktop.notice_changed();
@@ -156,8 +167,16 @@ impl Desktop {
         match result {
             Ok(snapshot) => {
                 self.busy = snapshot["run"]["state"] == "running";
-                self.snapshot = snapshot;
-                self.snapshot_changed();
+                if snapshot != self.snapshot {
+                    if let Some(context) = &self.context
+                        && snapshot["connections"] != self.snapshot["connections"]
+                        && let Ok(rows) = serde_json::from_value(snapshot["connections"].clone())
+                    {
+                        context.connections.borrow_mut().replace(rows);
+                    }
+                    self.snapshot = snapshot;
+                    self.snapshot_changed();
+                }
             }
             Err(error) => {
                 self.busy = false;
@@ -375,11 +394,18 @@ fn run() -> Result<i32> {
     let application = runtime.block_on(Application::open(&data, true))?;
     let initial = runtime.block_on(snapshot(&application))?;
     let busy = initial["run"]["state"] == "running";
+    let connections = Rc::new(RefCell::new(models::ConnectionsModel::default()));
+    connections
+        .borrow_mut()
+        .replace(serde_json::from_value(initial["connections"].clone())?);
+    let expenses = Rc::new(RefCell::new(models::ExpensesModel::default()));
     let backend = Rc::new(RefCell::new(Desktop {
         context: Some(DesktopContext {
             application,
             runtime: runtime.handle().clone(),
             activation,
+            connections: connections.clone(),
+            expenses: expenses.clone(),
         }),
         snapshot: initial,
         busy,
@@ -395,7 +421,10 @@ fn run() -> Result<i32> {
     }
     // SAFETY: QApp initialized QGuiApplication on this thread and the icon is in the registered resource.
     unsafe { belladona_set_window_icon() };
-    window.set_initial_object("desktop", backend);
+    window
+        .set_initial_object("desktop", backend)
+        .set_initial_object("connectionsModel", connections)
+        .set_initial_object("expensesModel", expenses);
     window.load_qml_from_file("qrc:/belladona/Main.qml");
     Ok(window.run())
 }

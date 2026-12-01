@@ -5,6 +5,8 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: window
     required property var desktop
+    required property var connectionsModel
+    required property var expensesModel
     width: 900
     height: 630
     minimumWidth: 620
@@ -21,8 +23,8 @@ ApplicationWindow {
     StackLayout {
         anchors.fill: parent
         currentIndex: tabs.currentIndex
-        SyncPage { desktop: window.desktop }
-        ExpensesPage { desktop: window.desktop }
+        SyncPage { desktop: window.desktop; connectionsModel: window.connectionsModel }
+        ExpensesPage { desktop: window.desktop; expensesModel: window.expensesModel }
     }
 
     Timer {

@@ -5,6 +5,7 @@ import QtQuick.Layouts
 Pane {
     id: page
     required property var desktop
+    required property var expensesModel
     property int serial: 0
     property string requestId: ""
     property var report: ({expenses: [], total_cents: 0})
@@ -67,25 +68,28 @@ Pane {
             Label { text: qsTr("Всего · %1").arg(page.money(page.report.total_cents)); Layout.fillWidth: true }
         }
         Label { visible: page.status !== ""; text: page.status; wrapMode: Text.Wrap; Layout.fillWidth: true }
-        ListView {
-            id: list
+        HorizontalHeaderView {
+            Layout.fillWidth: true
+            syncView: table
+            model: [qsTr("Дата"), qsTr("Назначение"), qsTr("Категория"), qsTr("Сумма")]
+        }
+        TableView {
+            id: table
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: page.report.expenses
+            model: page.expensesModel
             clip: true
+            columnSpacing: 4
+            rowSpacing: 2
+            columnWidthProvider: function (column) {
+                return [110, Math.max(130, table.width - 394), 150, 110][column]
+            }
+            onWidthChanged: forceLayout()
             ScrollBar.vertical: ScrollBar {}
-            delegate: ItemDelegate {
-                id: row
-                required property var modelData
-                width: list.width
-                contentItem: RowLayout {
-                    Label { text: row.modelData.expense_date }
-                    Label { text: row.modelData.title; Layout.fillWidth: true }
-                    Label { text: row.modelData.category || ""; Layout.fillWidth: true }
-                    Label { text: page.money(row.modelData.amount_cents) }
-                }
+            delegate: TableViewDelegate {
+                required property int row
                 onClicked: {
-                    page.current = modelData
+                    page.current = page.report.expenses[row]
                     page.candidates = []
                     page.owners = []
                     page.receipt = null

@@ -5,6 +5,7 @@ import QtQuick.Layouts
 Pane {
     id: page
     required property var desktop
+    required property var connectionsModel
     readonly property var rows: desktop.snapshot.connections || []
     readonly property var selected: rows.filter(row => row.selected)
     readonly property var run: desktop.snapshot.run || {}
@@ -54,45 +55,56 @@ Pane {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            model: page.rows
+            model: page.connectionsModel
             ScrollBar.vertical: ScrollBar {}
             delegate: ItemDelegate {
                 id: delegate
-                required property var modelData
+                required property string connection_id
+                required property string name
+                required property string provider_key
+                required property bool selected
+                readonly property var connection: ({
+                    connection_id: connection_id, name: name, provider_key: provider_key
+                })
                 width: ListView.view.width
                 contentItem: RowLayout {
                     CheckBox {
-                        checked: delegate.modelData.selected
+                        checked: delegate.selected
                         enabled: !page.desktop.busy
-                        Accessible.name: qsTr("Выбрать %1").arg(delegate.modelData.name)
+                        Accessible.name: qsTr("Выбрать %1").arg(delegate.name)
                         onClicked: {
                             const ids = page.selected.map(row => row.connection_id)
-                                .filter(id => id !== delegate.modelData.connection_id)
+                                .filter(id => id !== delegate.connection_id)
                             if (checked)
-                                ids.push(delegate.modelData.connection_id)
+                                ids.push(delegate.connection_id)
                             page.desktop.select_connections(ids)
                         }
                     }
                     Label {
+                        text: delegate.provider_key === "fns" ? "▤" :
+                            delegate.provider_key === "anytype" ? "◈" : "◫"
+                        Accessible.ignored: true
+                    }
+                    Label {
                         Layout.fillWidth: true
-                        text: delegate.modelData.name
+                        text: delegate.name
                         elide: Text.ElideRight
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: page.status(delegate.modelData.connection_id)
+                        text: page.status(delegate.connection_id)
                         wrapMode: Text.Wrap
                     }
                     Button {
                         text: qsTr("Настроить")
                         enabled: !page.desktop.busy
-                        onClicked: wizard.openFor(delegate.modelData)
+                        onClicked: wizard.openFor(delegate.connection)
                     }
                     Button {
                         text: qsTr("Удалить")
                         enabled: !page.desktop.busy
                         onClicked: {
-                            confirmation.connection = delegate.modelData
+                            confirmation.connection = delegate.connection
                             confirmation.open()
                         }
                     }
