@@ -67,17 +67,23 @@ impl Application {
                 "Укажите идентификатор команды и версию разнесения",
             ));
         }
-        let mut accounts = BTreeSet::new();
-        if (draft.parts.is_empty() && draft.expected_revision == 0)
-            || draft
-                .parts
-                .iter()
-                .any(|part| part.amount_minor <= 0 || !accounts.insert(&part.account_id))
-        {
-            return Err(Error::Invalid(
-                "Укажите положительные суммы и неповторяющиеся счета",
-            ));
+        if draft.parts.is_empty() && draft.expected_revision == 0 {
+            return Err(Error::Invalid("Укажите части разнесения"));
         }
+        check_parts(&draft.parts)?;
         self.store.confirm_bank_allocation(book, entry, draft).await
     }
+}
+
+pub(super) fn check_parts(parts: &[BankAllocationPart]) -> Result<()> {
+    let mut accounts = BTreeSet::new();
+    if parts
+        .iter()
+        .any(|part| part.amount_minor <= 0 || !accounts.insert(&part.account_id))
+    {
+        return Err(Error::Invalid(
+            "Укажите положительные суммы и неповторяющиеся счета",
+        ));
+    }
+    Ok(())
 }

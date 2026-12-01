@@ -138,10 +138,12 @@ impl SqliteStore {
         check_book(&mut tx, book_id).await?;
         let mut entries: Vec<JournalEntry> = sqlx::query_as(
             "SELECT t.id, t.accounting_date, t.description,
-                    CASE WHEN a.revision = 1 THEN 'allocation'
+                    CASE WHEN r.transaction_id IS NOT NULL THEN 'refund'
+                         WHEN a.revision = 1 THEN 'allocation'
                          WHEN a.revision > 1 THEN 'allocation_adjustment'
                          ELSE t.transaction_kind END AS transaction_kind
              FROM ledger_transactions t LEFT JOIN bank_allocations a ON a.transaction_id = t.id
+             LEFT JOIN bank_refunds r ON r.transaction_id = t.id
              WHERE t.book_id = ? ORDER BY t.accounting_date, t.id",
         )
         .bind(book_id)

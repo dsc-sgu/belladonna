@@ -4,6 +4,8 @@ pub use crate::platform::desktop::{DesktopNotifier, open_window};
 #[cfg(target_os = "windows")]
 pub use crate::platform::desktop_windows::activate as activate_notification;
 mod bank;
+mod bank_refunds;
+pub use bank_refunds::BankRefundDraft;
 mod bank_manual_matches;
 pub use bank_manual_matches::{BankManualDecision, BankManualMatch};
 mod bank_allocations;

@@ -773,3 +773,123 @@ async fn late_statement_reuses_or_corrects_a_manual_payment(
         expected
     );
 }
+
+#[tokio::test]
+async fn bank_refund_reduces_the_original_accounts_in_the_credit_month() {
+    use belladonna::application::BankRefundDraft;
+
+    let (dir, app, book, bank, entry, payment) = posted_payment().await;
+    let food = ledger_account(&app, &book, "Еда", AccountType::Expense).await;
+    let home = ledger_account(&app, &book, "Дом", AccountType::Expense).await;
+    let initial = allocation_draft("march-purchase", 0, &[(&food, 15_000), (&home, 10_000)]);
+    app.confirm_bank_allocation(&book, &entry, &initial)
+        .await
+        .unwrap();
+    let bank_entry = import_additional_entry(&app, dir.path(), "20260415", "50.00", "refund").await;
+    let receipt_tx = app
+        .post_saved_bank_entries(&book, std::slice::from_ref(&bank_entry))
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    let mut draft = BankRefundDraft {
+        command_id: "april-refund".into(),
+        original_bank_entry_id: Some(entry.clone()),
+        parts: allocation_draft("fixture", 0, &[(&food, 3_000), (&home, 2_001)]).parts,
+    };
+    assert!(
+        app.confirm_bank_refund(&book, &bank_entry, &draft)
+            .await
+            .is_err()
+    );
+    let april = app
+        .close_accounting_period(&book, "2026-04-01", "2026-04-30")
+        .await
+        .unwrap();
+    draft.parts[1].amount_minor = 2_000;
+    assert!(
+        matches!(app.confirm_bank_refund(&book, &bank_entry, &draft).await,
+        Err(belladonna::Error::ClosedPeriods(ids)) if ids == vec![april.clone()])
+    );
+    app.reopen_accounting_period(&book, &april).await.unwrap();
+    let refund = app
+        .confirm_bank_refund(&book, &bank_entry, &draft)
+        .await
+        .unwrap();
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    assert_eq!(
+        refund,
+        reopened
+            .confirm_bank_refund(&book, &bank_entry, &draft)
+            .await
+            .unwrap()
+    );
+    let march = reopened
+        .get_book_expense_report(&book, "2026-03-01", "2026-03-31")
+        .await
+        .unwrap();
+    let april = reopened
+        .get_book_expense_report(&book, "2026-04-01", "2026-04-30")
+        .await
+        .unwrap();
+    assert_eq!(march.total_minor, 25_000);
+    assert_eq!(april.total_minor, -5_000);
+    let amounts: std::collections::BTreeMap<_, _> = april
+        .accounts
+        .into_iter()
+        .map(|line| (line.account_id, line.amount_minor))
+        .collect();
+    assert_eq!(amounts[&food], -3_000);
+    assert_eq!(amounts[&home], -2_000);
+    let removing_basis = allocation_draft("remove-refunded-account", 1, &[(&food, 25_000)]);
+    assert!(
+        reopened
+            .confirm_bank_allocation(&book, &entry, &removing_basis)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        reopened.account_balance(&bank, "2026-04-30").await.unwrap(),
+        80_000
+    );
+    assert_eq!(
+        reopened
+            .get_transaction_sources(&book, &payment)
+            .await
+            .unwrap()[0]
+            .entry
+            .id,
+        entry
+    );
+    assert_eq!(
+        reopened
+            .get_transaction_sources(&book, &receipt_tx)
+            .await
+            .unwrap()[0]
+            .entry
+            .id,
+        bank_entry
+    );
+}
+
+async fn import_additional_entry(
+    app: &Application,
+    dir: &std::path::Path,
+    date: &str,
+    amount: &str,
+    key: &str,
+) -> String {
+    let path = write_statement(dir, date, amount);
+    let text = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("<FITID>op-42", &format!("<FITID>{key}"));
+    std::fs::write(&path, text).unwrap();
+    app.sync_run().await.unwrap();
+    app.list_bank_entries()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.external_key == key)
+        .unwrap()
+        .id
+}

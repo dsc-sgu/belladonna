@@ -99,7 +99,12 @@ impl SqliteStore {
              JOIN bank_entries e ON e.id = l.bank_entry_id
              LEFT JOIN bank_entry_card_links c ON c.bank_entry_id = e.id
              LEFT JOIN bank_manual_match_decisions d ON d.corrected_transaction_id = p.transaction_id
-             WHERE p.book_id = ? AND p.transaction_id = ? ORDER BY p.line_no",
+             WHERE p.book_id = ? AND (
+                 p.transaction_id = ?2 OR l.bank_entry_id IN (
+                     SELECT bank_entry_id FROM bank_allocations WHERE transaction_id = ?2
+                     UNION ALL SELECT bank_entry_id FROM bank_refunds WHERE transaction_id = ?2
+                 )
+             ) ORDER BY p.line_no",
         )
         .bind(book)
         .bind(transaction)
@@ -346,4 +351,31 @@ async fn save_bank_entry(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+#[derive(sqlx::FromRow)]
+pub(super) struct PostedBankEntry {
+    pub(super) accounting_date: String,
+    pub(super) currency_code: String,
+    pub(super) signed_amount_minor: i64,
+    pub(super) clearing_account_id: String,
+    pub(super) ledger_account_id: String,
+}
+
+pub(super) async fn posted_bank_entry(
+    db: &mut SqliteConnection,
+    book: &str,
+    entry: &str,
+) -> Result<PostedBankEntry> {
+    sqlx::query_as(
+        "SELECT e.accounting_date, e.currency_code, e.signed_amount_minor,
+                a.id AS clearing_account_id, p.account_id AS ledger_account_id
+         FROM bank_posting_links l
+         JOIN bank_entries e ON e.id = l.bank_entry_id
+         JOIN postings p ON p.id = l.posting_id
+         JOIN ledger_transactions t ON t.id = p.transaction_id AND t.transaction_kind = 'bank_movement'
+         JOIN ledger_accounts a ON a.book_id = l.book_id AND a.account_role = 'unallocated'
+         WHERE l.book_id = ? AND e.id = ?",
+    ).bind(book).bind(entry).fetch_optional(db).await?
+        .ok_or(Error::Invalid("Строка выписки не проведена через счёт неразнесённых операций"))
 }

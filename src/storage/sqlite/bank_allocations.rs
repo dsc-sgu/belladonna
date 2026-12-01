@@ -1,5 +1,7 @@
 use super::{
     SqliteStore,
+    bank::{PostedBankEntry, posted_bank_entry},
+    bank_refunds::check_refunded_basis,
     ledger::{closed_period_ids, post_transaction},
     timestamp,
 };
@@ -64,38 +66,16 @@ impl SqliteStore {
     }
 }
 
-#[derive(sqlx::FromRow)]
-struct PostedPayment {
-    accounting_date: String,
-    currency_code: String,
-    available_minor: i64,
-    clearing_account_id: String,
-    bank_account_id: String,
-}
-
 async fn apply_bank_allocation(
     db: &mut SqliteConnection,
     book: &str,
     entry: &str,
     draft: &BankAllocationDraft,
 ) -> Result<BankAllocationOutcome> {
-    let payment: PostedPayment = sqlx::query_as(
-        "SELECT e.accounting_date, e.currency_code, -e.signed_amount_minor AS available_minor,
-                a.id AS clearing_account_id, p.account_id AS bank_account_id
-         FROM bank_posting_links l
-         JOIN bank_entries e ON e.id = l.bank_entry_id
-         JOIN postings p ON p.id = l.posting_id
-         JOIN ledger_transactions t ON t.id = p.transaction_id AND t.transaction_kind = 'bank_movement'
-         JOIN ledger_accounts a ON a.book_id = l.book_id AND a.account_role = 'unallocated'
-         WHERE l.book_id = ? AND e.id = ? AND e.signed_amount_minor < 0",
-    )
-    .bind(book)
-    .bind(entry)
-    .fetch_optional(&mut *db)
-    .await?
-    .ok_or(Error::Invalid(
-        "Списание по выписке ещё не проведено в книге",
-    ))?;
+    let payment = posted_bank_entry(db, book, entry).await?;
+    if payment.signed_amount_minor >= 0 {
+        return Err(Error::Invalid("Для разнесения нужно банковское списание"));
+    }
     let revision: i64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(revision), 0) FROM bank_allocations WHERE book_id = ? AND bank_entry_id = ?",
     ).bind(book).bind(entry).fetch_one(&mut *db).await?;
@@ -111,6 +91,7 @@ async fn apply_bank_allocation(
     if !periods.is_empty() {
         return Err(Error::ClosedPeriods(periods));
     }
+    check_refunded_basis(db, book, entry, &draft.parts).await?;
     let previous = allocation_parts(db, book, entry, revision).await?;
     let (postings, remaining) =
         allocation_delta(db, book, &payment, previous, &draft.parts).await?;
@@ -187,7 +168,7 @@ async fn allocation_parts(
 async fn allocation_delta(
     db: &mut SqliteConnection,
     book: &str,
-    payment: &PostedPayment,
+    payment: &PostedBankEntry,
     previous: Vec<BankAllocationPart>,
     parts: &[BankAllocationPart],
 ) -> Result<(Vec<PostingDraft>, i64)> {
@@ -196,7 +177,8 @@ async fn allocation_delta(
         .into_iter()
         .map(|part| (part.account_id, -part.amount_minor))
         .collect();
-    let mut remaining = payment.available_minor;
+    let available = -payment.signed_amount_minor;
+    let mut remaining = available;
     for part in parts {
         check_allocation_account(db, book, payment, &part.account_id).await?;
         remaining = remaining
@@ -207,7 +189,7 @@ async fn allocation_delta(
     }
     changes.insert(
         payment.clearing_account_id.clone(),
-        previous_total - (payment.available_minor - remaining),
+        previous_total - (available - remaining),
     );
     let postings = changes
         .into_iter()
@@ -231,7 +213,7 @@ async fn allocation_delta(
 async fn check_allocation_account(
     db: &mut SqliteConnection,
     book: &str,
-    payment: &PostedPayment,
+    payment: &PostedBankEntry,
     account_id: &str,
 ) -> Result<()> {
     let valid: bool = sqlx::query_scalar(
@@ -246,7 +228,7 @@ async fn check_allocation_account(
     .bind(account_id)
     .bind(book)
     .bind(&payment.currency_code)
-    .bind(&payment.bank_account_id)
+    .bind(&payment.ledger_account_id)
     .bind(&payment.accounting_date)
     .fetch_one(&mut *db)
     .await?;
