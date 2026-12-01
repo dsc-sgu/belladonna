@@ -275,7 +275,7 @@ impl Application {
     }
 }
 
-fn normalize_phone(phone: &str) -> Result<String> {
+pub(super) fn normalize_phone(phone: &str) -> Result<String> {
     let digits: String = phone.chars().filter(char::is_ascii_digit).collect();
     let normalized = match digits.as_bytes() {
         [b'7', ..] if digits.len() == 11 => digits,

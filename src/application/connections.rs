@@ -164,6 +164,45 @@ impl Application {
         self.store.remove_connection(id).await
     }
 
+    /// Edits an active local provider connection using its expected revision.
+    ///
+    /// # Errors
+    /// Returns an error for invalid settings, a stale draft or storage failure.
+    pub async fn edit_local_connection(
+        &self,
+        id: &str,
+        name: &str,
+        phone: Option<&str>,
+        output: Option<&str>,
+        revision: i64,
+    ) -> Result<i64> {
+        if name.trim().is_empty() {
+            return Err(Error::Invalid("Укажите название подключения"));
+        }
+        let current = self.get_connection_settings(id).await?;
+        let mut settings = current.settings.0;
+        match current.provider_key.as_str() {
+            "fns" => {
+                if let Some(phone) = phone {
+                    settings["phone"] = super::fns::normalize_phone(phone)?.into();
+                }
+            }
+            "json" => {
+                if let Some(output) = output {
+                    let path = std::path::absolute(output)?;
+                    settings["output"] = path
+                        .to_str()
+                        .ok_or(Error::Invalid("Путь к файлу должен быть в UTF-8"))?
+                        .into();
+                }
+            }
+            _ => return Err(Error::Invalid("Выберите локальный провайдер")),
+        }
+        self.store
+            .edit_local_connection(id, name, &current.provider_key, &settings, revision)
+            .await
+    }
+
     /// Requests the spaces available to the supplied credential.
     ///
     /// # Errors

@@ -1,7 +1,15 @@
-use super::{Application, ExpenseSummary};
+use super::{Application, ExpenseSummary, ReceiptView};
 use crate::Result;
 
 impl Application {
+    /// Reads the fiscal header and reconciliation state of one active receipt.
+    ///
+    /// # Errors
+    /// Returns an error when the receipt or database is unavailable.
+    pub async fn get_receipt(&self, id: &str) -> Result<ReceiptView> {
+        self.store.receipt(id).await
+    }
+
     /// Finds active positions with the same amount within three days of a manual expense.
     ///
     /// # Errors

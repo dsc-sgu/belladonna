@@ -1,3 +1,6 @@
+#[cfg(target_os = "linux")]
+pub use crate::platform::desktop::run_notification_action;
+pub use crate::platform::desktop::{DesktopNotifier, open_window};
 mod reminders;
 pub use reminders::{NotificationSink, ReminderSchedule, SchedulePreview, system_timezone};
 mod anytype_sync;
@@ -58,7 +61,7 @@ pub(crate) struct Snapshot {
 }
 
 #[derive(Serialize, sqlx::FromRow)]
-pub(crate) struct ReceiptView {
+pub struct ReceiptView {
     id: String,
     reported_total_cents: i64,
     item_total_cents: Option<i64>,
@@ -282,4 +285,20 @@ impl Application {
             expenses,
         })
     }
+}
+
+#[must_use]
+pub fn default_data_directory() -> Option<PathBuf> {
+    for name in ["XDG_DATA_HOME", "LOCALAPPDATA"] {
+        if let Some(path) = std::env::var_os(name).filter(|path| !path.is_empty()) {
+            return Some(PathBuf::from(path).join("belladona"));
+        }
+    }
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    let directory = if cfg!(target_os = "macos") {
+        "Library/Application Support"
+    } else {
+        ".local/share"
+    };
+    Some(home.join(directory).join("belladona"))
 }

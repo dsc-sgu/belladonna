@@ -36,6 +36,18 @@ pub(crate) fn timestamp() -> i64 {
         .unwrap_or_default()
 }
 
+const RECEIPT_VIEW: &str = "SELECT r.id, r.reported_total_cents, r.item_total_cents,
+             CASE WHEN r.item_total_cents IS NULL THEN 'insufficient_data'
+                  WHEN r.item_total_cents = r.reported_total_cents THEN 'match'
+                  ELSE 'mismatch' END AS total_reconciliation,
+             r.occurred_at, r.fiscal_operation, f.drive_number AS fiscal_drive_number,
+             f.document_number AS fiscal_document_number, f.fiscal_sign,
+             r.seller_json AS seller, r.store_id, s.name AS store_name, s.address AS store_address
+             FROM receipts r JOIN entities e USING(id)
+             LEFT JOIN receipt_fiscal_ids f ON f.receipt_id = r.id
+             LEFT JOIN stores s ON s.id = r.store_id
+             WHERE e.archived_at IS NULL AND (?1 IS NULL OR r.id = ?1) ORDER BY r.occurred_at, r.id";
+
 impl SqliteStore {
     pub(crate) async fn open(directory: &Path, initialize: bool) -> Result<Self> {
         if initialize {
@@ -101,22 +113,19 @@ impl SqliteStore {
         ).bind(from).bind(to).fetch_all(&self.pool).await?)
     }
 
+    pub(crate) async fn receipt(&self, id: &str) -> Result<ReceiptView> {
+        sqlx::query_as(RECEIPT_VIEW)
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or(Error::Invalid("Чек не найден"))
+    }
+
     async fn snapshot(tx: &mut Transaction<'_, Sqlite>) -> Result<Snapshot> {
-        let receipts: Vec<ReceiptView> = sqlx::query_as(
-            "SELECT r.id, r.reported_total_cents, r.item_total_cents,
-             CASE WHEN r.item_total_cents IS NULL THEN 'insufficient_data'
-                  WHEN r.item_total_cents = r.reported_total_cents THEN 'match'
-                  ELSE 'mismatch' END AS total_reconciliation,
-             r.occurred_at, r.fiscal_operation, f.drive_number AS fiscal_drive_number,
-             f.document_number AS fiscal_document_number, f.fiscal_sign,
-             r.seller_json AS seller, r.store_id, s.name AS store_name, s.address AS store_address
-             FROM receipts r JOIN entities e USING(id)
-             LEFT JOIN receipt_fiscal_ids f ON f.receipt_id = r.id
-             LEFT JOIN stores s ON s.id = r.store_id
-             WHERE e.archived_at IS NULL ORDER BY r.occurred_at, r.id",
-        )
-        .fetch_all(&mut **tx)
-        .await?;
+        let receipts: Vec<ReceiptView> = sqlx::query_as(RECEIPT_VIEW)
+            .bind(Option::<&str>::None)
+            .fetch_all(&mut **tx)
+            .await?;
         let expenses: Vec<ExpenseView> = sqlx::query_as(
             "SELECT ex.id, ex.receipt_id, ex.amount_cents, ex.title, ex.expense_date, ex.quantity_decimal,
                     ex.unit_price_cents, COALESCE(r.store_id, ex.store_id) AS store_id, ex.category_id, ex.note,

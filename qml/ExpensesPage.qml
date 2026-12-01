@@ -1,0 +1,158 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Pane {
+    id: page
+    required property var desktop
+    property int serial: 0
+    property string requestId: ""
+    property var report: ({expenses: [], total_cents: 0})
+    property var current: null
+    property var candidates: []
+    property var owners: []
+    property var receipt: null
+    property string status: ""
+
+    function request(action, body) {
+        requestId = "expenses-" + (++serial) + "-" + action
+        status = ""
+        desktop.command(requestId, action, body)
+    }
+
+    function load() {
+        request("report", {from: from.text || null, to: to.text || null})
+    }
+
+    function money(cents) {
+        return qsTr("%1 ₽").arg(Number(cents / 100).toLocaleString(Qt.locale("ru_RU"), "f", 2))
+    }
+
+    onVisibleChanged: {
+        if (visible)
+            load()
+    }
+
+    Connections {
+        target: page.desktop
+        function onReply(request, data, error) {
+            if (request !== page.requestId)
+                return
+            page.status = error
+            if (error)
+                return
+            if (request.endsWith("-report"))
+                page.report = data
+            else if (request.endsWith("-matches"))
+                page.candidates = data
+            else if (request.endsWith("-owners"))
+                page.owners = data
+            else if (request.endsWith("-receipt"))
+                page.receipt = data
+            else if (request.endsWith("-confirm_match")) {
+                details.close()
+                page.load()
+            } else if (request.endsWith("-assign_owner")) {
+                page.status = qsTr("Владелец поля сохранён")
+            }
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        RowLayout {
+            TextField { id: from; placeholderText: qsTr("С даты, ГГГГ-ММ-ДД") }
+            TextField { id: to; placeholderText: qsTr("По дату, ГГГГ-ММ-ДД") }
+            Button { text: qsTr("Обновить"); onClicked: page.load() }
+            Label { text: qsTr("Всего · %1").arg(page.money(page.report.total_cents)); Layout.fillWidth: true }
+        }
+        Label { visible: page.status !== ""; text: page.status; wrapMode: Text.Wrap; Layout.fillWidth: true }
+        ListView {
+            id: list
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            model: page.report.expenses
+            clip: true
+            ScrollBar.vertical: ScrollBar {}
+            delegate: ItemDelegate {
+                id: row
+                required property var modelData
+                width: list.width
+                contentItem: RowLayout {
+                    Label { text: row.modelData.expense_date }
+                    Label { text: row.modelData.title; Layout.fillWidth: true }
+                    Label { text: row.modelData.category || ""; Layout.fillWidth: true }
+                    Label { text: page.money(row.modelData.amount_cents) }
+                }
+                onClicked: {
+                    page.current = modelData
+                    page.candidates = []
+                    page.owners = []
+                    page.receipt = null
+                    details.open()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: details
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(560, parent.width - 35)
+        title: page.current ? page.current.title : qsTr("Трата")
+        standardButtons: Dialog.Close
+        contentItem: ColumnLayout {
+            Label {
+                text: page.current ? page.current.expense_date + " · " + page.money(page.current.amount_cents) : ""
+            }
+            Label { text: page.current ? (page.current.note || "") : ""; wrapMode: Text.Wrap; Layout.fillWidth: true }
+            Button {
+                visible: page.current && page.current.receipt_id !== null
+                text: qsTr("Показать чек")
+                onClicked: page.request("receipt", {id:page.current.receipt_id})
+            }
+            Label {
+                visible: page.receipt !== null
+                text: page.receipt ? (page.receipt.store_name || "") + " · " + page.money(page.receipt.reported_total_cents) +
+                    (page.receipt.item_total_cents == null ? "\n" + qsTr("Сумма не разнесена по тратам") : "") : ""
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            Button {
+                visible: page.current && page.current.receipt_id === null
+                text: qsTr("Найти позицию чека")
+                onClicked: page.request("matches", {id:page.current.id})
+            }
+            Repeater {
+                model: page.candidates
+                Button {
+                    required property var modelData
+                    text: qsTr("Подтвердить · %1 · %2").arg(modelData.title).arg(modelData.expense_date)
+                    onClicked: page.request("confirm_match", {manual:page.current.id, position:modelData.id})
+                }
+            }
+            RowLayout {
+                ComboBox {
+                    id: field
+                    textRole: "name"
+                    valueRole: "key"
+                    model: [{key:"note",name:qsTr("Заметка")},{key:"category_id",name:qsTr("Категория")}]
+                }
+                Button {
+                    text: qsTr("Выбрать владельца поля")
+                    onClicked: page.request("owners", {id:page.current.id, field:field.currentValue})
+                }
+            }
+            Repeater {
+                model: page.owners
+                Button {
+                    required property var modelData
+                    text: modelData.name
+                    onClicked: page.request("assign_owner", {id:page.current.id,field:field.currentValue,connection:modelData.connection_id})
+                }
+            }
+            Label { visible: page.status !== ""; text: page.status; wrapMode: Text.Wrap; Layout.fillWidth: true }
+        }
+    }
+}

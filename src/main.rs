@@ -24,6 +24,18 @@ enum Format {
 
 #[derive(Subcommand)]
 enum Command {
+    Reminders {
+        #[command(subcommand)]
+        command: Reminders,
+    },
+    Gui {
+        #[command(subcommand)]
+        command: Gui,
+    },
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    ReminderAction,
+
     Init,
     Connections {
         #[command(subcommand)]
@@ -37,6 +49,27 @@ enum Command {
         #[command(subcommand)]
         command: Sync,
     },
+}
+
+#[derive(Subcommand)]
+enum Reminders {
+    Show,
+    Preview {
+        cron: String,
+        #[arg(long, default_value_t = 3)]
+        count: usize,
+    },
+    Set {
+        cron: String,
+    },
+    Enable,
+    Disable,
+    Tick,
+}
+
+#[derive(Subcommand)]
+enum Gui {
+    Open,
 }
 
 #[derive(Subcommand)]
@@ -92,28 +125,38 @@ enum Sync {
     Status { run_id: Option<String> },
 }
 
-fn default_directory() -> Option<PathBuf> {
-    for name in ["XDG_DATA_HOME", "LOCALAPPDATA"] {
-        if let Some(path) = std::env::var_os(name).filter(|path| !path.is_empty()) {
-            return Some(PathBuf::from(path).join("belladona"));
-        }
-    }
-    let home = PathBuf::from(std::env::var_os("HOME")?);
-    let directory = if cfg!(target_os = "macos") {
-        "Library/Application Support"
-    } else {
-        ".local/share"
-    };
-    Some(home.join(directory).join("belladona"))
-}
-
 async fn execute(cli: Cli) -> Result<Value> {
     let directory = cli
         .data_dir
-        .or_else(default_directory)
+        .or_else(belladona::application::default_data_directory)
         .ok_or(Error::Invalid("Укажите каталог данных через --data-dir"))?;
+    let directory = std::path::absolute(directory)?;
+    if matches!(cli.command, Command::Gui { command: Gui::Open }) {
+        belladona::application::open_window(&directory)?;
+        return Ok(json!({"opened": true}));
+    }
+    #[cfg(target_os = "linux")]
+    if matches!(cli.command, Command::ReminderAction) {
+        belladona::application::run_notification_action(&directory)?;
+        return Ok(Value::Null);
+    }
+    if let Command::Reminders {
+        command: Reminders::Preview { cron, count },
+    } = &cli.command
+    {
+        return Ok(serde_json::to_value(Application::preview_schedule(
+            cron,
+            chrono::Utc::now(),
+            belladona::application::system_timezone()?,
+            *count,
+        )?)?);
+    }
     let app = Application::open(&directory, matches!(cli.command, Command::Init)).await?;
     match cli.command {
+        Command::Gui { .. } => Err(Error::DesktopUnavailable),
+        #[cfg(target_os = "linux")]
+        Command::ReminderAction => Err(Error::DesktopUnavailable),
+        Command::Reminders { command } => execute_reminders(&app, command).await,
         Command::Init => Ok(json!({"schema_version": app.schema_version().await?})),
         Command::Connections { command } => match command {
             Connections::Add { provider } => {
@@ -144,6 +187,36 @@ async fn execute(cli: Cli) -> Result<Value> {
             app.get_sync_status(run_id.as_deref()).await?,
         )?),
     }
+}
+
+async fn execute_reminders(app: &Application, command: Reminders) -> Result<Value> {
+    use belladona::application::{DesktopNotifier, system_timezone};
+    let schedule = match command {
+        Reminders::Show => {
+            let schedule = app.get_reminder_schedule().await?;
+            return Ok(
+                json!({"cron": schedule.cron, "enabled": schedule.enabled, "timezone": system_timezone()?.to_string()}),
+            );
+        }
+        Reminders::Preview { cron, count } => {
+            return Ok(serde_json::to_value(Application::preview_schedule(
+                &cron,
+                chrono::Utc::now(),
+                system_timezone()?,
+                count,
+            )?)?);
+        }
+        Reminders::Set { cron } => app.save_reminder_schedule(&cron).await?,
+        Reminders::Enable => app.set_reminders_enabled(true).await?,
+        Reminders::Disable => app.set_reminders_enabled(false).await?,
+        Reminders::Tick => {
+            let shown = app
+                .reminder_tick(chrono::Utc::now(), system_timezone()?, &DesktopNotifier)
+                .await?;
+            return Ok(json!({"shown": shown}));
+        }
+    };
+    Ok(serde_json::to_value(schedule)?)
 }
 
 async fn wait_for_cli_run(app: &Application) -> Result<belladona::application::RunStatus> {

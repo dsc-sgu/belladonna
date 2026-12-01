@@ -142,3 +142,47 @@ async fn store_mappings(
     }
     Ok(())
 }
+
+impl SqliteStore {
+    pub(crate) async fn edit_local_connection(
+        &self,
+        id: &str,
+        name: &str,
+        provider: &str,
+        settings: &serde_json::Value,
+        revision: i64,
+    ) -> Result<i64> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let output = settings["output"].as_str().filter(|_| provider == "json");
+        let current: (Option<String>, bool) = sqlx::query_as(
+            "SELECT external_scope_id, selected FROM connections
+             WHERE id = ? AND provider_key = ? AND config_revision = ? AND removed_at IS NULL",
+        )
+        .bind(id)
+        .bind(provider)
+        .bind(revision)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::Invalid("Настройки подключения уже изменились"))?;
+        let revision = if output.is_some() && output != current.0.as_deref() {
+            sqlx::query("UPDATE connections SET removed_at = ?, selected = 0 WHERE id = ?")
+                .bind(timestamp())
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query(
+                "INSERT INTO connections(id, provider_key, name, external_scope_id, read_enabled, write_enabled, selected, settings_json)
+                 VALUES (?, 'json', ?, ?, 0, 1, ?, ?)")
+                .bind(new_id()).bind(name).bind(output).bind(current.1).bind(settings.to_string())
+                .execute(&mut *tx).await?;
+            1
+        } else {
+            sqlx::query_scalar(
+                "UPDATE connections SET name = ?, settings_json = ?, config_revision = config_revision + 1
+                 WHERE id = ? RETURNING config_revision",
+            ).bind(name).bind(settings.to_string()).bind(id).fetch_one(&mut *tx).await?
+        };
+        tx.commit().await?;
+        Ok(revision)
+    }
+}
