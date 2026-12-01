@@ -57,7 +57,12 @@ Item {
                     savedConnection = argument
                     reply(request, {connection_id:"anytype"}, "")
                 } else if (command === "anytype_delivery_details") {
-                    reply(request, {operation_key:"fixture", diagnostic:{status:503, reason:"Сбой сервера"}}, "")
+                    reply(request, {
+                        operation_key:"fixture", state:"unknown", request:{external_id:null, archive:false},
+                        diagnostic:{status:503, reason:"Сбой сервера"}
+                    }, "")
+                } else if (command === "anytype_authorize_retry") {
+                    reply(request, null, argument.operation_key === "fixture" ? "" : "Неизвестная операция")
                 }
             })
         }
@@ -151,6 +156,14 @@ Item {
             const diagnostics = findChild(page, "anytypeDiagnostics")
             tryCompare(diagnostics, "visible", true)
             tryVerify(() => diagnostics.operation?.diagnostic?.status === 503)
+            const retry = findChild(diagnostics, "anytypeRetry")
+            verify(retry.visible)
+            mouseClick(retry)
+            const confirmation = findChild(diagnostics, "confirmAnytypeRetry")
+            tryCompare(confirmation, "visible", true)
+            confirmation.accept()
+            tryCompare(diagnostics, "retryApproved", true)
+            compare(retry.visible, false)
             diagnostics.close()
             application.snapshot = previous
         }

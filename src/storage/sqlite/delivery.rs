@@ -88,7 +88,8 @@ impl SqliteStore {
 
     pub(crate) async fn operations(&self, plan: &str) -> Result<Vec<Operation>> {
         Ok(sqlx::query_as(
-            "SELECT operation_key AS key, state, payload_json, request_json, ack_json
+            "SELECT operation_key AS key, state, payload_json, request_json, ack_json,
+                    retry_authorized_at IS NOT NULL AS retry_authorized
              FROM delivery_operations WHERE plan_id = ? ORDER BY ordinal",
         )
         .bind(plan)
@@ -98,7 +99,7 @@ impl SqliteStore {
 
     pub(crate) async fn mark_in_flight(&self, key: &str, request: &Value) -> Result<()> {
         sqlx::query(
-            "UPDATE delivery_operations SET state = 'in_flight', request_json = ?, updated_at = ?
+            "UPDATE delivery_operations SET state = 'in_flight', request_json = ?, updated_at = ?, retry_authorized_at = NULL
              WHERE operation_key = ? AND state <> 'confirmed'",
         )
         .bind(request.to_string())
@@ -165,6 +166,7 @@ impl SqliteStore {
             "SELECT json_object(
                 'plan_id', p.id, 'operation_key', d.operation_key, 'ordinal', d.ordinal,
                 'connection_name', c.name, 'scope', p.destination_scope, 'state', d.state,
+                'retry_authorized_at', d.retry_authorized_at,
                 'revision', p.config_revision, 'request', json(COALESCE(d.request_json, d.payload_json)),
                 'diagnostic', json(d.diagnostic_json),
                 'receipt', CASE WHEN r.id IS NOT NULL THEN json_object(
@@ -185,6 +187,31 @@ impl SqliteStore {
         .fetch_optional(&self.pool)
         .await?;
         Ok(result.map_or(Value::Null, |row| row.0))
+    }
+
+    pub(crate) async fn authorize_anytype_create_retry(&self, key: &str) -> Result<()> {
+        let updated = sqlx::query(
+            "UPDATE delivery_operations SET retry_authorized_at = ?
+             WHERE operation_key = ? AND state = 'unknown' AND retry_authorized_at IS NULL
+               AND json_type(request_json, '$.external_id') = 'null'
+               AND json_extract(request_json, '$.archive') = 0
+               AND EXISTS (
+                   SELECT 1 FROM delivery_plans p JOIN connections c ON c.id = p.connection_id
+                   WHERE p.id = delivery_operations.plan_id AND p.state = 'pending'
+                     AND c.provider_key = 'anytype' AND c.removed_at IS NULL
+                     AND c.external_scope_id = p.destination_scope
+               )",
+        )
+        .bind(timestamp())
+        .bind(key)
+        .execute(&self.pool)
+        .await?;
+        if updated.rows_affected() != 1 {
+            return Err(Error::Invalid(
+                "Операция уже изменилась или повтор недоступен",
+            ));
+        }
+        Ok(())
     }
 
     pub(crate) async fn complete_plan(

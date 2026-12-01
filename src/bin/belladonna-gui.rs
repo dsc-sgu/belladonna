@@ -275,6 +275,11 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
             app.get_receipt(required(input, "id")?).await?,
         )?),
         "anytype_delivery_details" => app.anytype_delivery_details(required(input, "id")?).await,
+        "anytype_authorize_retry" => {
+            app.authorize_anytype_create_retry(required(input, "operation_key")?)
+                .await?;
+            Ok(Value::Null)
+        }
         "matches" => Ok(serde_json::to_value(
             app.find_expense_matches(required(input, "id")?).await?,
         )?),

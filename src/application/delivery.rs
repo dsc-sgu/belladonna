@@ -71,6 +71,7 @@ pub(crate) struct Operation {
     pub(crate) payload_json: sqlx::types::Json<Value>,
     pub(crate) request_json: Option<sqlx::types::Json<Value>>,
     pub(crate) ack_json: Option<sqlx::types::Json<Value>>,
+    pub(crate) retry_authorized: bool,
 }
 
 pub(crate) struct Incomplete {
@@ -94,6 +95,15 @@ impl Application {
     /// Returns an error if the local plan cannot be read.
     pub async fn anytype_delivery_details(&self, connection: &str) -> Result<Value> {
         self.store.anytype_delivery_details(connection).await
+    }
+
+    /// Authorizes one retry of a specific unconfirmed Anytype creation.
+    ///
+    /// # Errors
+    /// Returns an error if synchronization is active, the operation changed, or storage fails.
+    pub async fn authorize_anytype_create_retry(&self, key: &str) -> Result<()> {
+        let _lock = self.acquire_sync_lock().await?;
+        self.store.authorize_anytype_create_retry(key).await
     }
 
     pub(crate) async fn write_destination(
@@ -159,14 +169,14 @@ impl Application {
                 connection_id: connection.id.clone(),
                 scope: plan.destination_scope.clone(),
                 config_revision: plan.config_revision,
-                operation_key: operation.key,
+                operation_key: operation.key.clone(),
             };
-            let request = operation.request_json.map_or_else(
+            let request = operation.request_json.as_ref().map_or_else(
                 || writer.resolve(&operation.payload_json.0, &acknowledgements),
-                |request| request.0,
+                |request| request.0.clone(),
             );
             match self
-                .send_operation(writer, &context, &request, &operation.state, cancel)
+                .send_operation(writer, &context, &request, &operation, cancel)
                 .await
             {
                 Ok(ack) => acknowledgements.push(ack),
@@ -187,11 +197,12 @@ impl Application {
         writer: &dyn WriteDriver,
         context: &WriteContext,
         request: &Value,
-        state: &str,
+        operation: &Operation,
         cancel: &CancellationToken,
     ) -> Result<Value> {
         let key = &context.operation_key;
-        if matches!(state, "unknown" | "in_flight") {
+        let uncertain = matches!(operation.state.as_str(), "unknown" | "in_flight");
+        if uncertain && !operation.retry_authorized {
             match tokio::time::timeout(WRITE_TIMEOUT, writer.reconcile(context, request))
                 .await
                 .unwrap_or(Reconciliation::Unknown)
@@ -212,15 +223,7 @@ impl Application {
         self.store.mark_in_flight(key, request).await?;
         if cancel.is_cancelled() {
             self.store
-                .mark_unconfirmed(
-                    key,
-                    if matches!(state, "unknown" | "in_flight") {
-                        "unknown"
-                    } else {
-                        "failed"
-                    },
-                    None,
-                )
+                .mark_unconfirmed(key, if uncertain { "unknown" } else { "failed" }, None)
                 .await?;
             return Err(Error::Cancelled);
         }

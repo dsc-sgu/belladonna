@@ -365,6 +365,20 @@ async fn an_unconfirmed_create_is_not_replayed_when_anytype_cannot_identify_the_
             .unwrap(),
         details
     );
+    let key = details["operation_key"].as_str().unwrap();
+    remote.rows.lock().unwrap().clear();
+    remote
+        .lose_next_create
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    restored.authorize_anytype_create_retry(key).await.unwrap();
+    assert!(restored.authorize_anytype_create_retry(key).await.is_err());
+    assert_eq!(restored.sync_run().await.unwrap().state, "failed");
+    assert_eq!(restored.sync_run().await.unwrap().state, "failed");
+    assert_eq!(remote.rows.lock().unwrap().len(), 1);
+    remote.rows.lock().unwrap().clear();
+    restored.authorize_anytype_create_retry(key).await.unwrap();
+    assert_eq!(restored.sync_run().await.unwrap().state, "succeeded");
+    assert_eq!(remote.rows.lock().unwrap().len(), 3);
     server.abort();
 }
 
