@@ -267,3 +267,119 @@ async fn advances_are_reserved_once_and_used_without_a_second_payment() {
         0
     );
 }
+
+#[tokio::test]
+async fn a_settlement_can_recognize_the_paid_part_atomically_in_the_book() {
+    use belladonna::application::{
+        ManualPaymentPostingDraft, PaymentFunding, SettlementRecognitionDraft,
+        SettlementRecognitionPart,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let (app, obligation) = purchase_with_debt(dir.path()).await;
+    let payment = pay(&app, 70_000).await;
+    let (book, ids) = settlement_book(&app).await;
+    let revision = app
+        .set_payment_funding(&payment, 1, &PaymentFunding::Cash)
+        .await
+        .unwrap();
+    app.post_manual_payment(
+        &book.id,
+        &payment,
+        &ManualPaymentPostingDraft {
+            command_id: "funded-payment".into(),
+            expected_revision: revision,
+            money_account_id: ids[0].clone(),
+            parts: Vec::new(),
+        },
+    )
+    .await
+    .unwrap();
+
+    let mut settlement = draft("settle-and-recognize", &obligation, 1, 20_000);
+    settlement.payment_revision = revision + 1;
+    let recognition = SettlementRecognitionDraft {
+        book_id: book.id.clone(),
+        classifications: vec![SettlementRecognitionPart {
+            part_index: 0,
+            account_id: ids[1].clone(),
+            amount_minor: 20_000,
+        }],
+    };
+    let period = app
+        .close_accounting_period(&book.id, "2026-04-01", "2026-04-30")
+        .await
+        .unwrap();
+    let preview = app
+        .preview_settlement_with_recognition(&payment, &settlement, &recognition)
+        .await
+        .unwrap();
+    assert_eq!(preview.settlement.remaining_payment_minor, 50_000);
+    assert_eq!(preview.closed_period_ids, std::slice::from_ref(&period));
+    assert!(
+        matches!(app.confirm_settlement_with_recognition(&payment, &settlement, &recognition).await,
+        Err(belladonna::Error::ClosedPeriods(ids)) if ids == vec![period.clone()])
+    );
+    assert_eq!(
+        app.get_obligation(&obligation)
+            .await
+            .unwrap()
+            .remaining_minor,
+        100_000
+    );
+    app.reopen_accounting_period(&book.id, &period)
+        .await
+        .unwrap();
+    let result = app
+        .confirm_settlement_with_recognition(&payment, &settlement, &recognition)
+        .await
+        .unwrap();
+    assert_eq!(result.settlement.remaining_payment_minor, 50_000);
+    assert_eq!(result.settlement.obligations[0].remaining_minor, 80_000);
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    assert_eq!(
+        reopened
+            .confirm_settlement_with_recognition(&payment, &settlement, &recognition)
+            .await
+            .unwrap(),
+        result
+    );
+    assert_eq!(
+        reopened
+            .account_balance(&ids[0], "2026-04-04")
+            .await
+            .unwrap(),
+        -70_000
+    );
+    assert_eq!(
+        reopened
+            .account_balance(&ids[1], "2026-04-04")
+            .await
+            .unwrap(),
+        20_000
+    );
+}
+
+async fn settlement_book(app: &Application) -> (belladonna::application::BookView, Vec<String>) {
+    use belladonna::application::{AccountDraft, AccountType};
+    let book = app.create_book("Дом").await.unwrap();
+    let mut ids = Vec::new();
+    for (name, account_type) in [
+        ("Наличные", AccountType::Asset),
+        ("Продукты", AccountType::Expense),
+    ] {
+        ids.push(
+            app.configure_account(AccountDraft {
+                book_id: book.id.clone(),
+                name: name.into(),
+                account_type,
+                starts_on: "2026-03-01".into(),
+                opening_minor: None,
+            })
+            .await
+            .unwrap()
+            .id,
+        );
+    }
+    (book, ids)
+}

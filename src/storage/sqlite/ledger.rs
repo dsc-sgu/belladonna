@@ -182,6 +182,8 @@ impl SqliteStore {
                     CASE WHEN r.transaction_id IS NOT NULL THEN 'refund'
                          WHEN mt.reversal_id IS NOT NULL THEN 'manual_reversal'
                          WHEN mp.transaction_id IS NOT NULL THEN 'manual_payment'
+                         WHEN EXISTS(SELECT 1 FROM postings p JOIN settlement_recognition_parts sr
+                                     ON sr.posting_id = p.id WHERE p.transaction_id = t.id) THEN 'settlement'
                          WHEN tr.outgoing_transaction_id IS NOT NULL OR tr.incoming_transaction_id IS NOT NULL THEN 'own_transfer'
                          WHEN a.revision = 1 THEN 'allocation'
                          WHEN a.revision > 1 THEN 'allocation_adjustment'

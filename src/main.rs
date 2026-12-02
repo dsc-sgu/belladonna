@@ -152,6 +152,7 @@ enum Payments {
 struct SettlementInput {
     command_id: String,
     payment_revision: i64,
+    recognition: Option<belladonna::application::SettlementRecognitionDraft>,
     parts: Vec<SettlementPartInput>,
 }
 
@@ -395,6 +396,19 @@ async fn execute_payments(app: &Application, command: Payments) -> Result<Value>
                     })
                     .collect(),
             };
+            if let Some(recognition) = input.recognition {
+                return if preview {
+                    ledger_cli::value(
+                        app.preview_settlement_with_recognition(&id, &draft, &recognition)
+                            .await?,
+                    )
+                } else {
+                    ledger_cli::value(
+                        app.confirm_settlement_with_recognition(&id, &draft, &recognition)
+                            .await?,
+                    )
+                };
+            }
             if preview {
                 Ok(serde_json::to_value(
                     app.preview_settlement(&id, draft).await?,

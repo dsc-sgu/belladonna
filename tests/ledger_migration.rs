@@ -75,7 +75,7 @@ async fn upgrading_preserves_history_and_records_only_proven_currency_and_paymen
     }
 
     let app = Application::open(directory.path(), false).await.unwrap();
-    assert_eq!(app.schema_version().await.unwrap(), 27);
+    assert_eq!(app.schema_version().await.unwrap(), 28);
     assert_eq!(
         app.get_expense_report(None, None)
             .await

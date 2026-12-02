@@ -24,6 +24,7 @@ mod purchase_identity;
 mod purchases;
 mod reminders;
 mod settlement;
+mod settlement_recognition;
 mod sync;
 
 use crate::application::{

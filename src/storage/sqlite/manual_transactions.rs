@@ -84,6 +84,8 @@ async fn manual_root_currency(
           AND NOT EXISTS (SELECT 1 FROM bank_refunds r WHERE r.transaction_id = t.id)
           AND NOT EXISTS (SELECT 1 FROM own_transfers tr WHERE t.id IN (tr.outgoing_transaction_id, tr.incoming_transaction_id))
           AND NOT EXISTS (SELECT 1 FROM manual_payment_postings mp WHERE mp.transaction_id = t.id)
+          AND NOT EXISTS (SELECT 1 FROM settlement_recognition_parts sr
+                          JOIN postings p ON p.id = sr.posting_id WHERE p.transaction_id = t.id)
           AND NOT EXISTS (SELECT 1 FROM bank_manual_match_decisions m
                           WHERE m.decision = 'correct' AND t.id IN (m.manual_transaction_id,
                                       m.reversal_transaction_id, m.corrected_transaction_id))

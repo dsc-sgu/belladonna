@@ -41,12 +41,17 @@ pub use purchase_identity::{
 pub use purchases::{PurchaseDraft, PurchaseEvidence, PurchaseEvidenceDraft, PurchaseView};
 mod advances;
 mod settlement;
+mod settlement_recognition;
 pub use advances::{
     AdvanceApplicationDraft, AdvanceOutcome, AdvanceRefundDraft, AdvanceReserveDraft, AdvanceView,
 };
 pub use settlement::{
     ObligationDirection, ObligationDraft, ObligationView, PaymentDirection, PaymentDraft,
     PaymentView, RepaymentPart, SettlementDraft, SettlementOutcome, SettlementPreview,
+};
+pub use settlement_recognition::{
+    SettlementBookOutcome, SettlementBookPreview, SettlementRecognitionDraft,
+    SettlementRecognitionPart,
 };
 mod ledger;
 pub use ledger::{

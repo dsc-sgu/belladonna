@@ -178,7 +178,7 @@ impl Application {
 }
 
 impl SettlementDraft {
-    fn validate(&self) -> Result<()> {
+    pub(super) fn validate(&self) -> Result<()> {
         if self.command_id.trim().is_empty()
             || self.parts.is_empty()
             || self.parts.iter().any(|part| part.amount_minor <= 0)

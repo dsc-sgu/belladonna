@@ -170,7 +170,7 @@ pub(super) fn check_revision(id: &str, expected: i64, current: i64) -> Result<()
     Ok(())
 }
 
-async fn repayment_preview(
+pub(super) async fn repayment_preview(
     db: &mut SqliteConnection,
     id: &str,
     draft: &SettlementDraft,
@@ -225,7 +225,7 @@ async fn repayment_preview(
     })
 }
 
-async fn apply_repayment(
+pub(super) async fn apply_repayment(
     db: &mut SqliteConnection,
     id: &str,
     draft: &SettlementDraft,
