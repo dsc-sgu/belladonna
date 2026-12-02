@@ -51,7 +51,7 @@ ScrollView {
         if (mode === "allocate") {
             actionRequested("ledger_bank_allocate", {
                 confirmed_on:date.text,
-                revision:allocations.length ? allocations[allocations.length - 1].revision : 0,
+                revision:allocations.length ? String(allocations[allocations.length - 1].revision) : "0",
                 parts:parts()
             })
         } else if (mode === "refund") {

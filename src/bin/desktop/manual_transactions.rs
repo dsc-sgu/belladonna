@@ -1,4 +1,4 @@
-use super::required;
+use super::{required, required_revision};
 use belladonna::application::{
     Application, ManualTransactionChange, ManualTransactionChangeDraft, ManualTransactionDraft,
     PostingDraft,
@@ -35,9 +35,7 @@ pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> R
             };
             let draft = ManualTransactionChangeDraft {
                 command_id: uuid::Uuid::new_v4().to_string(),
-                expected_revision: input["expected_revision"]
-                    .as_i64()
-                    .ok_or(Error::Invalid("Перечитайте версию транзакции"))?,
+                expected_revision: required_revision(input, "expected_revision")?,
                 reason: required(input, "reason")?.to_owned(),
                 change,
             };

@@ -58,7 +58,7 @@ Item {
             ? selectedItems.map(id => ({kind:"receipt_item", id:id}))
             : [{kind:"receipt", id:document.receipt.id}]
         request("economy_link_evidence", {
-            purchase: purchase.id, expected_revision: purchase.revision, evidence: evidence
+            purchase: purchase.id, expected_revision: String(purchase.revision), evidence: evidence
         })
     }
 
@@ -68,8 +68,8 @@ Item {
         settlementDraft = null
         settlementPreview = null
         request("economy_preview", {
-            payment:payment.id, payment_revision:payment.revision,
-            obligation:obligation.id, obligation_revision:obligation.revision,
+            payment:payment.id, payment_revision:String(payment.revision),
+            obligation:obligation.id, obligation_revision:String(obligation.revision),
             amount_minor:amount, book:recognitionBook, account:recognitionChoice.currentValue || ""
         })
     }

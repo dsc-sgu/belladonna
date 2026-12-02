@@ -1,4 +1,4 @@
-use super::required;
+use super::{required, required_revision};
 use belladonna::application::{
     Application, BankAllocationDraft, BankAllocationPart, BankRefundDraft,
     ExtendAccountHistoryDraft, OwnTransferDraft,
@@ -13,9 +13,7 @@ pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> R
         "ledger_bank_allocate" => {
             let draft = BankAllocationDraft {
                 command_id: command_id(),
-                expected_revision: input["revision"]
-                    .as_i64()
-                    .ok_or(Error::Invalid("Перечитайте версию разнесения"))?,
+                expected_revision: required_revision(input, "revision")?,
                 confirmed_on: required(input, "confirmed_on")?.to_owned(),
                 parts: parts(input)?,
             };

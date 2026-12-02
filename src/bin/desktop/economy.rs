@@ -1,4 +1,4 @@
-use super::required;
+use super::{required, required_revision};
 use belladonna::application::{
     Application, PurchaseDraft, PurchaseEvidenceDraft, RepaymentPart, SettlementDraft,
     SettlementRecognitionDraft, SettlementRecognitionPart,
@@ -37,7 +37,7 @@ pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> R
         }
         "economy_link_evidence" => {
             let draft = PurchaseEvidenceDraft {
-                expected_revision: integer(input, "expected_revision")?,
+                expected_revision: required_revision(input, "expected_revision")?,
                 evidence: serde_json::from_value(input["evidence"].clone())?,
             };
             Ok(serde_json::to_value(
@@ -77,10 +77,10 @@ async fn prepare_settlement(app: &Application, input: &Value) -> Result<Value> {
     let amount = minor_amount(input)?;
     let draft = SettlementDraft {
         command_id: uuid::Uuid::new_v4().to_string(),
-        payment_revision: integer(input, "payment_revision")?,
+        payment_revision: required_revision(input, "payment_revision")?,
         parts: vec![RepaymentPart {
             obligation_id: required(input, "obligation")?.to_owned(),
-            obligation_revision: integer(input, "obligation_revision")?,
+            obligation_revision: required_revision(input, "obligation_revision")?,
             amount_minor: amount,
             currency_code: None,
         }],
@@ -123,10 +123,4 @@ fn minor_amount(input: &Value) -> Result<i64> {
         .trim()
         .parse()
         .map_err(|_| Error::Invalid("Укажите сумму целым числом копеек"))
-}
-
-fn integer(input: &Value, key: &str) -> Result<i64> {
-    input[key]
-        .as_i64()
-        .ok_or(Error::Invalid("Обновите данные для подтверждения"))
 }

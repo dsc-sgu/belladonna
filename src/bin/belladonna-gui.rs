@@ -248,6 +248,13 @@ fn required<'a>(value: &'a Value, key: &str) -> Result<&'a str> {
         .ok_or(Error::Invalid("Заполните обязательные поля"))
 }
 
+fn required_revision(input: &Value, key: &str) -> Result<i64> {
+    input[key]
+        .as_i64()
+        .or_else(|| input[key].as_str().and_then(|value| value.parse().ok()))
+        .ok_or(Error::Invalid("Обновите данные для подтверждения"))
+}
+
 async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value> {
     match action {
         "select" => {
@@ -618,5 +625,148 @@ mod tests {
             .unwrap();
         assert_eq!(settings.config_revision, 2);
         assert!(settings.has_secret);
+    }
+
+    #[test]
+    #[ignore = "requires Qt Quick, an offscreen platform and the built CLI binary"]
+    fn cli_and_qt_share_evidence_and_detect_a_stale_settlement() {
+        let directory = tempfile::tempdir().unwrap();
+        let runtime = Runtime::new().unwrap();
+        let application = runtime
+            .block_on(Application::open(directory.path(), true))
+            .unwrap();
+        let fixture = runtime.block_on(economy_fixture(&application, directory.path()));
+        let mut window = create_window(
+            application,
+            &runtime,
+            directory.path().join("window.activate"),
+        )
+        .unwrap();
+        window
+            .set_initial_property("fixture", &QString::from(fixture.to_string()))
+            .load_qml(include_bytes!("../../tests/qml/economy_with_cli.qml"));
+        assert_eq!(window.run(), 0);
+    }
+
+    async fn economy_fixture(app: &Application, dir: &std::path::Path) -> Value {
+        use belladonna::application::{
+            ObligationDirection, ObligationDraft, PurchaseDraft, RepaymentPart, SettlementDraft,
+        };
+
+        let connection = app.add_archive("Архив", "fixture").await.unwrap();
+        let archive = dir.join("archive.json");
+        std::fs::write(
+            &archive,
+            json!({
+                "version":1,
+                "receipts": {"receipt":{"createdDate":"2026-03-28T15:00:00","totalSum":"1000.00"}},
+                "fiscalData":{"receipt":{"operationType":1, "items":[
+                    {"name":"Молоко","sum":10_000},{"name":"Хлеб","sum":5_000},
+                    {"name":"Мясо","sum":70_000},{"name":"Овощи","sum":15_000}]}}
+            })
+            .to_string(),
+        )
+        .unwrap();
+        app.import_archive(&connection, &archive).await.unwrap();
+        let report = app.get_expense_report(None, None).await.unwrap();
+        let document = app
+            .get_document(report.expenses[0].receipt_id.as_deref().unwrap())
+            .await
+            .unwrap();
+        let purchase = app
+            .record_purchase(PurchaseDraft {
+                title: "Продукты".into(),
+                acquired_on: "2026-03-28".into(),
+                currency_code: Some("RUB".into()),
+                amount_minor: 100_000,
+            })
+            .await
+            .unwrap();
+        let party = app.register_counterparty("Поставщик").await.unwrap();
+        let obligation = app
+            .register_obligation(ObligationDraft {
+                purchase_id: Some(purchase.id.clone()),
+                counterparty_id: party,
+                direction: ObligationDirection::Payable,
+                currency_code: "RUB".into(),
+                amount_minor: 100_000,
+            })
+            .await
+            .unwrap();
+
+        let initial = economy_payment(app, "2026-03-15", 80_000).await;
+        app.confirm_settlement(
+            &initial,
+            SettlementDraft {
+                command_id: "initial-fixture".into(),
+                payment_revision: 1,
+                parts: vec![RepaymentPart {
+                    obligation_id: obligation.id.clone(),
+                    obligation_revision: 1,
+                    amount_minor: 80_000,
+                    currency_code: None,
+                }],
+            },
+        )
+        .await
+        .unwrap();
+        let payment = economy_payment(app, "2026-03-29", 70_000).await;
+        let command = dir.join("settlement.json");
+        std::fs::write(&command, json!({
+            "command_id":"cli-fixture", "payment_revision":1,
+            "parts":[{"kind":"repayment", "obligation_id":obligation.id, "obligation_revision":2,
+                "amount_minor":20_000}]
+        }).to_string()).unwrap();
+        let url = serve_cli_settlement(dir, &payment, &command).await;
+        json!({"purchase":purchase.id, "payment":payment, "document":document, "apply_url":url})
+    }
+
+    async fn economy_payment(app: &Application, date: &str, amount_minor: i64) -> String {
+        use belladonna::application::{PaymentDirection, PaymentDraft};
+        app.register_payment(PaymentDraft {
+            paid_on: date.into(),
+            direction: PaymentDirection::Outgoing,
+            currency_code: "RUB".into(),
+            amount_minor,
+        })
+        .await
+        .unwrap()
+        .id
+    }
+
+    async fn serve_cli_settlement(
+        dir: &std::path::Path,
+        payment: &str,
+        command: &std::path::Path,
+    ) -> String {
+        let test = std::env::current_exe().unwrap();
+        let executable = test.parent().unwrap().parent().unwrap().join("belladonna");
+        assert!(
+            executable.is_file(),
+            "Build the CLI before the shared-catalog fixture"
+        );
+        let (dir, payment, command) =
+            (dir.to_path_buf(), payment.to_owned(), command.to_path_buf());
+        let handler = move || async move {
+            use axum::http::StatusCode;
+            let result = tokio::process::Command::new(executable)
+                .arg("--data-dir")
+                .arg(dir)
+                .args(["--format", "json", "payments", "settle", "--id", &payment])
+                .arg("--input")
+                .arg(command)
+                .output()
+                .await;
+            if result.is_ok_and(|output| output.status.success()) {
+                StatusCode::OK
+            } else {
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let router = axum::Router::new().route("/apply", axum::routing::get(handler));
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        format!("http://{address}/apply")
     }
 }

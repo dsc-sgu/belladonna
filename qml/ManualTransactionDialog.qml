@@ -62,7 +62,7 @@ ModalDialog {
         if (!currentVersion)
             return
         clearPreview()
-        previewInput = Object.assign({expected_revision:currentVersion.revision}, args)
+        previewInput = Object.assign({expected_revision:String(currentVersion.revision)}, args)
         request("ledger_manual_preview", previewInput)
     }
 
