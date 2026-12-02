@@ -18,32 +18,46 @@ ApplicationWindow {
 
     header: TabBar {
         id: tabs
-        TabButton { text: qsTr("Синхронизация") }
+        TabButton { id: syncTab; text: qsTr("Синхронизация") }
         TabButton { text: qsTr("Расходы") }
-        TabButton { text: qsTr("Покупки и погашение") }
-        TabButton { text: qsTr("Книга") }
+        TabButton { id: purchasesTab; text: qsTr("Покупки") }
+        TabButton { id: paymentsTab; text: qsTr("Оплаты") }
+        TabButton { id: ledgerTab; text: qsTr("Книга") }
     }
 
     StackLayout {
         anchors.fill: parent
-        currentIndex: tabs.currentIndex
+        currentIndex: [
+            sync.StackLayout.index, expenses.StackLayout.index, economy.StackLayout.index,
+            economy.StackLayout.index, ledger.StackLayout.index
+        ][tabs.currentIndex] ?? 0
         SyncPage {
+            id: sync
             desktop: window.desktop
             connectionsModel: window.connectionsModel
             onBankResultRequested: connection => {
                 ledger.showBankResult(connection)
-                tabs.currentIndex = 3
+                tabs.setCurrentIndex(ledgerTab.TabBar.index)
             }
         }
         ExpensesPage {
+            id: expenses
             desktop: window.desktop
             expensesModel: window.expensesModel
             onLinkPurchaseRequested: document => {
                 economy.openDocument(document)
-                tabs.currentIndex = 2
+                tabs.setCurrentIndex(purchasesTab.TabBar.index)
             }
         }
-        EconomyPage { id: economy; desktop: window.desktop }
+        EconomyPage {
+            id: economy
+            desktop: window.desktop
+            showPayments: tabs.currentIndex === paymentsTab.TabBar.index
+            onBankEntryRequested: entryId => {
+                tabs.setCurrentIndex(ledgerTab.TabBar.index)
+                ledger.showBankEntry(entryId)
+            }
+        }
         LedgerPage { id: ledger; desktop: window.desktop }
     }
 
@@ -53,7 +67,7 @@ ApplicationWindow {
         repeat: true
         onTriggered: {
             if (window.desktop.take_activation()) {
-                tabs.currentIndex = 0
+                tabs.setCurrentIndex(syncTab.TabBar.index)
                 window.show()
                 window.raise()
                 window.requestActivate()

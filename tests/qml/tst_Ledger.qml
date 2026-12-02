@@ -21,7 +21,10 @@ Item {
                     connectionFilter = args.connection
                     reply(request, {
                         accounts:[{id:"cash", name:"Банк"}, {id:"wallet", name:"Кошелёк"}],
-                        bank_entries:[{id:"row", bank_account_id:"account", accounting_date:"2026-03-28", signed_amount_minor:-25000}],
+                        bank_entries:[
+                            {id:"row", bank_account_id:"account", accounting_date:"2026-03-28", signed_amount_minor:-25000},
+                            {id:"linked", bank_account_id:"account", accounting_date:"2026-03-29", signed_amount_minor:-15000}
+                        ],
                         journal:[
                             {id:"tx", description:"Покупка", accounting_date:"2026-03-28", transaction_kind:"manual",
                                 postings:[{account_id:"cash", side:"credit", amount_minor:25000}]},
@@ -118,6 +121,17 @@ Item {
             tryVerify(() => dialog.preview !== null)
             compare(dialog.preview.reversal_postings[0].amount_minor, 25000)
             compare(dialog.preparedDraft, "approved-draft")
+            dialog.close()
+        }
+
+        function test_opens_linked_bank_entry_by_id_after_loading() {
+            page.showBankResult("ofx-source")
+            tryCompare(app, "connectionFilter", "ofx-source")
+            page.showBankEntry("linked")
+            tryCompare(app, "connectionFilter", "")
+            const dialog = findChild(page, "ledgerBankDetail")
+            tryCompare(dialog, "visible", true)
+            compare(dialog.operation.id, "linked")
             dialog.close()
         }
 

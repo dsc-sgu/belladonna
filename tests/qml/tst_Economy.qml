@@ -18,7 +18,12 @@ Item {
                 if (action === "economy_state")
                     reply(request, {
                         purchases: [{id:"purchase", title:"Продукты", revision:1, evidence:[]}],
-                        payments: [{id:"payment", paid_on:"2026-03-01", remaining_minor:70000, revision:1}],
+                        payments: [
+                            {id:"payment", paid_on:"2026-03-01", amount_minor:70000, remaining_minor:70000,
+                                currency_code:"RUB", direction:"outgoing", revision:1},
+                            {id:"bank-payment", bank_entry_id:"bank-entry", paid_on:"2026-03-02",
+                                amount_minor:25000, remaining_minor:15000, currency_code:"RUB", direction:"outgoing", revision:2}
+                        ],
                         obligations: [{id:"debt", remaining_minor:20000, revision:2}]
                     }, "")
                 else if (action === "economy_advance_state")
@@ -50,6 +55,7 @@ Item {
     Belladona.EconomyPage { id: page; desktop: app; anchors.fill: parent }
 
     Belladona.AdvancePanel { id: advance; desktop: app; visible: false }
+    SignalSpy { id: sourceOpened; target: page; signalName: "bankEntryRequested" }
 
     TestCase {
         name: "Покупки и погашение"
@@ -88,6 +94,32 @@ Item {
             tryVerify(() => app.savedLinks.length === 2)
             compare(app.savedLinks[0].id, "cheese")
             compare(app.savedLinks[1].id, "bread")
+        }
+
+        function test_opens_bank_payment_from_the_list_and_keeps_selection() {
+            page.showPayments = true
+            const row = () => findChild(page, "economyPayment-bank-payment")
+            tryVerify(() => !!row() && row().visible)
+            verify(waitForRendering(row()))
+            mouseClick(row())
+            const card = findChild(page, "economyPaymentCard")
+            tryCompare(card, "visible", true)
+            compare(page.paymentId, "bank-payment")
+            verify(!findChild(card, "economyPaymentFunding").visible)
+            const source = findChild(card, "economyBankEntry")
+            verify(waitForRendering(source))
+            mouseClick(source)
+            sourceOpened.wait()
+            compare(sourceOpened.signalArguments[0][0], "bank-entry")
+            tryCompare(card, "visible", false)
+            verify(waitForRendering(row()))
+            mouseClick(row())
+            const distribute = findChild(card, "economyDistribute")
+            verify(waitForRendering(distribute))
+            mouseClick(distribute)
+            tryCompare(findChild(card, "economySettlementForm"), "visible", true)
+            card.close()
+            tryCompare(row(), "highlighted", true)
         }
     }
 }

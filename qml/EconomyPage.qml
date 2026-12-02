@@ -9,6 +9,7 @@ Item {
     property string pending: ""
     property string notice: ""
     property var purchases: []
+    property bool showPayments: false
     property bool archivedPurchases: false
     property var payments: []
     property var obligations: []
@@ -23,6 +24,7 @@ Item {
     property var settlementPeriods: []
     property var settlementDraft: null
     property var settlementPreview: null
+    signal bankEntryRequested(string entryId)
     readonly property var purchase: purchases.find(row => row.id === purchaseId) || null
     readonly property var payment: payments.find(row => row.id === paymentId) || null
     readonly property var obligation: obligations.find(row => row.id === obligationId) || null
@@ -44,7 +46,20 @@ Item {
     function openDocument(value) {
         document = value
         selectedItems = []
-        sections.currentIndex = 0
+    }
+
+    function openPayment(id) {
+        if (paymentId !== id) {
+            paymentId = id
+            resetSettlement()
+            repayment.clear()
+        }
+        paymentCard.open()
+    }
+
+    function money(amount, currency) {
+        return qsTr("%1 %2").arg((amount / 100).toLocaleString(Qt.locale(), 'f', 2))
+            .arg(currency === "RUB" ? "₽" : currency)
     }
 
     function toggleItem(id, selected) {
@@ -136,15 +151,15 @@ Item {
             TabBar {
                 id: sections
                 Layout.fillWidth: true
-                TabButton { text: qsTr("Покупки") }
-                TabButton { text: qsTr("Погашение") }
+                visible: page.showPayments
+                TabButton { text: qsTr("Все оплаты") }
                 TabButton { text: qsTr("Авансы") }
             }
             Button { text: qsTr("Обновить"); enabled: !page.pending; onClicked: page.reload() }
         }
 
         StackLayout {
-            currentIndex: sections.currentIndex
+            currentIndex: page.showPayments ? sections.currentIndex + 1 : 0
             Layout.fillWidth: true
             Layout.fillHeight: true
 
@@ -210,109 +225,203 @@ Item {
 
             ColumnLayout {
                 RowLayout {
-                    Label { text: qsTr("Платёж"); Layout.fillWidth: true }
-                    Button { text: qsTr("Новый платёж"); enabled: !page.pending; onClicked: paymentFunding.start("") }
+                    Item { Layout.fillWidth: true }
                     Button {
-                        text: qsTr("Источник средств")
-                        enabled: !!page.payment && !page.pending
-                        onClicked: paymentFunding.start(page.paymentId)
+                        text: qsTr("Новый платёж")
+                        enabled: !page.pending
+                        onClicked: paymentFunding.start("")
                     }
                 }
-                ComboBox {
-                    Layout.fillWidth: true
-                    model: page.payments.map(row => ({id:row.id, label:qsTr("%1 · остаток %2 коп.").arg(row.paid_on).arg(row.remaining_minor)}))
-                    textRole: "label"
-                    enabled: !page.pending
-                    valueRole: "id"
-                    currentIndex: page.payments.findIndex(row => row.id === page.paymentId)
-                    onActivated: { page.paymentId = currentValue; page.resetSettlement() }
-                    Accessible.name: qsTr("Платёж")
-                }
-                Label { text: qsTr("Обязательство") }
-                ComboBox {
-                    Layout.fillWidth: true
-                    model: page.obligations.map(row => ({id:row.id, label:qsTr("%1 · остаток %2 коп.").arg(row.counterparty_id || row.id).arg(row.remaining_minor)}))
-                    textRole: "label"
-                    enabled: !page.pending
-                    valueRole: "id"
-                    currentIndex: page.obligations.findIndex(row => row.id === page.obligationId)
-                    onActivated: { page.obligationId = currentValue; page.resetSettlement() }
-                    Accessible.name: qsTr("Обязательство")
-                }
                 RowLayout {
-                    ComboBox {
-                        Layout.fillWidth: true
-                        model: [{id:"", name:qsTr("Учесть только погашение")}].concat(page.books)
-                        textRole: "name"
-                        valueRole: "id"
-                        enabled: !page.pending
-                        onActivated: {
-                            page.recognitionBook = currentValue
-                            page.recognitionAccounts = []
-                            page.resetSettlement()
-                            if (currentValue)
-                                page.request("economy_accounts", {book:currentValue})
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Дата"); Layout.preferredWidth: 105 }
+                    Label { text: qsTr("Источник"); Layout.fillWidth: true }
+                    Label { text: qsTr("Сумма"); Layout.preferredWidth: 130 }
+                    Label { text: qsTr("К назначению"); Layout.preferredWidth: 130 }
+                }
+                ScrollView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    ListView {
+                        model: page.payments
+                        delegate: ItemDelegate {
+                            id: paymentRow
+                            required property var modelData
+                            objectName: "economyPayment-" + modelData.id
+                            width: ListView.view.width
+                            highlighted: modelData.id === page.paymentId
+                            enabled: !page.pending
+                            onClicked: page.openPayment(modelData.id)
+                            contentItem: RowLayout {
+                                Label { text: paymentRow.modelData.paid_on; Layout.preferredWidth: 105 }
+                                Label {
+                                    text: paymentRow.modelData.bank_entry_id ? qsTr("Выписка") : qsTr("Ручной ввод")
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                }
+                                Label {
+                                    text: page.money(paymentRow.modelData.amount_minor, paymentRow.modelData.currency_code)
+                                    Layout.preferredWidth: 130
+                                }
+                                Label {
+                                    text: page.money(paymentRow.modelData.remaining_minor, paymentRow.modelData.currency_code)
+                                    Layout.preferredWidth: 130
+                                }
+                            }
                         }
-                        Accessible.name: qsTr("Книга для признания")
-                    }
-                    ComboBox {
-                        id: recognitionChoice
-                        Layout.fillWidth: true
-                        visible: !!page.recognitionBook
-                        enabled: !page.pending
-                        model: page.recognitionAccounts.filter(row => row.accounting_start_date)
-                        textRole: "name"
-                        valueRole: "id"
-                        onActivated: page.resetSettlement()
-                        Accessible.name: qsTr("Счёт признания")
                     }
                 }
-                RowLayout {
-                    TextField {
-                        id: repayment
-                        placeholderText: qsTr("Сумма в копейках")
-                        inputMethodHints: Qt.ImhDigitsOnly
-                        Layout.fillWidth: true
-                        onTextEdited: page.resetSettlement()
-                    }
-                    Button {
-                        text: qsTr("Предпросмотр")
-                        enabled: !!page.payment && !!page.obligation && repayment.text.length > 0 && !page.pending
-                        onClicked: page.previewSettlement(repayment.text)
-                    }
-                    Button {
-                        text: qsTr("Подтвердить")
-                        enabled: !!page.settlementDraft && !page.pending && page.settlementPeriods.length === 0
-                        onClicked: page.confirmSettlement()
-                    }
-                }
-                Label {
-                    visible: !!page.settlementPreview
-                    text: page.settlementPreview ? qsTr("Остаток платежа после погашения: %1 коп.").arg(page.settlementPreview.remaining_payment_minor) : ""
-                }
-                Repeater {
-                    model: page.settlementPreview ? page.settlementPreview.obligations || [] : []
-                    Label {
-                        required property var modelData
-                        text: qsTr("Остаток обязательства после погашения: %1 коп.").arg(modelData.remaining_minor)
-                    }
-                }
-                Repeater {
-                    model: page.settlementPeriods
-                    Button {
-                        required property string modelData
-                        text: qsTr("Переоткрыть период %1").arg(modelData)
-                        enabled: !page.pending
-                        onClicked: page.request("economy_reopen", {book:page.recognitionBook, period:modelData})
-                    }
-                }
-                Item { Layout.fillHeight: true }
             }
             AdvancePanel { desktop: page.desktop }
 
         }
 
-        Label { visible: text.length > 0; text: page.notice; wrapMode: Text.Wrap; Layout.fillWidth: true }
+        Label { visible: !paymentCard.visible && text.length > 0; text: page.notice; wrapMode: Text.Wrap; Layout.fillWidth: true }
+    }
+
+    ModalDialog {
+        id: paymentCard
+        objectName: "economyPaymentCard"
+        property bool distributing: false
+        width: Math.min(700, page.width - 24)
+        height: Math.min(510, page.height - 24)
+        title: qsTr("Платёж")
+        standardButtons: Dialog.Close
+        onClosed: distributing = false
+        contentItem: ScrollView {
+            ColumnLayout {
+                width: paymentCard.availableWidth
+                Label {
+                    visible: !!page.payment
+                    text: page.payment ? qsTr("%1 · %2 · %3")
+                        .arg(page.payment.paid_on)
+                        .arg(page.payment.direction === "incoming" ? qsTr("Поступление") : qsTr("Списание"))
+                        .arg(page.money(page.payment.amount_minor, page.payment.currency_code)) : ""
+                }
+                Label {
+                    visible: !!page.payment
+                    text: page.payment ? qsTr("К назначению: %1")
+                        .arg(page.money(page.payment.remaining_minor, page.payment.currency_code)) : ""
+                }
+                RowLayout {
+                    Button {
+                        objectName: "economyDistribute"
+                        text: qsTr("Распределить остаток")
+                        visible: !paymentCard.distributing
+                        enabled: page.payment?.remaining_minor > 0 && !page.pending
+                        onClicked: paymentCard.distributing = true
+                    }
+                    Button {
+                        objectName: "economyPaymentFunding"
+                        text: qsTr("Источник средств")
+                        visible: !!page.payment && !page.payment.bank_entry_id
+                        enabled: !page.pending
+                        onClicked: {
+                            paymentCard.close()
+                            paymentFunding.start(page.paymentId)
+                        }
+                    }
+                    Button {
+                        objectName: "economyBankEntry"
+                        text: qsTr("Открыть строку выписки")
+                        visible: !!page.payment?.bank_entry_id
+                        onClicked: {
+                            paymentCard.close()
+                            page.bankEntryRequested(page.payment.bank_entry_id)
+                        }
+                    }
+                }
+                ColumnLayout {
+                    objectName: "economySettlementForm"
+                    visible: paymentCard.distributing
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Обязательство") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: page.obligations.map(row => ({id:row.id, label:qsTr("%1 · остаток %2 коп.").arg(row.counterparty_id || row.id).arg(row.remaining_minor)}))
+                        textRole: "label"
+                        enabled: !page.pending
+                        valueRole: "id"
+                        currentIndex: page.obligations.findIndex(row => row.id === page.obligationId)
+                        onActivated: { page.obligationId = currentValue; page.resetSettlement() }
+                        Accessible.name: qsTr("Обязательство")
+                    }
+                    RowLayout {
+                        ComboBox {
+                            Layout.fillWidth: true
+                            model: [{id:"", name:qsTr("Учесть только погашение")}].concat(page.books)
+                            textRole: "name"
+                            valueRole: "id"
+                            enabled: !page.pending
+                            onActivated: {
+                                page.recognitionBook = currentValue
+                                page.recognitionAccounts = []
+                                page.resetSettlement()
+                                if (currentValue)
+                                    page.request("economy_accounts", {book:currentValue})
+                            }
+                            Accessible.name: qsTr("Книга для признания")
+                        }
+                        ComboBox {
+                            id: recognitionChoice
+                            Layout.fillWidth: true
+                            visible: !!page.recognitionBook
+                            enabled: !page.pending
+                            model: page.recognitionAccounts.filter(row => row.accounting_start_date)
+                            textRole: "name"
+                            valueRole: "id"
+                            onActivated: page.resetSettlement()
+                            Accessible.name: qsTr("Счёт признания")
+                        }
+                    }
+                    RowLayout {
+                        TextField {
+                            id: repayment
+                            placeholderText: qsTr("Сумма в копейках")
+                            inputMethodHints: Qt.ImhDigitsOnly
+                            Layout.fillWidth: true
+                            onTextEdited: page.resetSettlement()
+                        }
+                        Button {
+                            text: qsTr("Предпросмотр")
+                            enabled: !!page.payment && !!page.obligation && repayment.text.length > 0 && !page.pending
+                            onClicked: page.previewSettlement(repayment.text)
+                        }
+                        Button {
+                            text: qsTr("Подтвердить")
+                            enabled: !!page.settlementDraft && !page.pending && page.settlementPeriods.length === 0
+                            onClicked: page.confirmSettlement()
+                        }
+                    }
+                    Label {
+                        visible: !!page.settlementPreview
+                        text: page.settlementPreview ? qsTr("Остаток платежа после погашения: %1 коп.").arg(page.settlementPreview.remaining_payment_minor) : ""
+                    }
+                    Repeater {
+                        model: page.settlementPreview ? page.settlementPreview.obligations || [] : []
+                        Label {
+                            required property var modelData
+                            text: qsTr("Остаток обязательства после погашения: %1 коп.").arg(modelData.remaining_minor)
+                        }
+                    }
+                    Repeater {
+                        model: page.settlementPeriods
+                        Button {
+                            required property string modelData
+                            text: qsTr("Переоткрыть период %1").arg(modelData)
+                            enabled: !page.pending
+                            onClicked: page.request("economy_reopen", {book:page.recognitionBook, period:modelData})
+                        }
+                    }
+                }
+                Label {
+                    visible: text.length > 0
+                    text: page.notice
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+            }
+        }
     }
 
     PaymentFundingDialog {

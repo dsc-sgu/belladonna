@@ -17,6 +17,7 @@ Item {
     property string statementConnection: ""
     property string transactionId: ""
     property string bankEntryId: ""
+    property string requestedBankEntryId: ""
     property var sources: []
     property var report: null
     readonly property var transaction: journal.find(row => row.id === transactionId) || null
@@ -48,10 +49,16 @@ Item {
         request("ledger_state", {connection:statementConnection})
     }
 
-    function showBankResult(connection) {
+    function showBankResult(connection, entryId = "") {
+        requestedBankEntryId = entryId
         statementConnection = connection
-        sections.currentIndex = 1
-        reload()
+        sections.setCurrentIndex(bankTab.TabBar.index)
+        if (!pending.endsWith("-ledger_books"))
+            reload()
+    }
+
+    function showBankEntry(entryId) {
+        showBankResult("", entryId)
     }
 
     function openTransaction(row) {
@@ -108,8 +115,16 @@ Item {
                 page.accounts = data.accounts
                 page.journal = data.journal
                 page.bankEntries = data.bank_entries
-                if (!page.bankEntries.some(row => row.id === page.bankEntryId))
+                if (page.requestedBankEntryId) {
+                    page.bankEntryId = page.requestedBankEntryId
+                    page.requestedBankEntryId = ""
+                    if (page.bankEntry)
+                        page.openBankEntry()
+                    else
+                        page.notice = qsTr("Строка выписки не найдена")
+                } else if (!page.bankEntry) {
                     page.bankEntryId = page.bankEntries.length ? page.bankEntries[0].id : ""
+                }
             } else if (request.endsWith("-ledger_sources")) {
                 page.sources = data
             } else if (request.endsWith("-ledger_reconcile")) {
@@ -145,7 +160,7 @@ Item {
             id: sections
             Layout.fillWidth: true
             TabButton { id: journalTab; text: qsTr("Журнал") }
-            TabButton { text: qsTr("Выписка") }
+            TabButton { id: bankTab; text: qsTr("Выписка") }
             TabButton {
                 id: accountsTab
                 objectName: "ledgerAccountsTab"
