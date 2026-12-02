@@ -26,7 +26,8 @@ impl SqliteStore {
     pub(crate) async fn purchase_history(&self, archived: bool) -> Result<Vec<PurchaseView>> {
         let mut tx = self.pool.begin().await?;
         let query = format!(
-            "SELECT {PURCHASE_COLUMNS} FROM purchases WHERE (archived_at IS NOT NULL) = ? ORDER BY acquired_on DESC, id"
+            "SELECT {PURCHASE_COLUMNS} FROM purchases WHERE (archived_at IS NOT NULL) = ?
+               AND NOT EXISTS (SELECT 1 FROM purchase_aliases a WHERE a.alias_id = purchases.id) ORDER BY acquired_on DESC, id"
         );
         let mut purchases: Vec<PurchaseView> = sqlx::query_as(&query)
             .bind(archived)
@@ -67,14 +68,15 @@ impl SqliteStore {
 
     pub(crate) async fn purchase(&self, id: &str) -> Result<PurchaseView> {
         let mut tx = self.pool.begin().await?;
+        let id = super::purchase_identity::purchase_root(&mut tx, id).await?;
         let query = format!("SELECT {PURCHASE_COLUMNS} FROM purchases WHERE id = ?");
         let mut purchase: PurchaseView = sqlx::query_as(&query)
-            .bind(id)
+            .bind(&id)
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(Error::Invalid("Покупка не найдена"))?;
-        purchase.evidence = read_evidence(&mut tx, id).await?;
-        purchase.annotations = read_annotations(&mut tx, id).await?;
+        purchase.evidence = read_evidence(&mut tx, &id).await?;
+        purchase.annotations = read_annotations(&mut tx, &id).await?;
         tx.commit().await?;
         Ok(purchase)
     }

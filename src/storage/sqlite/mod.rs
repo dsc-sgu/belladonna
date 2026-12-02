@@ -18,6 +18,7 @@ mod manual_payments;
 mod manual_transactions;
 mod merge;
 mod own_transfers;
+mod purchase_identity;
 mod purchases;
 mod reminders;
 mod settlement;

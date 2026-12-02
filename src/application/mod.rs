@@ -32,7 +32,11 @@ mod evidence;
 pub use evidence::{
     DocumentSourceView, ReceiptDocumentView, ReceiptItemView, ReceiptSettlementView,
 };
+mod purchase_identity;
 mod purchases;
+pub use purchase_identity::{
+    PurchaseAttributionPart, PurchaseIdentityCandidate, PurchaseIdentityDraft,
+};
 pub use purchases::{PurchaseDraft, PurchaseEvidence, PurchaseEvidenceDraft, PurchaseView};
 mod settlement;
 pub use settlement::{
