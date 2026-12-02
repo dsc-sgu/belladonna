@@ -1,9 +1,16 @@
 use super::ledger_cli::{read, value};
 use belladonna::Result;
-use belladonna::application::Application;
+use belladonna::application::{Application, BankManualDecision, BankPaymentReviewDraft};
 use clap::Subcommand;
 use serde_json::{Value, json};
 use std::path::PathBuf;
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum ReviewInput {
+    Versioned(BankPaymentReviewDraft),
+    Legacy(BankManualDecision),
+}
 
 #[derive(Subcommand)]
 pub(super) enum PaymentTools {
@@ -106,9 +113,16 @@ pub(super) async fn payments(app: &Application, command: PaymentTools) -> Result
             id,
             input,
         } => {
-            let corrected = app
-                .confirm_bank_manual_match(&book, &bank_entry, &id, read(&input).await?)
-                .await?;
+            let corrected = match read(&input).await? {
+                ReviewInput::Versioned(draft) => {
+                    app.confirm_bank_payment_review(&book, &bank_entry, &id, &draft)
+                        .await?
+                }
+                ReviewInput::Legacy(decision) => {
+                    app.confirm_bank_manual_match(&book, &bank_entry, &id, decision)
+                        .await?
+                }
+            };
             Ok(json!({"transaction_id": corrected}))
         }
         PaymentTools::Advances { command } => match command {

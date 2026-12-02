@@ -1,10 +1,15 @@
 use super::{
     SqliteStore,
     bank::{link_bank_entry, revise_bank_payment},
+    command_outcomes::CommandOutcome,
     ledger::post_transaction,
+    settlement::check_revision,
     timestamp,
 };
-use crate::application::{BankManualDecision, BankManualMatch, PostingDraft, PostingSide};
+use crate::application::{
+    BankManualDecision, BankManualMatch, BankPaymentReviewDecision, BankPaymentReviewDraft,
+    PostingDraft, PostingSide,
+};
 use crate::{Error, Result};
 use sqlx::SqliteConnection;
 
@@ -15,15 +20,66 @@ impl SqliteStore {
         entry: &str,
     ) -> Result<Vec<BankManualMatch>> {
         Ok(sqlx::query_as(
-            "SELECT *, NULL AS decision FROM pending_bank_manual_matches
-             WHERE book_id = ? AND bank_entry_id = ?
-               AND manual_transaction_id NOT IN (SELECT transaction_id FROM changed_manual_transactions)
-             ORDER BY manual_date, manual_transaction_id",
+            "SELECT c.*, NULL AS decision, v.manual_payment_id, v.manual_payment_revision, v.bank_payment_revision
+             FROM pending_bank_manual_matches c
+             LEFT JOIN bank_payment_review_versions v ON v.bank_entry_id = c.bank_entry_id
+                 AND v.transaction_id = c.manual_transaction_id
+             WHERE c.book_id = ? AND c.bank_entry_id = ?
+               AND c.manual_transaction_id NOT IN (SELECT transaction_id FROM changed_manual_transactions)
+             ORDER BY c.manual_date, c.manual_transaction_id",
         )
         .bind(book)
         .bind(entry)
         .fetch_all(&self.pool)
         .await?)
+    }
+
+    pub(crate) async fn confirm_bank_payment_review(
+        &self,
+        book: &str,
+        entry: &str,
+        transaction: &str,
+        draft: &BankPaymentReviewDraft,
+    ) -> Result<Option<String>> {
+        let command = CommandOutcome::new(
+            &draft.command_id,
+            "bank_payment_review",
+            &(book, entry, transaction, draft),
+        )?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        if let Some(result) = command.read(&mut tx).await? {
+            return Ok(result);
+        }
+        let (manual, manual_revision, bank, bank_revision, currency): (String, i64, String, i64, String) =
+            sqlx::query_as(
+                "SELECT v.manual_payment_id, v.manual_payment_revision, s.payment_id, v.bank_payment_revision, c.currency_code
+                 FROM pending_bank_manual_matches c
+                 JOIN bank_payment_review_versions v ON v.bank_entry_id = c.bank_entry_id
+                      AND v.transaction_id = c.manual_transaction_id
+                 JOIN bank_payment_sources s ON s.bank_entry_id = c.bank_entry_id
+                 WHERE c.book_id = ? AND c.bank_entry_id = ? AND c.manual_transaction_id = ?
+                   AND NOT EXISTS (SELECT 1 FROM changed_manual_transactions t WHERE t.transaction_id = c.manual_transaction_id)",
+            ).bind(book).bind(entry).bind(transaction).fetch_optional(&mut *tx).await?
+            .ok_or(Error::Invalid("Рассмотрение платежа уже изменилось"))?;
+        check_revision(&manual, draft.manual_payment_revision, manual_revision)?;
+        check_revision(&bank, draft.bank_payment_revision, bank_revision)?;
+        let result = match draft.decision {
+            BankPaymentReviewDecision::Link => {
+                link_reviewed_payment(&mut tx, book, entry, transaction, &bank).await?;
+                Some(transaction.to_owned())
+            }
+            BankPaymentReviewDecision::Separate => {
+                sqlx::query(
+                    "INSERT INTO bank_manual_match_decisions(book_id, bank_entry_id, manual_transaction_id,
+                        currency_code, decision, confirmed_at) VALUES (?, ?, ?, ?, 'separate', ?)",
+                ).bind(book).bind(entry).bind(transaction).bind(&currency).bind(timestamp()).execute(&mut *tx).await?;
+                revise_bank_payment(&mut tx, entry).await?;
+                None
+            }
+        };
+        command.save(&mut tx, &result).await?;
+        tx.commit().await?;
+        Ok(result)
     }
 
     pub(crate) async fn preview_bank_manual_match(
@@ -76,9 +132,57 @@ impl SqliteStore {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         ).bind(book).bind(entry).bind(transaction).bind(&candidate.comparison.currency_code)
             .bind(decision).bind(&corrected).bind(reversal).bind(timestamp()).execute(&mut *tx).await?;
+        revise_bank_payment(&mut tx, entry).await?;
         tx.commit().await?;
         Ok(corrected)
     }
+}
+
+async fn link_reviewed_payment(
+    db: &mut SqliteConnection,
+    book: &str,
+    entry: &str,
+    transaction: &str,
+    bank: &str,
+) -> Result<()> {
+    let (manual, currency): (String, String) = sqlx::query_as(
+        "SELECT payment_id, currency_code FROM registered_bank_payment_matches
+         WHERE book_id = ? AND bank_entry_id = ? AND transaction_id = ?",
+    )
+    .bind(book)
+    .bind(entry)
+    .bind(transaction)
+    .fetch_optional(&mut *db)
+    .await?
+    .ok_or(Error::Invalid(
+        "Для связи должны совпадать дата и сумма платежа",
+    ))?;
+    let occupied: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM payment_amount_uses WHERE payment_id = ?)
+             OR EXISTS(SELECT 1 FROM bank_posting_links WHERE bank_entry_id = ?)",
+    )
+    .bind(bank)
+    .bind(entry)
+    .fetch_one(&mut *db)
+    .await?;
+    if occupied {
+        return Err(Error::Invalid(
+            "Строка выписки уже проведена или распределена",
+        ));
+    }
+    sqlx::query("UPDATE bank_payment_sources SET payment_id = ? WHERE bank_entry_id = ?")
+        .bind(&manual)
+        .bind(entry)
+        .execute(&mut *db)
+        .await?;
+    sqlx::query("INSERT INTO payment_aliases(alias_id, payment_id, confirmed_at) VALUES (?, ?, ?)")
+        .bind(bank)
+        .bind(manual)
+        .bind(timestamp())
+        .execute(&mut *db)
+        .await?;
+    link_bank_entry(db, book, entry, &currency, transaction).await?;
+    revise_bank_payment(db, entry).await
 }
 
 pub(super) async fn match_statement_payments(
@@ -167,9 +271,12 @@ async fn bank_manual_candidate(
     transaction: &str,
 ) -> Result<ManualCandidate> {
     sqlx::query_as(
-        "SELECT c.*, d.decision FROM bank_manual_candidates c
+        "SELECT c.*, d.decision, v.manual_payment_id, v.manual_payment_revision, v.bank_payment_revision
+         FROM bank_manual_candidates c
          LEFT JOIN bank_manual_match_decisions d ON d.book_id = c.book_id
            AND d.bank_entry_id = c.bank_entry_id AND d.manual_transaction_id = c.manual_transaction_id
+         LEFT JOIN bank_payment_review_versions v ON v.bank_entry_id = c.bank_entry_id
+           AND v.transaction_id = c.manual_transaction_id
          WHERE c.book_id = ? AND c.bank_entry_id = ? AND c.manual_transaction_id = ?",
     ).bind(book).bind(entry).bind(transaction).fetch_optional(db).await?
         .ok_or(Error::Invalid("Ручная операция не соответствует счёту и направлению строки выписки"))

@@ -23,7 +23,9 @@ const PAYMENT: &str =
                 SELECT SUM(u.amount_minor) FROM payment_amount_uses u WHERE u.payment_id = p.id
             ), 0) AS remaining_minor
      FROM payments p LEFT JOIN bank_payment_sources s ON s.payment_id = p.id
-     WHERE (?1 IS NULL OR p.id = ?1) ORDER BY p.paid_on DESC, p.id";
+     WHERE (?1 IS NULL OR p.id = ?1)
+       AND NOT EXISTS (SELECT 1 FROM payment_aliases a WHERE a.alias_id = p.id)
+     ORDER BY p.paid_on DESC, p.id";
 
 impl SqliteStore {
     pub(crate) async fn insert_settlement_counterparty(&self, name: &str) -> Result<String> {
@@ -109,7 +111,15 @@ impl SqliteStore {
     }
 
     pub(crate) async fn payment(&self, id: &str) -> Result<PaymentView> {
-        read_payment(&self.pool, id).await
+        let mut tx = self.pool.begin().await?;
+        let canonical: Option<String> =
+            sqlx::query_scalar("SELECT payment_id FROM payment_aliases WHERE alias_id = ?")
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let payment = read_payment(&mut *tx, canonical.as_deref().unwrap_or(id)).await?;
+        tx.commit().await?;
+        Ok(payment)
     }
 
     pub(crate) async fn preview_settlement(

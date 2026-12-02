@@ -18,7 +18,9 @@ pub use own_transfers::{OwnTransferDraft, OwnTransferView};
 mod bank_refunds;
 pub use bank_refunds::{BankRefundDraft, BankRefundPreview};
 mod bank_manual_matches;
-pub use bank_manual_matches::{BankManualDecision, BankManualMatch};
+pub use bank_manual_matches::{
+    BankManualDecision, BankManualMatch, BankPaymentReviewDecision, BankPaymentReviewDraft,
+};
 mod bank_allocations;
 pub use bank_allocations::{
     BankAllocationDraft, BankAllocationOutcome, BankAllocationPart, BankAllocationVersion,

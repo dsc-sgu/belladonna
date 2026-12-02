@@ -21,9 +21,47 @@ pub struct BankManualMatch {
     pub manual_signed_minor: i64,
     pub statement_signed_minor: i64,
     pub decision: Option<BankManualDecision>,
+    pub manual_payment_id: Option<String>,
+    pub manual_payment_revision: Option<i64>,
+    pub bank_payment_revision: Option<i64>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BankPaymentReviewDecision {
+    Link,
+    Separate,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BankPaymentReviewDraft {
+    pub command_id: String,
+    pub manual_payment_revision: i64,
+    pub bank_payment_revision: i64,
+    pub decision: BankPaymentReviewDecision,
 }
 
 impl Application {
+    /// Confirms a versioned decision for a registered payment and a statement entry.
+    ///
+    /// # Errors
+    /// Returns an error for a stale review, reused command ID or incompatible effects.
+    pub async fn confirm_bank_payment_review(
+        &self,
+        book: &str,
+        entry: &str,
+        transaction: &str,
+        draft: &BankPaymentReviewDraft,
+    ) -> Result<Option<String>> {
+        if draft.command_id.trim().is_empty() {
+            return Err(crate::Error::Invalid("Укажите идентификатор команды"));
+        }
+        self.store
+            .confirm_bank_payment_review(book, entry, transaction, draft)
+            .await
+    }
+
     /// Lists unresolved same-account candidates for the selected statement entry.
     ///
     /// # Errors

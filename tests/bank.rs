@@ -736,11 +736,13 @@ fn allocation_draft(
 }
 
 #[rstest::rstest]
-#[case::exact(false)]
-#[case::ambiguous(true)]
+#[case::exact(false, false)]
+#[case::ambiguous_separate(true, false)]
+#[case::ambiguous_link(true, true)]
 #[tokio::test]
 async fn late_statement_keeps_the_registered_payment_and_its_money_posting(
     #[case] ambiguous: bool,
+    #[case] link: bool,
 ) {
     use belladonna::application::{
         ManualPaymentPostingDraft, PaymentDirection, PaymentDraft, PaymentFunding,
@@ -828,7 +830,11 @@ async fn late_statement_keeps_the_registered_payment_and_its_money_posting(
     if ambiguous {
         assert_eq!(payments.len(), 4);
         assert_eq!(payment.bank_entry_id, None);
-        check_ambiguous_registered_payment(&reopened, &book, &entry.id, &transaction).await;
+        if link {
+            confirm_ambiguous_registered_match(&reopened, &book, &entry.id, &transaction).await;
+        } else {
+            check_ambiguous_registered_payment(&reopened, &book, &entry.id, &transaction).await;
+        }
         return;
     }
     assert_eq!(payments.len(), 2);
@@ -851,6 +857,67 @@ async fn late_statement_keeps_the_registered_payment_and_its_money_posting(
         reopened.book_journal(&book).await.unwrap().len(),
         journal.len()
     );
+}
+
+async fn confirm_ambiguous_registered_match(
+    app: &Application,
+    book: &str,
+    entry: &str,
+    transaction: &str,
+) {
+    use belladonna::application::{BankPaymentReviewDecision, BankPaymentReviewDraft};
+
+    let candidate = app
+        .list_bank_manual_matches(book, entry)
+        .await
+        .unwrap()
+        .remove(0);
+    let manual_payment = candidate.manual_payment_id.unwrap();
+    let former_bank_payment = app
+        .get_payments()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.bank_entry_id.as_deref() == Some(entry))
+        .unwrap();
+    let revision = candidate.manual_payment_revision.unwrap();
+    let mut draft = BankPaymentReviewDraft {
+        command_id: "resolve-ambiguous-exact".into(),
+        manual_payment_revision: revision - 1,
+        bank_payment_revision: candidate.bank_payment_revision.unwrap(),
+        decision: BankPaymentReviewDecision::Link,
+    };
+    assert!(matches!(
+        app.confirm_bank_payment_review(book, entry, transaction, &draft)
+            .await,
+        Err(belladonna::Error::RevisionConflict { .. })
+    ));
+    draft.manual_payment_revision = revision;
+    for _ in 0..2 {
+        let result = app
+            .confirm_bank_payment_review(book, entry, transaction, &draft)
+            .await
+            .unwrap();
+        assert_eq!(result.as_deref(), Some(transaction));
+    }
+    assert_eq!(
+        app.get_payment(&former_bank_payment.id).await.unwrap().id,
+        manual_payment
+    );
+    assert_eq!(app.get_payments().await.unwrap().len(), 3);
+    assert_eq!(
+        app.post_saved_bank_entries(book, &[entry.into()])
+            .await
+            .unwrap(),
+        [transaction]
+    );
+    let sources = app
+        .get_transaction_sources(book, transaction)
+        .await
+        .unwrap();
+    assert_eq!(sources[0].entry.id, entry);
+    app.sync_run().await.unwrap();
+    assert_eq!(app.get_payments().await.unwrap().len(), 3);
 }
 
 async fn check_ambiguous_registered_payment(

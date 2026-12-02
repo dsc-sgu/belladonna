@@ -1,6 +1,6 @@
 use super::required;
 use belladonna::Result;
-use belladonna::application::{Application, BankCardDraft};
+use belladonna::application::{Application, BankCardDraft, BankPaymentReviewDraft};
 use serde_json::{Value, json};
 
 pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value> {
@@ -20,9 +20,19 @@ pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> R
                       "allocations":allocations, "transfer":transfer}))
         }
         "ledger_bank_resolve" => {
+            let transaction = required(input, "transaction")?;
+            if let Some(review) = input.get("review").filter(|value| !value.is_null()) {
+                let mut review = review.clone();
+                review["command_id"] = json!(uuid::Uuid::new_v4().to_string());
+                let draft: BankPaymentReviewDraft = serde_json::from_value(review)?;
+                let transaction_id = app
+                    .confirm_bank_payment_review(book, entry, transaction, &draft)
+                    .await?;
+                return Ok(json!({"transaction_id":transaction_id}));
+            }
             let decision = serde_json::from_value(input["decision"].clone())?;
             let corrected = app
-                .confirm_bank_manual_match(book, entry, required(input, "transaction")?, decision)
+                .confirm_bank_manual_match(book, entry, transaction, decision)
                 .await?;
             Ok(json!({"transaction_id":corrected}))
         }

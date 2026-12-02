@@ -12,6 +12,7 @@ ModalDialog {
     required property real hostHeight
     property var operation: null
     property var matches: []
+    readonly property var selectedMatch: matches.find(row => row.manual_transaction_id === matchChoice.currentValue) || null
     property var origins: []
     property var cards: []
     property var allocations: []
@@ -56,8 +57,17 @@ ModalDialog {
     }
 
     function resolve(decision) {
-        if (matchChoice.currentValue)
-            request("ledger_bank_resolve", {transaction:matchChoice.currentValue, decision:decision})
+        if (!selectedMatch)
+            return
+        const args = {transaction:selectedMatch.manual_transaction_id, decision:decision}
+        if (selectedMatch.manual_payment_id) {
+            args.review = {
+                decision:decision,
+                manual_payment_revision:selectedMatch.manual_payment_revision,
+                bank_payment_revision:selectedMatch.bank_payment_revision
+            }
+        }
+        request("ledger_bank_resolve", args)
     }
 
     function money(amount) {
@@ -143,7 +153,20 @@ ModalDialog {
                 }
                 RowLayout {
                     visible: dialog.matches.length > 0
-                    Button { text: qsTr("Исправить по выписке"); enabled: !dialog.pending; onClicked: dialog.resolve("correct") }
+                    Button {
+                        text: qsTr("Связать с платежом")
+                        visible: !!dialog.selectedMatch?.manual_payment_id
+                            && dialog.selectedMatch.manual_date === dialog.selectedMatch.statement_date
+                            && dialog.selectedMatch.manual_signed_minor === dialog.selectedMatch.statement_signed_minor
+                        enabled: !dialog.pending
+                        onClicked: dialog.resolve("link")
+                    }
+                    Button {
+                        text: qsTr("Исправить по выписке")
+                        visible: !!dialog.selectedMatch && !dialog.selectedMatch.manual_payment_id
+                        enabled: !dialog.pending
+                        onClicked: dialog.resolve("correct")
+                    }
                     Button { text: qsTr("Оставить отдельно"); enabled: !dialog.pending; onClicked: dialog.resolve("separate") }
                 }
                 ScrollView {
