@@ -113,10 +113,12 @@ Item {
             const input = findChild(wizard, "connectionFile")
             verify(input.visible)
             input.text = "/tmp/fixture.ofx"
+            findChild(wizard, "connectionCsv").text = "/tmp/fixture.csv"
             wizard.next()
             tryCompare(wizard, "visible", false)
             compare(application.savedConnection.provider, "ofx")
             compare(application.savedConnection.output, "/tmp/fixture.ofx")
+            compare(application.savedConnection.csv, "/tmp/fixture.csv")
         }
 
         function test_fnsCanSaveAnOptionalToken() {

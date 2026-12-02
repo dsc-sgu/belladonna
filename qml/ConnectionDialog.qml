@@ -63,6 +63,7 @@ ModalDialog {
         api.text = "http://127.0.0.1:31009"
         token.text = ""
         path.text = ""
+        csvPath.text = ""
         spaceId = ""
         mappings = []
         availableSpaces = []
@@ -102,7 +103,8 @@ ModalDialog {
             loadFields()
         } else {
             request("save_connection", {
-                provider: provider, name: nameField.text, phone: phone.text || null, output: path.text,
+                provider: provider, name: nameField.text, phone: phone.text || null,
+                output: path.text, csv: csvPath.text,
                 expected_revision: draftId ? revision : null, read: reading, write: writing, mappings: mappings
             })
         }
@@ -160,6 +162,7 @@ ModalDialog {
                 wizard.writing = data.write
                 phone.text = data.settings.phone || ""
                 path.text = data.settings.output || data.settings.ofx_path || ""
+                csvPath.text = data.settings.ofx_csv_path || ""
                 api.text = data.settings.base_url || api.text
                 wizard.spaceId = data.settings.space_id || ""
                 wizard.mappings = data.settings.mappings || []
@@ -183,16 +186,24 @@ ModalDialog {
         }
     }
 
+    function localPath(file) {
+        const decoded = decodeURIComponent(file.toString().replace(/^file:\/\//, ""))
+        return Qt.platform.os === "windows" ? decoded.replace(/^\/(\w:)/, "$1") : decoded
+    }
+
     FileDialog {
         id: chooseFile
         fileMode: wizard.provider === "ofx" ? FileDialog.OpenFile : FileDialog.SaveFile
         nameFilters: wizard.provider === "ofx" ? [qsTr("Выписки OFX (*.ofx *.OFX)")] : [qsTr("Файлы JSON (*.json)")]
         defaultSuffix: wizard.provider === "ofx" ? "" : "json"
-        onAccepted: {
-            const file = selectedFile.toString()
-            const decoded = decodeURIComponent(file.replace(/^file:\/\//, ""))
-            path.text = Qt.platform.os === "windows" ? decoded.replace(/^\/(\w:)/, "$1") : decoded
-        }
+        onAccepted: path.text = wizard.localPath(selectedFile)
+    }
+
+    FileDialog {
+        id: chooseCsv
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Файлы CSV (*.csv *.CSV)")]
+        onAccepted: csvPath.text = wizard.localPath(selectedFile)
     }
 
     contentItem: ColumnLayout {
@@ -231,6 +242,16 @@ ModalDialog {
                         Layout.fillWidth: true
                     }
                     Button { text: qsTr("Выбрать…"); onClicked: chooseFile.open() }
+                }
+                RowLayout {
+                    visible: wizard.step === 1 && wizard.provider === "ofx"
+                    TextField {
+                        id: csvPath
+                        objectName: "connectionCsv"
+                        placeholderText: qsTr("Дополнение CSV (необязательно)")
+                        Layout.fillWidth: true
+                    }
+                    Button { text: qsTr("Выбрать…"); onClicked: chooseCsv.open() }
                 }
                 TextField {
                     id: api

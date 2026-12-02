@@ -108,6 +108,30 @@ impl Application {
             .await
     }
 
+    /// Replaces the file paths of an existing bank connection.
+    ///
+    /// # Errors
+    /// Returns an error when the files or connection are invalid, or the revision is stale.
+    pub async fn edit_ofx_connection(
+        &self,
+        id: &str,
+        name: &str,
+        path: &Path,
+        csv: Option<&Path>,
+        revision: i64,
+    ) -> Result<i64> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::Invalid("Укажите название подключения"));
+        }
+        let path = normalize_ofx_path(path)?;
+        let csv = csv.map(normalize_ofx_path).transpose()?;
+        let settings = serde_json::json!({"ofx_path":path, "ofx_csv_path":csv});
+        self.store
+            .edit_local_connection(id, name, "ofx", &settings, revision)
+            .await
+    }
+
     /// Lists saved normalized bank entries.
     ///
     /// # Errors

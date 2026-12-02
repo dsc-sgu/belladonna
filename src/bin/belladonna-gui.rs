@@ -391,6 +391,22 @@ async fn save_connection(
                 .await?,
         )?);
     }
+    if provider == "ofx" {
+        use std::path::Path;
+        let path = Path::new(required(input, "output")?);
+        let csv = input["csv"]
+            .as_str()
+            .filter(|value| !value.trim().is_empty())
+            .map(Path::new);
+        return if let Some((id, revision)) = connection {
+            let revision = app
+                .edit_ofx_connection(id, name, path, csv, revision)
+                .await?;
+            Ok(json!({"connection_id":id, "config_revision":revision}))
+        } else {
+            Ok(json!({"connection_id":app.add_ofx_connection_with_csv(name, path, csv).await?}))
+        };
+    }
     if let Some((id, revision)) = connection {
         let revision = app
             .edit_local_connection(

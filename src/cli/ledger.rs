@@ -112,6 +112,10 @@ pub(super) enum Accounts {
 #[derive(Subcommand)]
 pub(super) enum BankEntries {
     List,
+    Sources {
+        #[arg(long)]
+        id: String,
+    },
     Allocate {
         #[arg(long)]
         book: String,
@@ -241,6 +245,9 @@ pub(super) async fn execute(app: &Application, command: Ledger) -> Result<Value>
         Ledger::BankEntries {
             command: BankEntries::List,
         } => value(app.list_bank_entries().await?),
+        Ledger::BankEntries {
+            command: BankEntries::Sources { id },
+        } => value(app.get_bank_entry_sources(&id).await?),
         Ledger::BankEntries {
             command:
                 BankEntries::Allocate {

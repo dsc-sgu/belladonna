@@ -212,6 +212,8 @@ enum Provider {
         name: String,
         #[arg(long)]
         input: PathBuf,
+        #[arg(long)]
+        csv: Option<PathBuf>,
     },
     Fns {
         #[arg(long)]
@@ -307,7 +309,10 @@ async fn execute(cli: Cli) -> Result<Value> {
                     }
                     Provider::FnsLive { name, phone } => app.add_live_fns(&name, &phone).await?,
                     Provider::Json { name, output } => app.add_json(&name, &output).await?,
-                    Provider::Ofx { name, input } => app.add_ofx_connection(&name, &input).await?,
+                    Provider::Ofx { name, input, csv } => {
+                        app.add_ofx_connection_with_csv(&name, &input, csv.as_deref())
+                            .await?
+                    }
                 };
                 Ok(json!({"connection_id": id}))
             }
