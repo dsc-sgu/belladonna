@@ -152,17 +152,19 @@ impl SqliteStore {
     ) -> Result<String> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let hash = format!("{:x}", Sha256::digest(text.as_bytes()));
-        let statement: Option<String> = sqlx::query_scalar(
-            "INSERT INTO bank_statements(id, connection_id, file_hash, imported_at)
-             VALUES (?, ?, ?, ?) ON CONFLICT(connection_id, file_hash) DO NOTHING RETURNING id",
-        )
-        .bind(new_id())
-        .bind(connection)
-        .bind(&hash)
-        .bind(timestamp())
-        .fetch_optional(&mut *tx)
-        .await?;
-        let id = if let Some(statement) = statement {
+        let new_statement: Option<String> = sqlx::query_scalar(
+            "INSERT INTO bank_statements(id, connection_id, file_hash, imported_at, posting_times_indexed)
+             VALUES (?, ?, ?, ?, 1) ON CONFLICT(connection_id, file_hash) DO NOTHING RETURNING id",
+        ).bind(new_id()).bind(connection).bind(&hash).bind(timestamp()).fetch_optional(&mut *tx).await?;
+        let (statement, index_times, is_new) = if let Some(id) = new_statement {
+            (id, true, true)
+        } else {
+            let (id, indexed): (String, bool) = sqlx::query_as(
+                "SELECT id, posting_times_indexed FROM bank_statements WHERE connection_id = ? AND file_hash = ?",
+            ).bind(connection).bind(hash).fetch_one(&mut *tx).await?;
+            (id, !indexed, false)
+        };
+        if index_times {
             for group in batch {
                 let account = save_bank_account(&mut tx, &group.account_key).await?;
                 for entry in group.entries {
@@ -177,19 +179,17 @@ impl SqliteStore {
                     .await?;
                 }
             }
+        }
+        if is_new {
             super::bank_manual_matches::match_statement_payments(&mut tx, &statement).await?;
-            statement
-        } else {
-            sqlx::query_scalar(
-                "SELECT id FROM bank_statements WHERE connection_id = ? AND file_hash = ?",
-            )
-            .bind(connection)
-            .bind(hash)
-            .fetch_one(&mut *tx)
-            .await?
-        };
+        } else if index_times {
+            sqlx::query("UPDATE bank_statements SET posting_times_indexed = 1 WHERE id = ?")
+                .bind(&statement)
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
-        Ok(id)
+        Ok(statement)
     }
 }
 
@@ -363,12 +363,13 @@ async fn save_bank_entry(
     )
     .await?;
     sqlx::query(
-        "INSERT INTO statement_entries(statement_id, entry_id, source_record_id) VALUES (?, ?, ?)
-         ON CONFLICT(statement_id, entry_id) DO NOTHING",
+        "INSERT INTO statement_entries(statement_id, entry_id, source_record_id, posted_at_local) VALUES (?, ?, ?, ?)
+         ON CONFLICT(statement_id, entry_id) DO UPDATE SET posted_at_local = excluded.posted_at_local",
     )
     .bind(statement)
     .bind(id)
     .bind(source)
+    .bind(&entry.posted_at_local)
     .execute(&mut **tx)
     .await?;
     Ok(())

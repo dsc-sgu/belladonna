@@ -1097,3 +1097,72 @@ async fn income_recognition_clears_a_bank_credit_at_the_date_received() {
         0
     );
 }
+
+#[tokio::test]
+async fn tbank_csv_uses_account_amount_and_operation_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let ofx = dir.path().join("Выписка.ofx");
+    let row = |time: &str, fitid: &str| {
+        format!(
+            concat!(
+                "<STMTTRN><DTPOSTED>20260328{}.000[+3:MSK]</DTPOSTED>",
+                "<TRNAMT>-250.5000</TRNAMT><FITID>{}</FITID><NAME>Магазин</NAME></STMTTRN>",
+            ),
+            time, fitid
+        )
+    };
+    let transactions = row("124500", "first")
+        + &row("124501", "second")
+        + &row("124502", "third")
+        + &row("124502", "fourth");
+    std::fs::write(
+        &ofx,
+        format!(
+            concat!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+                "<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>RUB</CURDEF>",
+                "<BANKACCTFROM><BANKID>fixture</BANKID><ACCTID>42</ACCTID></BANKACCTFROM>",
+                "<BANKTRANLIST>{}</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>",
+            ),
+            transactions
+        ),
+    )
+    .unwrap();
+    let csv = dir.path().join("Дополнение.csv");
+    std::fs::write(&csv, concat!(
+        "Имя счёта;Дата операции;Сумма операции;Валюта операции;Сумма в валюте счёта;Валюта счёта;Статус;Категория по-умолчанию;Ваша категория;MCC\n",
+        "Счёт;28.03.2026 12:45:00;-200,00;EUR;-250,50;RUB;Ок;Покупки;Моя категория;5411\n",
+        "Счёт;28.03.2026 12:45:01;-200,00;EUR;-250,50;RUB;Ок;Покупки;;5999\n",
+        "Счёт;28.03.2026 12:45:02;-200,00;EUR;-250,50;RUB;Ок;Покупки;;5411\n",
+        "Счёт;28.03.2026 12:45:02;-200,00;EUR;-250,50;RUB;Ок;Покупки;;5411\n",
+        "Счёт;28.03.2026 12:45:00;-200,00;EUR;-250,50;RUB;Ошибка;Покупки;;5411\n",
+    )).unwrap();
+    let id = app
+        .add_ofx_connection_with_csv("Т-Банк", &ofx, Some(&csv))
+        .await
+        .unwrap();
+    app.set_selected_connections(&[id]).await.unwrap();
+    let run = app.sync_run().await.unwrap();
+    assert_eq!(run.state, "partial");
+    assert_eq!(
+        run.connections[0].error.as_ref().unwrap()["details"]["ambiguous_rows"],
+        2
+    );
+    let entries: std::collections::BTreeMap<_, _> = app
+        .list_bank_entries()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|view| (view.external_key.clone(), view))
+        .collect();
+    assert_eq!(entries.len(), 4);
+    assert_eq!(entries["first"].signed_amount_minor, -25_050);
+    assert_eq!(
+        entries["first"].bank_category.as_deref(),
+        Some("Моя категория")
+    );
+    assert_eq!(entries["second"].mcc.as_deref(), Some("5999"));
+    assert_eq!(entries["third"].mcc, None);
+    assert_eq!(entries["fourth"].mcc, None);
+}

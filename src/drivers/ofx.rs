@@ -10,6 +10,7 @@ pub(crate) struct Statement<'a> {
 pub(crate) struct Entry<'a> {
     pub(crate) external_key: &'a str,
     pub(crate) accounting_date: String,
+    pub(crate) posted_at_local: Option<String>,
     pub(crate) amount_minor: i64,
     pub(crate) counterparty: Option<&'a str>,
     pub(crate) raw: &'a str,
@@ -54,23 +55,49 @@ fn parse_entry(raw: &str) -> Result<Entry<'_>> {
         time::macros::format_description!("[year][month][day]"),
     )
     .map_err(|_| Error::Invalid("Некорректная дата OFX"))?;
-    let signed = required(raw, "TRNAMT")?;
-    let (sign, absolute) = if let Some(value) = signed.strip_prefix('-') {
-        (-1, value)
-    } else {
-        (1, signed.strip_prefix('+').unwrap_or(signed))
-    };
-    let amount_minor = MoneyCents::rubles(absolute)?.get() * sign;
+    let posted_at_local = posted
+        .get(..14)
+        .map(|local| {
+            let local = time::PrimitiveDateTime::parse(
+                local,
+                time::macros::format_description!("[year][month][day][hour][minute][second]"),
+            )
+            .map_err(|_| Error::Invalid("Некорректное время операции OFX"))?;
+            local
+                .format(time::macros::format_description!(
+                    "[year]-[month]-[day]T[hour]:[minute]:[second]"
+                ))
+                .map_err(|_| Error::Invalid("Некорректное время операции OFX"))
+        })
+        .transpose()?;
+    let amount_minor = signed_bank_amount(required(raw, "TRNAMT")?)?;
     if amount_minor == 0 {
         return Err(Error::Invalid("Движение OFX должно иметь ненулевую сумму"));
     }
     Ok(Entry {
         external_key: required(raw, "FITID")?,
         accounting_date: date.to_string(),
+        posted_at_local,
         amount_minor,
         counterparty: field(raw, "NAME").or_else(|| field(raw, "MEMO")),
         raw,
     })
+}
+
+pub(super) fn signed_bank_amount(value: &str) -> Result<i64> {
+    let sign = if value.starts_with('-') { -1 } else { 1 };
+    let absolute = value.strip_prefix(['-', '+']).unwrap_or(value);
+    let absolute = if let Some((whole, fraction)) = absolute.split_once('.') {
+        &absolute[..whole.len() + 1 + fraction.trim_end_matches('0').len()]
+    } else {
+        absolute
+    };
+    Ok(MoneyCents::rubles(absolute)
+        .map_err(|_| {
+            Error::Invalid("Сумма банковской операции должна быть указана с точностью до копейки")
+        })?
+        .get()
+        * sign)
 }
 
 pub(crate) fn parse(text: &str) -> Result<Vec<Statement<'_>>> {

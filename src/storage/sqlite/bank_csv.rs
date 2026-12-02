@@ -28,7 +28,7 @@ impl SqliteStore {
     ) -> Result<()> {
         let mut counts = HashMap::new();
         for row in rows {
-            *counts.entry(&row.key).or_insert(0_u32) += 1;
+            *counts.entry(&row.key).or_insert(0_usize) += 1;
         }
         let mut ambiguous_rows = 0;
         let mut unmatched_rows = 0;
@@ -40,13 +40,14 @@ impl SqliteStore {
             }
             let candidates: Vec<String> = sqlx::query_scalar(
                 "SELECT e.id FROM bank_entries e JOIN statement_entries s ON s.entry_id = e.id
-                 WHERE s.statement_id = ? AND e.accounting_date = ? AND e.currency_code = ?
-                   AND e.signed_amount_minor = ? LIMIT 2",
+                 WHERE s.statement_id = ?1 AND e.accounting_date = ?2 AND e.currency_code = ?3
+                   AND e.signed_amount_minor = ?4 AND (?5 IS NULL OR s.posted_at_local = ?5) LIMIT 2",
             )
             .bind(statement)
             .bind(&row.key.date)
             .bind(row.key.currency)
             .bind(row.key.signed_amount_minor)
+            .bind(&row.key.posted_at_local)
             .fetch_all(&mut *tx)
             .await?;
             match candidates.as_slice() {
