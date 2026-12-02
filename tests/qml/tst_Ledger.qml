@@ -20,9 +20,14 @@ Item {
                 else if (action === "ledger_state") {
                     connectionFilter = args.connection
                     reply(request, {
-                        accounts:[{id:"cash", name:"Банк"}],
+                        accounts:[{id:"cash", name:"Банк"}, {id:"wallet", name:"Кошелёк"}],
                         bank_entries:[{id:"row", bank_account_id:"account", accounting_date:"2026-03-28", signed_amount_minor:-25000}],
-                        journal:[{id:"tx", description:"Покупка", accounting_date:"2026-03-28", transaction_kind:"manual", postings:[]}]
+                        journal:[
+                            {id:"tx", description:"Покупка", accounting_date:"2026-03-28", transaction_kind:"manual",
+                                postings:[{account_id:"cash", side:"credit", amount_minor:25000}]},
+                            {id:"other", description:"Наличные", accounting_date:"2026-03-29", transaction_kind:"manual",
+                                postings:[{account_id:"wallet", side:"credit", amount_minor:5000}]}
+                        ]
                     }, "")
                 } else if (action === "ledger_bank_review")
                     reply(request, {origins:[], cards:[], allocations:[], matches: matchDecision ? [] : [{
@@ -66,6 +71,33 @@ Item {
             compare(page.bankEntryId, "row")
         }
 
+        function test_opens_the_account_journal_and_returns_to_accounts() {
+            const accountsTab = findChild(page, "ledgerAccountsTab")
+            verify(accountsTab)
+            mouseClick(accountsTab)
+            const accountJournal = () => findChild(page, "ledgerOpenJournal-cash")
+            tryVerify(() => !!accountJournal() && accountJournal().visible)
+            mouseClick(accountJournal())
+
+            const journal = findChild(page, "ledgerJournalList")
+            tryCompare(journal, "count", 1)
+            compare(journal.itemAtIndex(0).text, "2026-03-28 · Покупка")
+            const filter = findChild(page, "ledgerJournalFilter")
+            verify(filter.visible)
+            verify(filter.text.includes("Банк"))
+
+            const back = findChild(page, "ledgerJournalBack")
+            verify(waitForRendering(back))
+            mouseClick(back)
+            tryVerify(() => accountJournal().visible)
+            mouseClick(accountJournal())
+            const clear = findChild(page, "ledgerJournalClear")
+            verify(waitForRendering(clear))
+            mouseClick(clear)
+            tryCompare(journal, "count", 2)
+            verify(!filter.visible)
+        }
+
         function test_keeps_the_manual_payment_separate() {
             tryCompare(page, "bankEntryId", "row")
             page.openBankEntry()
@@ -78,7 +110,7 @@ Item {
         }
 
         function test_previews_a_manual_reversal() {
-            tryVerify(() => page.journal.length === 1)
+            tryVerify(() => page.journal.length === 2)
             page.openManualChange(page.journal[0])
             const dialog = findChild(page, "ledgerManualEditor")
             tryVerify(() => dialog.history.length === 1)
@@ -90,7 +122,7 @@ Item {
         }
 
         function test_reconciles_source_and_retains_selected_transaction() {
-            tryVerify(() => page.journal.length === 1)
+            tryVerify(() => page.journal.length === 2)
             page.openTransaction(page.journal[0])
             tryVerify(() => page.sources.length === 1)
             page.reconcile(page.sources[0])

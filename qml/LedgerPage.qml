@@ -12,6 +12,7 @@ Item {
     property string bookId: ""
     property var accounts: []
     property var journal: []
+    property string journalAccountId: ""
     property var bankEntries: []
     property string statementConnection: ""
     property string transactionId: ""
@@ -19,6 +20,10 @@ Item {
     property var sources: []
     property var report: null
     readonly property var transaction: journal.find(row => row.id === transactionId) || null
+    readonly property var journalAccount: accounts.find(row => row.id === journalAccountId) || null
+    readonly property var visibleJournal: journalAccountId
+        ? journal.filter(row => row.postings.some(posting => posting.account_id === journalAccountId))
+        : journal
     readonly property var bankEntry: bankEntries.find(row => row.id === bankEntryId) || null
     readonly property var moneyAccounts: accounts.filter(row => !row.archived_at &&
         row.accounting_start_date && (row.account_type === "asset" || row.account_type === "liability"))
@@ -32,6 +37,7 @@ Item {
     function chooseBook(id) {
         bookId = id
         transactionId = ""
+        journalAccountId = ""
         bankEntryId = ""
         sources = []
         report = null
@@ -53,6 +59,11 @@ Item {
         sources = []
         transactionDialog.open()
         request("ledger_sources", {transaction:transactionId})
+    }
+
+    function openAccountJournal(accountId) {
+        journalAccountId = accountId
+        sections.setCurrentIndex(journalTab.TabBar.index)
     }
 
     function openManualChange(row) {
@@ -133,9 +144,13 @@ Item {
         TabBar {
             id: sections
             Layout.fillWidth: true
-            TabButton { text: qsTr("Журнал") }
+            TabButton { id: journalTab; text: qsTr("Журнал") }
             TabButton { text: qsTr("Выписка") }
-            TabButton { text: qsTr("Счета") }
+            TabButton {
+                id: accountsTab
+                objectName: "ledgerAccountsTab"
+                text: qsTr("Счета")
+            }
             TabButton { text: qsTr("Отчёт") }
         }
 
@@ -145,6 +160,26 @@ Item {
             Layout.fillHeight: true
 
             ColumnLayout {
+                RowLayout {
+                    visible: !!page.journalAccountId
+                    Layout.fillWidth: true
+                    Button {
+                        objectName: "ledgerJournalBack"
+                        text: qsTr("К счетам")
+                        onClicked: sections.setCurrentIndex(accountsTab.TabBar.index)
+                    }
+                    Label {
+                        objectName: "ledgerJournalFilter"
+                        text: qsTr("Счёт: %1").arg(page.journalAccount?.name ?? page.journalAccountId)
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                    }
+                    Button {
+                        objectName: "ledgerJournalClear"
+                        text: qsTr("Снять фильтр")
+                        onClicked: page.journalAccountId = ""
+                    }
+                }
                 Button {
                     text: qsTr("Новая ручная транзакция")
                     enabled: !!page.bookId && !page.pending
@@ -154,7 +189,8 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     ListView {
-                        model: page.journal
+                        objectName: "ledgerJournalList"
+                        model: page.visibleJournal
                         delegate: ItemDelegate {
                             required property var modelData
                             width: ListView.view.width
@@ -233,6 +269,12 @@ Item {
                                 Layout.fillWidth: true
                                 text: accountRow.modelData.archived_at
                                     ? qsTr("%1 · архив").arg(accountRow.modelData.name) : accountRow.modelData.name
+                            }
+                            Button {
+                                objectName: "ledgerOpenJournal-" + accountRow.modelData.id
+                                text: qsTr("Открыть журнал")
+                                enabled: !page.pending
+                                onClicked: page.openAccountJournal(accountRow.modelData.id)
                             }
                             Button {
                                 text: qsTr("Архивировать")
