@@ -95,6 +95,14 @@ impl Application {
         self.store.insert_book(name).await
     }
 
+    /// Lists books in this data directory.
+    ///
+    /// # Errors
+    /// Returns an error if storage cannot be read.
+    pub async fn get_books(&self) -> Result<Vec<BookView>> {
+        self.store.books().await
+    }
+
     /// Creates a ledger account and posts its nonzero opening balance.
     ///
     /// # Errors

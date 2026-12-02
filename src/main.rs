@@ -1,3 +1,6 @@
+#[path = "cli/ledger.rs"]
+mod ledger_cli;
+
 use belladonna::application::Application;
 use belladonna::{Error, Result};
 use clap::{Parser, Subcommand, ValueEnum, error::ErrorKind};
@@ -42,6 +45,10 @@ enum Command {
     ReminderAction,
 
     Init,
+    Ledger {
+        #[command(subcommand)]
+        command: ledger_cli::Ledger,
+    },
     Purchases {
         #[command(subcommand)]
         command: Purchases,
@@ -78,7 +85,20 @@ enum Command {
 
 #[derive(Subcommand)]
 enum Purchases {
-    List,
+    List {
+        #[arg(long)]
+        archived: bool,
+    },
+    Show {
+        #[arg(long)]
+        id: String,
+    },
+    Archive {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        expected_revision: i64,
+    },
     Record {
         #[arg(long)]
         input: PathBuf,
@@ -187,6 +207,12 @@ enum Connections {
 
 #[derive(Subcommand)]
 enum Provider {
+    Ofx {
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        input: PathBuf,
+    },
     Fns {
         #[arg(long)]
         name: String,
@@ -263,6 +289,7 @@ async fn execute(cli: Cli) -> Result<Value> {
         Command::ReminderAction => Err(Error::DesktopUnavailable),
         Command::Reminders { command } => execute_reminders(&app, command).await,
         Command::Init => Ok(json!({"schema_version": app.schema_version().await?})),
+        Command::Ledger { command } => ledger_cli::execute(&app, command).await,
         Command::Purchases { command } => execute_purchases(&app, command).await,
         Command::Counterparties {
             command: Counterparties::Record { name },
@@ -280,6 +307,7 @@ async fn execute(cli: Cli) -> Result<Value> {
                     }
                     Provider::FnsLive { name, phone } => app.add_live_fns(&name, &phone).await?,
                     Provider::Json { name, output } => app.add_json(&name, &output).await?,
+                    Provider::Ofx { name, input } => app.add_ofx_connection(&name, &input).await?,
                 };
                 Ok(json!({"connection_id": id}))
             }
@@ -305,7 +333,20 @@ async fn execute(cli: Cli) -> Result<Value> {
 
 async fn execute_purchases(app: &Application, command: Purchases) -> Result<Value> {
     match command {
-        Purchases::List => Ok(serde_json::to_value(app.get_purchase_history().await?)?),
+        Purchases::List { archived: false } => {
+            Ok(serde_json::to_value(app.get_purchase_history().await?)?)
+        }
+        Purchases::List { archived: true } => {
+            Ok(serde_json::to_value(app.get_archived_purchases().await?)?)
+        }
+        Purchases::Show { id } => Ok(serde_json::to_value(app.get_purchase(&id).await?)?),
+        Purchases::Archive {
+            id,
+            expected_revision,
+        } => {
+            app.archive_purchase(&id, expected_revision).await?;
+            Ok(json!({"id":id}))
+        }
         Purchases::Record { input } => {
             let draft = serde_json::from_slice(&tokio::fs::read(input).await?)?;
             Ok(serde_json::to_value(app.record_purchase(draft).await?)?)

@@ -23,6 +23,14 @@ impl SqliteStore {
         .await?)
     }
 
+    pub(crate) async fn books(&self) -> Result<Vec<BookView>> {
+        Ok(sqlx::query_as(
+            "SELECT id, name, currency_code, recognition_policy FROM books ORDER BY name, id",
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     pub(crate) async fn configure_account(&self, draft: AccountDraft) -> Result<AccountView> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         check_book(&mut tx, &draft.book_id).await?;
