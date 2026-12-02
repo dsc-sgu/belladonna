@@ -206,6 +206,11 @@ async fn bank_payment_shares_its_limit_between_settlement_and_direct_allocation(
         .unwrap();
     assert_eq!(sources[0].posting_id, source.posting_id);
     assert_eq!(sources[0].reconciled_at, Some(reconciled_at));
+    let recognition_sources = reopened
+        .get_transaction_sources(&book, &settled.transaction_ids[0])
+        .await
+        .unwrap();
+    assert_eq!(recognition_sources[0].posting_id, source.posting_id);
     assert_eq!(
         reopened.account_balance(&bank, "2026-03-28").await.unwrap(),
         75_000

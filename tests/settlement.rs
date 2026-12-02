@@ -516,6 +516,108 @@ async fn a_settlement_can_recognize_the_paid_part_atomically_in_the_book() {
     );
 }
 
+#[tokio::test]
+async fn later_recognition_keeps_the_confirmed_repayment_and_posts_once() {
+    use belladonna::application::{
+        ConfirmedSettlementRecognitionDraft, ManualPaymentPostingDraft, PaymentFunding,
+        SettlementRecognitionDraft, SettlementRecognitionPart,
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let (app, obligation) = purchase_with_debt(directory.path()).await;
+    let (book, accounts) = settlement_book(&app).await;
+    let payment = pay(&app, 70_000).await;
+    let revision = app
+        .set_payment_funding(&payment, 1, &PaymentFunding::Cash)
+        .await
+        .unwrap();
+    app.post_manual_payment(
+        &book.id,
+        &payment,
+        &ManualPaymentPostingDraft {
+            command_id: "later-recognition-funding".into(),
+            expected_revision: revision,
+            money_account_id: accounts[0].clone(),
+            parts: vec![],
+        },
+    )
+    .await
+    .unwrap();
+    let mut repayment = draft("confirm-without-book", &obligation, 1, 20_000);
+    repayment.payment_revision = revision + 1;
+    let settled = app.confirm_settlement(&payment, repayment).await.unwrap();
+    let parts = app.list_confirmed_settlement_parts(&payment).await.unwrap();
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0].id, settled.allocation_ids[0]);
+    assert_eq!(parts[0].amount_minor, 20_000);
+    let mut recognition = ConfirmedSettlementRecognitionDraft {
+        command_id: "recognize-afterwards".into(),
+        payment_revision: settled.payment_revision,
+        allocation_ids: vec![parts[0].id.clone()],
+        recognition: SettlementRecognitionDraft {
+            book_id: book.id.clone(),
+            classifications: vec![SettlementRecognitionPart {
+                part_index: 0,
+                account_id: accounts[1].clone(),
+                amount_minor: 20_000,
+            }],
+        },
+    };
+    let preview = app
+        .preview_recognition(&payment, &recognition)
+        .await
+        .unwrap();
+    assert_eq!(preview.accounting_date, "2026-04-04");
+    assert_eq!(preview.postings.len(), 2);
+    let recognized = app.apply_recognition(&payment, &recognition).await.unwrap();
+    let reopened = Application::open(directory.path(), false).await.unwrap();
+    assert_eq!(
+        reopened
+            .apply_recognition(&payment, &recognition)
+            .await
+            .unwrap(),
+        recognized
+    );
+    recognition.command_id = "duplicate-recognition".into();
+    assert!(
+        reopened
+            .apply_recognition(&payment, &recognition)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        reopened
+            .get_obligation(&obligation)
+            .await
+            .unwrap()
+            .remaining_minor,
+        80_000
+    );
+    assert_eq!(
+        reopened
+            .get_payment(&payment)
+            .await
+            .unwrap()
+            .remaining_minor,
+        50_000
+    );
+    assert_eq!(
+        reopened
+            .account_balance(&accounts[0], "2026-04-04")
+            .await
+            .unwrap(),
+        -70_000
+    );
+    assert_eq!(
+        reopened
+            .get_book_expense_report(&book.id, "2026-04-01", "2026-04-30")
+            .await
+            .unwrap()
+            .total_minor,
+        20_000
+    );
+}
+
 async fn settlement_book(app: &Application) -> (belladonna::application::BookView, Vec<String>) {
     use belladonna::application::{AccountDraft, AccountType};
     let book = app.create_book("Дом").await.unwrap();

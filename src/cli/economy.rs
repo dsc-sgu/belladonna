@@ -35,6 +35,18 @@ pub(super) enum PaymentTools {
         #[arg(long)]
         input: PathBuf,
     },
+    Settlements {
+        #[arg(long)]
+        id: String,
+    },
+    Recognize {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        preview: bool,
+    },
     Review {
         #[arg(long)]
         book: String,
@@ -104,6 +116,15 @@ pub(super) async fn payments(app: &Application, command: PaymentTools) -> Result
         PaymentTools::Post { id, book, input } => Ok(
             json!({"transaction_id":app.post_manual_payment(&book, &id, &read(&input).await?).await?}),
         ),
+        PaymentTools::Settlements { id } => value(app.list_confirmed_settlement_parts(&id).await?),
+        PaymentTools::Recognize { id, input, preview } => {
+            let draft = read(&input).await?;
+            if preview {
+                value(app.preview_recognition(&id, &draft).await?)
+            } else {
+                Ok(json!({"transaction_id":app.apply_recognition(&id, &draft).await?}))
+            }
+        }
         PaymentTools::Review { book, bank_entry } => {
             value(app.list_bank_manual_matches(&book, &bank_entry).await?)
         }

@@ -54,6 +54,7 @@ pub use settlement::{
     SettlementPreview,
 };
 pub use settlement_recognition::{
+    ConfirmedSettlementPart, ConfirmedSettlementRecognitionDraft, RecognitionPreview,
     SettlementBookOutcome, SettlementBookPreview, SettlementRecognitionDraft,
     SettlementRecognitionPart,
 };

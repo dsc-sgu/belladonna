@@ -2,16 +2,72 @@ use super::{
     SqliteStore,
     command_outcomes::CommandOutcome,
     ledger::{check_posting_accounts, closed_period_ids, post_transaction},
-    settlement::{apply_repayment, read_payment, repayment_preview},
+    settlement::{apply_repayment, check_revision, read_payment, repayment_preview},
 };
 use crate::application::{
-    PaymentDirection, PostingDraft, PostingSide, SettlementBookOutcome, SettlementBookPreview,
+    ConfirmedSettlementPart, ConfirmedSettlementRecognitionDraft, PaymentDirection, PaymentView,
+    PostingDraft, PostingSide, RecognitionPreview, SettlementBookOutcome, SettlementBookPreview,
     SettlementDraft, SettlementRecognitionDraft,
 };
 use crate::{Error, Result};
 use sqlx::SqliteConnection;
 
 impl SqliteStore {
+    pub(crate) async fn confirmed_settlement_parts(
+        &self,
+        payment: &str,
+    ) -> Result<Vec<ConfirmedSettlementPart>> {
+        let mut tx = self.pool.begin().await?;
+        read_payment(&mut *tx, payment).await?;
+        let parts = sqlx::query_as(
+            "SELECT id, obligation_id, amount_minor FROM settlement_allocations
+             WHERE payment_id = ? AND superseded_at IS NULL ORDER BY confirmed_at, id",
+        )
+        .bind(payment)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(parts)
+    }
+
+    pub(crate) async fn preview_recognition(
+        &self,
+        payment: &str,
+        draft: &ConfirmedSettlementRecognitionDraft,
+    ) -> Result<RecognitionPreview> {
+        let mut tx = self.pool.begin().await?;
+        let result = confirmed_recognition_plan(&mut tx, payment, draft).await?;
+        tx.commit().await?;
+        Ok(result)
+    }
+
+    pub(crate) async fn apply_recognition(
+        &self,
+        payment: &str,
+        draft: &ConfirmedSettlementRecognitionDraft,
+    ) -> Result<String> {
+        let command =
+            CommandOutcome::new(&draft.command_id, "recognize_settlement", &(payment, draft))?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        if let Some(result) = command.read(&mut tx).await? {
+            return Ok(result);
+        }
+        let preview = confirmed_recognition_plan(&mut tx, payment, draft).await?;
+        let id = post_transaction(
+            &mut tx,
+            &draft.recognition.book_id,
+            &preview.accounting_date,
+            "manual",
+            "Признание погашения",
+            &preview.postings,
+        )
+        .await?;
+        record_recognition_parts(&mut tx, &draft.recognition, &id, &draft.allocation_ids).await?;
+        command.save(&mut tx, &id).await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
     pub(crate) async fn preview_settlement_with_recognition(
         &self,
         payment: &str,
@@ -100,8 +156,57 @@ async fn recognition_plan(
 ) -> Result<SettlementBookPreview> {
     let settlement = repayment_preview(db, id, draft).await?;
     let payment = read_payment(&mut *db, id).await?;
+    let amount = settlement.available_payment_minor - settlement.remaining_payment_minor;
+    let preview = recognition_postings(db, &payment, recognition, amount).await?;
+    Ok(SettlementBookPreview {
+        settlement,
+        accounting_date: preview.accounting_date,
+        postings: preview.postings,
+        closed_period_ids: preview.closed_period_ids,
+    })
+}
+
+async fn confirmed_recognition_plan(
+    db: &mut SqliteConnection,
+    id: &str,
+    draft: &ConfirmedSettlementRecognitionDraft,
+) -> Result<RecognitionPreview> {
+    let payment = read_payment(&mut *db, id).await?;
+    check_revision(id, draft.payment_revision, payment.revision)?;
+    let amounts: Vec<i64> = sqlx::query_scalar(
+        "SELECT a.amount_minor FROM json_each(?1) ids
+         JOIN settlement_allocations a ON a.id = ids.value
+         WHERE a.payment_id = ?2 AND a.superseded_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM settlement_recognition_parts p
+                           WHERE p.book_id = ?3 AND p.settlement_allocation_id = a.id)
+         ORDER BY ids.key",
+    )
+    .bind(serde_json::to_string(&draft.allocation_ids)?)
+    .bind(id)
+    .bind(&draft.recognition.book_id)
+    .fetch_all(&mut *db)
+    .await?;
+    if amounts.len() != draft.allocation_ids.len() {
+        return Err(Error::Invalid(
+            "Часть погашения недоступна или уже признана в этой книге",
+        ));
+    }
+    draft.recognition.check_amounts(amounts.iter().copied())?;
+    let amount = amounts
+        .into_iter()
+        .try_fold(0_i64, i64::checked_add)
+        .ok_or(Error::Invalid("Переполнение суммы признания"))?;
+    recognition_postings(db, &payment, &draft.recognition, amount).await
+}
+
+async fn recognition_postings(
+    db: &mut SqliteConnection,
+    payment: &PaymentView,
+    recognition: &SettlementRecognitionDraft,
+    amount: i64,
+) -> Result<RecognitionPreview> {
     let book = &recognition.book_id;
-    let (clearing, money) = payment_clearing_accounts(db, id, book).await?;
+    let (clearing, money) = payment_clearing_accounts(db, &payment.id, book).await?;
     let side = match payment.direction {
         PaymentDirection::Outgoing => PostingSide::Debit,
         PaymentDirection::Incoming => PostingSide::Credit,
@@ -136,13 +241,12 @@ async fn recognition_plan(
     postings.push(PostingDraft {
         account_id: clearing,
         side: side.opposite(),
-        amount_minor: settlement.available_payment_minor - settlement.remaining_payment_minor,
+        amount_minor: amount,
     });
     check_posting_accounts(db, book, &payment.paid_on, &postings).await?;
     let closed_period_ids = closed_period_ids(db, book, &payment.paid_on, &payment.paid_on).await?;
-    Ok(SettlementBookPreview {
-        settlement,
-        accounting_date: payment.paid_on,
+    Ok(RecognitionPreview {
+        accounting_date: payment.paid_on.clone(),
         postings,
         closed_period_ids,
     })

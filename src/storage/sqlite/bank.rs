@@ -120,6 +120,22 @@ impl SqliteStore {
                      UNION ALL SELECT bank_entry_id FROM bank_refunds WHERE transaction_id = ?2
                      UNION ALL SELECT outgoing_entry_id FROM own_transfers WHERE outgoing_transaction_id = ?2
                      UNION ALL SELECT incoming_entry_id FROM own_transfers WHERE incoming_transaction_id = ?2
+                     UNION ALL
+                     SELECT s.bank_entry_id FROM settlement_recognition_parts r
+                     JOIN postings recognized ON recognized.id = r.posting_id
+                     JOIN settlement_allocations a ON a.id = r.settlement_allocation_id
+                     JOIN bank_payment_sources s ON s.payment_id = a.payment_id
+                     WHERE recognized.transaction_id = ?2
+                     UNION ALL
+                     SELECT s.bank_entry_id FROM advance_reserve_postings r
+                     JOIN payment_advances a ON a.id = r.advance_id
+                     JOIN bank_payment_sources s ON s.payment_id = a.payment_id
+                     WHERE r.transaction_id = ?2
+                     UNION ALL
+                     SELECT s.bank_entry_id FROM advance_uses u
+                     JOIN payment_advances a ON a.id = u.advance_id
+                     JOIN bank_payment_sources s ON s.payment_id IN (a.payment_id, u.refund_payment_id)
+                     WHERE u.transaction_id = ?2
                  )
              ) ORDER BY p.line_no",
         )
