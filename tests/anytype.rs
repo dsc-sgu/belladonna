@@ -1144,7 +1144,7 @@ fn mapped_ledger(base: String) -> AnytypeDraft {
     config
 }
 
-async fn make_ledger_fixture(app: &Application) -> String {
+async fn make_ledger_fixture(app: &Application) -> (String, String) {
     use belladonna::application::{
         AccountDraft, AccountType, ManualTransactionDraft, PostingDraft, PostingSide,
     };
@@ -1170,14 +1170,16 @@ async fn make_ledger_fixture(app: &Application) -> String {
             amount_minor: 12_000,
         });
     }
-    app.create_manual_transaction(ManualTransactionDraft {
-        book_id: book.id,
-        accounting_date: "2026-03-02".into(),
-        description: "Такси".into(),
-        postings,
-    })
-    .await
-    .unwrap()
+    let transaction = app
+        .create_manual_transaction(ManualTransactionDraft {
+            book_id: book.id.clone(),
+            accounting_date: "2026-03-02".into(),
+            description: "Такси".into(),
+            postings,
+        })
+        .await
+        .unwrap();
+    (book.id, transaction)
 }
 
 async fn create_ledger_object(
@@ -1211,4 +1213,79 @@ fn assert_ledger_bindings(remote: &RemoteObjects) {
         let account = object["properties"]["store_ref"][0].as_str().unwrap();
         assert_eq!(objects[account]["type"], "test-account");
     }
+}
+
+#[tokio::test]
+async fn ledger_import_accepts_owned_description_and_preserves_a_concurrent_local_edit() {
+    use belladonna::application::FieldDirection;
+
+    let remote = Arc::new(RemoteObjects::default());
+    let (base, server) = serve(edit_expenses_routes(remote.clone())).await;
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()));
+    let (book, transaction) = make_ledger_fixture(&app).await;
+    let mut setup = mapped_ledger(base);
+    setup.read = true;
+    setup.mappings[1].fields[1].direction = FieldDirection::Both;
+    let config = app
+        .save_anytype(&setup, AnytypeCredential::Input("fixture-token"))
+        .await
+        .unwrap();
+    app.set_selected_connections(std::slice::from_ref(&config.connection_id))
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    app.assign_field_owner(&transaction, "description", &config.connection_id)
+        .await
+        .unwrap();
+
+    let update = |field: &str, value: &str| {
+        remote.rows.lock().unwrap().get_mut("object-3").unwrap()["properties"][field] =
+            json!(value);
+    };
+    update("note", "Из Anytype");
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let journal = app.book_journal(&book).await.unwrap();
+    let applied = &journal[0];
+    assert_eq!(applied.id, transaction);
+    assert_eq!(applied.description, "Из Anytype");
+    app.update_transaction_description(
+        &book,
+        &transaction,
+        applied.revision,
+        "Локальное изменение",
+    )
+    .await
+    .unwrap();
+    update("note", "Параллельное изменение Anytype");
+    update("day", "2026-04-04");
+    let status = app.sync_run().await.unwrap();
+    let error = status.connections[0].error.as_ref().unwrap();
+    assert_eq!(error["code"], "anytype_ledger_import_issues");
+    assert_eq!(
+        error["details"]["ignored_fields"],
+        json!(["accounting_date"])
+    );
+    let conflicts = app
+        .get_transaction_description_conflicts(&transaction)
+        .await
+        .unwrap();
+    assert_eq!(conflicts[0].local_description, "Локальное изменение");
+    assert_eq!(
+        conflicts[0].remote_description,
+        "Параллельное изменение Anytype"
+    );
+    let saved = app.book_journal(&book).await.unwrap();
+    assert_eq!(saved[0].id, transaction);
+    assert_eq!(saved[0].accounting_date, "2026-03-02");
+    assert_eq!(saved[0].postings[0].id, applied.postings[0].id);
+    assert_eq!(saved[0].postings[0].amount_minor, 12_000);
+    assert_eq!(
+        remote.rows.lock().unwrap()["object-3"]["properties"]["note"],
+        "Параллельное изменение Anytype"
+    );
+    server.abort();
 }

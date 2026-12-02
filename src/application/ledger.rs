@@ -46,6 +46,7 @@ pub struct JournalEntry {
     pub id: String,
     pub accounting_date: String,
     pub transaction_kind: String,
+    pub revision: i64,
     pub description: String,
     #[sqlx(skip)]
     pub postings: Vec<PostingView>,

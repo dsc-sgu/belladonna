@@ -4,6 +4,8 @@ pub use crate::platform::desktop::{DesktopNotifier, open_window};
 #[cfg(target_os = "windows")]
 pub use crate::platform::desktop_windows::activate as activate_notification;
 mod bank;
+mod ledger_descriptions;
+pub use ledger_descriptions::TransactionDescriptionConflict;
 mod manual_transactions;
 pub use manual_transactions::{
     ManualTransactionChange, ManualTransactionChangeDraft, ManualTransactionVersion,

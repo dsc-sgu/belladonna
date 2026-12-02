@@ -169,7 +169,7 @@ impl SqliteStore {
         let mut tx = self.pool.begin().await?;
         check_book(&mut tx, book_id).await?;
         let mut entries: Vec<JournalEntry> = sqlx::query_as(
-            "SELECT t.id, t.accounting_date, t.description,
+            "SELECT t.id, t.accounting_date, t.description, t.revision,
                     CASE WHEN r.transaction_id IS NOT NULL THEN 'refund'
                          WHEN mt.reversal_id IS NOT NULL THEN 'manual_reversal'
                          WHEN mp.transaction_id IS NOT NULL THEN 'manual_payment'

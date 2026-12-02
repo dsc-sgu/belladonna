@@ -55,14 +55,19 @@ impl Application {
             "expense_category",
             "receipt",
             "expense",
+            "ledger_transaction",
         ] {
             let Some(rule) = writer.mappings.iter().find(|rule| rule.local_type == kind) else {
                 continue;
             };
+            let ledger_description = kind == "ledger_transaction";
+            if ledger_description && !rule.fields.iter().any(|field| field.direction.imports()) {
+                continue;
+            }
             let fields: Vec<&str> = rule
                 .fields
                 .iter()
-                .filter(|field| field.direction.imports())
+                .filter(|field| ledger_description || field.direction.imports())
                 .map(|field| field.external_field.as_str())
                 .collect();
             let mut offset = 0usize;
@@ -95,10 +100,19 @@ impl Application {
                     })
                     .collect::<Result<Vec<_>>>()?;
                 if !parsed.is_empty() {
-                    self.store
-                        .import_anytype_page(&source.id, rule, &parsed)
-                        .await?;
-                    *applied = true;
+                    if ledger_description {
+                        let outcome = self
+                            .store
+                            .import_ledger_descriptions(&source.id, rule, &parsed)
+                            .await?;
+                        *applied = true;
+                        outcome?;
+                    } else {
+                        self.store
+                            .import_anytype_page(&source.id, rule, &parsed)
+                            .await?;
+                        *applied = true;
+                    }
                 }
                 if !page.has_more {
                     break;
@@ -107,25 +121,49 @@ impl Application {
                     .checked_add(parsed.len())
                     .ok_or(Error::Invalid("Превышен размер истории Anytype"))?;
             }
-            for external_id in self
-                .store
-                .anytype_external_ids(&source.id, &rule.external_type)
-                .await?
-            {
-                if seen.contains(&external_id) {
-                    continue;
-                }
-                let deleted = tokio::select! {
-                    biased;
-                    () = cancel.cancelled() => return Err(Error::Cancelled),
-                    deleted = writer.client.explicitly_deleted(&writer.space, &external_id) => deleted?,
-                };
-                if deleted {
-                    self.store
-                        .apply_anytype_deletion(&source.id, &rule.external_type, &external_id)
-                        .await?;
-                    *applied = true;
-                }
+            if ledger_description {
+                continue;
+            }
+            self.read_anytype_deletions(
+                source,
+                &writer,
+                &rule.external_type,
+                &seen,
+                cancel,
+                applied,
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    async fn read_anytype_deletions(
+        &self,
+        source: &SelectedConnection,
+        writer: &AnytypeWriter,
+        external_type: &str,
+        seen: &std::collections::HashSet<String>,
+        cancel: &tokio_util::sync::CancellationToken,
+        applied: &mut bool,
+    ) -> Result<()> {
+        for external_id in self
+            .store
+            .anytype_external_ids(&source.id, external_type)
+            .await?
+        {
+            if seen.contains(&external_id) {
+                continue;
+            }
+            let deleted = tokio::select! {
+                biased;
+                () = cancel.cancelled() => return Err(Error::Cancelled),
+                deleted = writer.client.explicitly_deleted(&writer.space, &external_id) => deleted?,
+            };
+            if deleted {
+                self.store
+                    .apply_anytype_deletion(&source.id, external_type, &external_id)
+                    .await?;
+                *applied = true;
             }
         }
         Ok(())
@@ -133,7 +171,7 @@ impl Application {
 }
 
 impl Application {
-    /// Assigns the only connection allowed to import an editable expense field.
+    /// Assigns the only connection allowed to import an editable field.
     ///
     /// # Errors
     /// Returns an error when the entity or the eligible mapped connection is unavailable.
@@ -143,6 +181,12 @@ impl Application {
         field: &str,
         connection: &str,
     ) -> Result<()> {
+        if field == "description" {
+            return self
+                .store
+                .assign_transaction_description_owner(entity, connection)
+                .await;
+        }
         self.store
             .assign_field_owner(entity, field, connection)
             .await

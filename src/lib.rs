@@ -88,6 +88,11 @@ pub enum Error {
     DeliveryRejected,
     #[error("Исход отправки требует сверки")]
     DeliveryUnknown,
+    #[error("Есть конфликт описания или изменения защищённых полей книги в Anytype")]
+    AnytypeLedgerImportIssues {
+        transaction_ids: Vec<String>,
+        ignored_fields: Vec<String>,
+    },
     #[error("Не хватает сопоставлений для публикации книги в Anytype")]
     IncompleteLedgerMapping(Vec<String>),
     #[error("Фоновая операция прервана")]
@@ -144,6 +149,7 @@ impl Error {
             Self::DeliveryRejected => "delivery_rejected",
             Self::DeliveryUnknown => "delivery_unknown",
             Self::IncompleteLedgerMapping(_) => "incomplete_ledger_mapping",
+            Self::AnytypeLedgerImportIssues { .. } => "anytype_ledger_import_issues",
         };
         let details = match self {
             Self::DuplicateAccount(id) => json!({"connection_id": id}),
@@ -169,6 +175,10 @@ impl Error {
                 json!({ (key): entity_id, "available_minor": available_minor,
                     "requested_minor": requested_minor, "currency_code": currency_code })
             }
+            Self::AnytypeLedgerImportIssues {
+                transaction_ids,
+                ignored_fields,
+            } => json!({"transaction_ids": transaction_ids, "ignored_fields": ignored_fields}),
             Self::ClosedPeriods(ids) => json!({"period_ids": ids}),
             Self::IncompleteLedgerMapping(fields) => json!({"missing_mappings": fields}),
             Self::SyncBusy(Some(id)) => json!({"run_id": id}),
