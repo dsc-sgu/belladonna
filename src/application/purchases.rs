@@ -33,6 +33,8 @@ pub struct PurchaseView {
     pub amount_minor: i64,
     pub currency_code: Option<String>,
     pub revision: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archived_at: Option<i64>,
     #[sqlx(skip)]
     pub evidence: Vec<PurchaseEvidence>,
 }
@@ -65,7 +67,31 @@ impl Application {
     /// # Errors
     /// Returns an error if storage cannot be read.
     pub async fn get_purchase_history(&self) -> Result<Vec<PurchaseView>> {
-        self.store.purchase_history().await
+        self.store.purchase_history(false).await
+    }
+
+    /// Returns one acquisition with its evidence, including archived acquisitions.
+    ///
+    /// # Errors
+    /// Returns an error if the purchase is absent or storage cannot be read.
+    pub async fn get_purchase(&self, id: &str) -> Result<PurchaseView> {
+        self.store.purchase(id).await
+    }
+
+    /// Returns archived acquisitions and their evidence.
+    ///
+    /// # Errors
+    /// Returns an error if storage cannot be read.
+    pub async fn get_archived_purchases(&self) -> Result<Vec<PurchaseView>> {
+        self.store.purchase_history(true).await
+    }
+
+    /// Archives the selected revision, keeping the acquisition's stable ID and links.
+    ///
+    /// # Errors
+    /// Returns an error for an unknown purchase, stale revision or failed write.
+    pub async fn archive_purchase(&self, id: &str, expected_revision: i64) -> Result<()> {
+        self.store.archive_purchase(id, expected_revision).await
     }
 
     /// Adds the confirmed evidence as a single update to the purchase.

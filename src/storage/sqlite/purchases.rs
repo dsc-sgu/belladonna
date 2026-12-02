@@ -1,10 +1,11 @@
-use super::{SqliteStore, new_id, timestamp};
+use super::{SqliteStore, new_id, settlement::check_revision, timestamp};
 use crate::application::{PurchaseDraft, PurchaseEvidence, PurchaseEvidenceDraft, PurchaseView};
 use crate::{Error, Result};
 use sqlx::{Sqlite, Transaction};
 use std::collections::BTreeMap;
 
-const PURCHASE_COLUMNS: &str = "id, title, acquired_on, amount_minor, currency_code, revision";
+const PURCHASE_COLUMNS: &str =
+    "id, title, acquired_on, amount_minor, currency_code, revision, archived_at";
 
 impl SqliteStore {
     pub(crate) async fn insert_purchase(&self, draft: PurchaseDraft) -> Result<PurchaseView> {
@@ -22,19 +23,23 @@ impl SqliteStore {
             .await?)
     }
 
-    pub(crate) async fn purchase_history(&self) -> Result<Vec<PurchaseView>> {
+    pub(crate) async fn purchase_history(&self, archived: bool) -> Result<Vec<PurchaseView>> {
         let mut tx = self.pool.begin().await?;
         let query = format!(
-            "SELECT {PURCHASE_COLUMNS} FROM purchases WHERE archived_at IS NULL ORDER BY acquired_on DESC, id"
+            "SELECT {PURCHASE_COLUMNS} FROM purchases WHERE (archived_at IS NOT NULL) = ? ORDER BY acquired_on DESC, id"
         );
-        let mut purchases: Vec<PurchaseView> = sqlx::query_as(&query).fetch_all(&mut *tx).await?;
+        let mut purchases: Vec<PurchaseView> = sqlx::query_as(&query)
+            .bind(archived)
+            .fetch_all(&mut *tx)
+            .await?;
         let links = sqlx::query_as(
             "SELECT evidence.purchase_id, evidence.receipt_id, evidence.receipt_item_id
              FROM purchase_evidence AS evidence
              JOIN purchases ON purchases.id = evidence.purchase_id
-             WHERE purchases.archived_at IS NULL
+             WHERE (purchases.archived_at IS NOT NULL) = ?
              ORDER BY evidence.purchase_id, evidence.rowid",
         )
+        .bind(archived)
         .fetch_all(&mut *tx)
         .await?;
         let mut by_purchase: BTreeMap<String, Vec<PurchaseEvidence>> = BTreeMap::new();
@@ -49,6 +54,41 @@ impl SqliteStore {
         }
         tx.commit().await?;
         Ok(purchases)
+    }
+
+    pub(crate) async fn purchase(&self, id: &str) -> Result<PurchaseView> {
+        let mut tx = self.pool.begin().await?;
+        let query = format!("SELECT {PURCHASE_COLUMNS} FROM purchases WHERE id = ?");
+        let mut purchase: PurchaseView = sqlx::query_as(&query)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Error::Invalid("Покупка не найдена"))?;
+        purchase.evidence = read_evidence(&mut tx, id).await?;
+        tx.commit().await?;
+        Ok(purchase)
+    }
+
+    pub(crate) async fn archive_purchase(&self, id: &str, expected_revision: i64) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let (revision, archived_at): (i64, Option<i64>) =
+            sqlx::query_as("SELECT revision, archived_at FROM purchases WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(Error::Invalid("Покупка не найдена"))?;
+        check_revision(id, expected_revision, revision)?;
+        if archived_at.is_none() {
+            sqlx::query(
+                "UPDATE purchases SET archived_at = ?, revision = revision + 1 WHERE id = ?",
+            )
+            .bind(timestamp())
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     pub(crate) async fn link_purchase_evidence(

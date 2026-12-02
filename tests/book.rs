@@ -366,3 +366,79 @@ fn spending(
         },
     ]
 }
+
+#[tokio::test]
+async fn archiving_keeps_purchase_links_and_excludes_inactive_accounts() {
+    use belladonna::application::{ObligationDirection, ObligationDraft, PurchaseDraft};
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let book = app.create_book("Дом").await.unwrap().id;
+    let empty = book_account(&app, &book, "Не используется", AccountType::Asset).await;
+    let funded = app
+        .configure_account(AccountDraft {
+            book_id: book.clone(),
+            name: "Остаток".into(),
+            account_type: AccountType::Asset,
+            starts_on: "2026-03-01".into(),
+            opening_minor: Some(12_000),
+        })
+        .await
+        .unwrap();
+    assert!(app.archive_ledger_account(&book, &funded.id).await.is_err());
+    app.archive_ledger_account(&book, &empty).await.unwrap();
+    let purchase = app
+        .record_purchase(PurchaseDraft {
+            title: "Товар".into(),
+            acquired_on: "2026-03-13".into(),
+            amount_minor: 12_000,
+            currency_code: Some("RUB".into()),
+        })
+        .await
+        .unwrap();
+    let seller = app.register_counterparty("Продавец").await.unwrap();
+    let obligation = app
+        .register_obligation(ObligationDraft {
+            purchase_id: Some(purchase.id.clone()),
+            counterparty_id: seller,
+            direction: ObligationDirection::Payable,
+            currency_code: "RUB".into(),
+            amount_minor: 12_000,
+        })
+        .await
+        .unwrap();
+    app.archive_purchase(&purchase.id, purchase.revision)
+        .await
+        .unwrap();
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    let accounts = reopened.get_ledger_accounts(&book, false).await.unwrap();
+    assert!(accounts.iter().all(|account| account.id != empty));
+    let accounts = reopened.get_ledger_accounts(&book, true).await.unwrap();
+    assert!(
+        accounts
+            .iter()
+            .any(|account| account.id == empty && account.archived_at.is_some())
+    );
+    assert_eq!(reopened.get_purchase_history().await.unwrap().len(), 0);
+    assert_eq!(
+        reopened.get_archived_purchases().await.unwrap()[0].id,
+        purchase.id
+    );
+    let linked = reopened
+        .get_obligation(&obligation.id)
+        .await
+        .unwrap()
+        .purchase_id
+        .unwrap();
+    assert_eq!(
+        reopened.get_purchase(&linked).await.unwrap().id,
+        purchase.id
+    );
+    assert_eq!(
+        reopened
+            .account_balance(&funded.id, "2026-03-31")
+            .await
+            .unwrap(),
+        12_000
+    );
+}

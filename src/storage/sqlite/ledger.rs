@@ -9,7 +9,7 @@ use sqlx::SqliteConnection;
 use std::collections::BTreeMap;
 
 const ACCOUNT: &str = "SELECT id, book_id, name, account_type, accounting_start_date,
-    opening_transaction_id FROM ledger_accounts WHERE id = ?";
+    opening_transaction_id, archived_at FROM ledger_accounts WHERE id = ?";
 
 impl SqliteStore {
     pub(crate) async fn insert_book(&self, name: &str) -> Result<BookView> {
@@ -56,6 +56,38 @@ impl SqliteStore {
         let account = sqlx::query_as(ACCOUNT).bind(id).fetch_one(&mut *tx).await?;
         tx.commit().await?;
         Ok(account)
+    }
+
+    pub(crate) async fn ledger_accounts(
+        &self,
+        book: &str,
+        include_archived: bool,
+    ) -> Result<Vec<AccountView>> {
+        let mut tx = self.pool.begin().await?;
+        check_book(&mut tx, book).await?;
+        let accounts = sqlx::query_as(
+            "SELECT id, book_id, name, account_type, accounting_start_date, opening_transaction_id, archived_at
+             FROM ledger_accounts WHERE book_id = ? AND (? OR archived_at IS NULL) ORDER BY name, id",
+        ).bind(book).bind(include_archived).fetch_all(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(accounts)
+    }
+
+    pub(crate) async fn archive_ledger_account(&self, book: &str, account: &str) -> Result<()> {
+        let updated = sqlx::query(
+            "UPDATE ledger_accounts AS a SET archived_at = COALESCE(archived_at, ?)
+             WHERE a.book_id = ? AND a.id = ? AND a.account_role IS NULL
+               AND NOT EXISTS (SELECT 1 FROM bank_account_mappings m
+                               WHERE m.book_id = a.book_id AND m.ledger_account_id = a.id)
+               AND (SELECT COALESCE(SUM(CASE p.side WHEN 'debit' THEN p.amount_minor ELSE -p.amount_minor END), 0)
+                    FROM postings p WHERE p.account_id = a.id) = 0",
+        ).bind(timestamp()).bind(book).bind(account).execute(&self.pool).await?;
+        if updated.rows_affected() != 1 {
+            return Err(Error::Invalid(
+                "Счёт отсутствует либо имеет остаток, сопоставление или системную роль",
+            ));
+        }
+        Ok(())
     }
 
     pub(crate) async fn close_accounting_period(

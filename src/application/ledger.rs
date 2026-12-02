@@ -30,6 +30,7 @@ pub struct AccountView {
     pub account_type: AccountType,
     pub accounting_start_date: Option<String>,
     pub opening_transaction_id: Option<String>,
+    pub archived_at: Option<i64>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -104,6 +105,26 @@ impl Application {
         }
         check_date(&draft.starts_on)?;
         self.store.configure_account(draft).await
+    }
+
+    /// Lists the selected book's accounts, optionally including archived accounts.
+    ///
+    /// # Errors
+    /// Returns an error when the book is absent or storage cannot be read.
+    pub async fn get_ledger_accounts(
+        &self,
+        book: &str,
+        include_archived: bool,
+    ) -> Result<Vec<AccountView>> {
+        self.store.ledger_accounts(book, include_archived).await
+    }
+
+    /// Archives a zero-balance account without an active bank mapping.
+    ///
+    /// # Errors
+    /// Returns an error if the account is in use, is protected or cannot be written.
+    pub async fn archive_ledger_account(&self, book: &str, account: &str) -> Result<()> {
+        self.store.archive_ledger_account(book, account).await
     }
 
     /// Closes an inclusive accounting period in the book.
