@@ -213,16 +213,7 @@ pub(super) async fn post_bank_entry(
     } else {
         PostingSide::Credit
     };
-    let unallocated = sqlx::query_scalar(
-        "INSERT INTO ledger_accounts(id, book_id, name, account_type, account_role)
-         VALUES (?, ?, 'Неразнесённые операции', 'asset', 'unallocated')
-         ON CONFLICT(book_id, account_role) DO UPDATE SET account_role = excluded.account_role
-         RETURNING id",
-    )
-    .bind(new_id())
-    .bind(book)
-    .fetch_one(&mut *db)
-    .await?;
+    let unallocated = clearing_account(db, book).await?;
     let id = post_transaction(
         db,
         book,
@@ -248,6 +239,19 @@ pub(super) async fn post_bank_entry(
     .await?;
     link_bank_entry(db, book, entry, &movement.currency_code, &id).await?;
     Ok(id)
+}
+
+pub(super) async fn clearing_account(db: &mut SqliteConnection, book: &str) -> Result<String> {
+    Ok(sqlx::query_scalar(
+        "INSERT INTO ledger_accounts(id, book_id, name, account_type, account_role)
+         VALUES (?, ?, 'Неразнесённые операции', 'asset', 'unallocated')
+         ON CONFLICT(book_id, account_role) DO UPDATE SET account_role = excluded.account_role
+         RETURNING id",
+    )
+    .bind(new_id())
+    .bind(book)
+    .fetch_one(db)
+    .await?)
 }
 
 pub(super) async fn link_bank_entry(

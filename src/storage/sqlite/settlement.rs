@@ -20,6 +20,8 @@ const PAYMENT: &str =
             p.amount_minor - COALESCE((
                 SELECT SUM(a.amount_minor) FROM settlement_allocations a
                 WHERE a.payment_id = p.id AND a.superseded_at IS NULL
+            ), 0) - COALESCE((
+                SELECT m.designated_minor FROM manual_payment_postings m WHERE m.payment_id = p.id
             ), 0) AS remaining_minor FROM payments p WHERE p.id = ?";
 
 impl SqliteStore {
@@ -75,6 +77,10 @@ impl SqliteStore {
             .bind(draft.amount_minor).fetch_one(&self.pool).await?)
     }
 
+    pub(crate) async fn payment(&self, id: &str) -> Result<PaymentView> {
+        read_payment(&self.pool, id).await
+    }
+
     pub(crate) async fn preview_settlement(
         &self,
         id: &str,
@@ -123,7 +129,18 @@ async fn read_obligation<'a>(
         .ok_or(Error::Invalid("Обязательство не найдено"))
 }
 
-fn check_revision(id: &str, expected: i64, current: i64) -> Result<()> {
+pub(super) async fn read_payment<'a>(
+    executor: impl SqliteExecutor<'a>,
+    id: &str,
+) -> Result<PaymentView> {
+    sqlx::query_as(PAYMENT)
+        .bind(id)
+        .fetch_optional(executor)
+        .await?
+        .ok_or(Error::Invalid("Платёж не найден"))
+}
+
+pub(super) fn check_revision(id: &str, expected: i64, current: i64) -> Result<()> {
     if expected != current {
         return Err(Error::RevisionConflict {
             entity_id: id.to_owned(),
@@ -139,11 +156,7 @@ async fn repayment_preview(
     id: &str,
     draft: &SettlementDraft,
 ) -> Result<SettlementPreview> {
-    let payment: PaymentView = sqlx::query_as(PAYMENT)
-        .bind(id)
-        .fetch_optional(&mut *db)
-        .await?
-        .ok_or(Error::Invalid("Платёж не найден"))?;
+    let payment = read_payment(&mut *db, id).await?;
     check_revision(id, draft.payment_revision, payment.revision)?;
     let mut remaining = payment.remaining_minor;
     let mut obligations = Vec::with_capacity(draft.parts.len());

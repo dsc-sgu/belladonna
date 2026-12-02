@@ -13,6 +13,7 @@ mod evidence;
 mod expenses;
 mod fns;
 mod ledger;
+mod manual_payments;
 mod merge;
 mod own_transfers;
 mod purchases;

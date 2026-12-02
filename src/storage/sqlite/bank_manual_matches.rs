@@ -136,6 +136,17 @@ async fn correct_manual_payment(
             "Выписка или ручная оплата уже отражена другим движением",
         ));
     }
+    let economic_payment: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM manual_payment_postings WHERE transaction_id = ?)",
+    )
+    .bind(&payment.manual_transaction_id)
+    .fetch_one(&mut *db)
+    .await?;
+    if economic_payment {
+        return Err(Error::Invalid(
+            "Сначала согласуйте сумму зарегистрированного платежа и его назначений",
+        ));
+    }
     let old_amount = payment.manual_signed_minor.abs();
     let new_amount = payment
         .statement_signed_minor

@@ -100,3 +100,142 @@ async fn expense_report_reads_postings_and_rejected_transactions_leave_no_trace(
         .unwrap();
     assert_eq!(april.total_minor, 0);
 }
+
+#[tokio::test]
+async fn manual_payment_requires_its_funding_and_reserves_the_designated_amount() {
+    use belladonna::application::{
+        BankAllocationPart, ManualPaymentPostingDraft, PaymentDirection, PaymentDraft,
+        PaymentFunding,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let book = app.create_book("Дом").await.unwrap();
+    let account = |name: &str, account_type| AccountDraft {
+        book_id: book.id.clone(),
+        name: name.into(),
+        account_type,
+        starts_on: "2026-03-01".into(),
+        opening_minor: None,
+    };
+    let cash = app
+        .configure_account(account("Наличные", AccountType::Asset))
+        .await
+        .unwrap();
+    let expense = app
+        .configure_account(account("Расходы", AccountType::Expense))
+        .await
+        .unwrap();
+    let payment = app
+        .register_payment(PaymentDraft {
+            paid_on: "2026-03-11".into(),
+            direction: PaymentDirection::Outgoing,
+            currency_code: "RUB".into(),
+            amount_minor: 50_000,
+        })
+        .await
+        .unwrap();
+    let mut draft = ManualPaymentPostingDraft {
+        command_id: "manual-cash".into(),
+        expected_revision: payment.revision,
+        money_account_id: cash.id.clone(),
+        parts: vec![BankAllocationPart {
+            account_id: expense.id.clone(),
+            amount_minor: 40_000,
+        }],
+    };
+    assert!(
+        app.post_manual_payment(&book.id, &payment.id, &draft)
+            .await
+            .is_err()
+    );
+    let revision = app
+        .set_payment_funding(&payment.id, payment.revision, &PaymentFunding::Cash)
+        .await
+        .unwrap();
+    draft.expected_revision = revision;
+    draft.money_account_id.clone_from(&expense.id);
+    assert!(
+        app.post_manual_payment(&book.id, &payment.id, &draft)
+            .await
+            .is_err()
+    );
+    draft.money_account_id.clone_from(&cash.id);
+    let id = app
+        .post_manual_payment(&book.id, &payment.id, &draft)
+        .await
+        .unwrap();
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    assert_eq!(
+        reopened
+            .post_manual_payment(&book.id, &payment.id, &draft)
+            .await
+            .unwrap(),
+        id
+    );
+    assert_eq!(
+        reopened
+            .account_balance(&cash.id, "2026-03-11")
+            .await
+            .unwrap(),
+        -50_000
+    );
+    assert_eq!(
+        reopened
+            .account_balance(&expense.id, "2026-03-11")
+            .await
+            .unwrap(),
+        40_000
+    );
+    assert_eq!(
+        reopened
+            .get_payment(&payment.id)
+            .await
+            .unwrap()
+            .remaining_minor,
+        10_000
+    );
+    assert_eq!(
+        reopened.get_payment_funding(&payment.id).await.unwrap(),
+        Some(PaymentFunding::Cash)
+    );
+    assert_eq!(reopened.book_journal(&book.id).await.unwrap().len(), 1);
+    assert_manual_payment_limit(&reopened, &payment.id).await;
+}
+
+async fn assert_manual_payment_limit(app: &Application, id: &str) {
+    use belladonna::application::{
+        ObligationDirection, ObligationDraft, RepaymentPart, SettlementDraft,
+    };
+
+    let counterparty = app.register_counterparty("Поставщик").await.unwrap();
+    let obligation = app
+        .register_obligation(ObligationDraft {
+            purchase_id: None,
+            counterparty_id: counterparty,
+            direction: ObligationDirection::Payable,
+            currency_code: "RUB".into(),
+            amount_minor: 50_000,
+        })
+        .await
+        .unwrap();
+    let payment = app.get_payment(id).await.unwrap();
+    let draft = SettlementDraft {
+        command_id: "one-kopeck-too-many".into(),
+        payment_revision: payment.revision,
+        parts: vec![RepaymentPart {
+            obligation_id: obligation.id,
+            obligation_revision: obligation.revision,
+            currency_code: Some("RUB".into()),
+            amount_minor: 10_001,
+        }],
+    };
+    assert!(matches!(
+        app.confirm_settlement(id, draft).await,
+        Err(belladonna::Error::AllocationLimit {
+            available_minor: 10_000,
+            requested_minor: 10_001,
+            ..
+        })
+    ));
+}
