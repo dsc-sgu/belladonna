@@ -14,6 +14,7 @@ mod expenses;
 mod fns;
 mod ledger;
 mod merge;
+mod own_transfers;
 mod purchases;
 mod reminders;
 mod settlement;

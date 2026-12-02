@@ -893,3 +893,131 @@ async fn import_additional_entry(
         .unwrap()
         .id
 }
+
+#[tokio::test]
+async fn own_transfer_carries_principal_until_the_other_statement_arrives() {
+    use belladonna::application::{BankAllocationPart, OwnTransferDraft};
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let path = write_statement(dir.path(), "20260327", "-310.00");
+    let source = app.add_ofx_connection("Выписка", &path).await.unwrap();
+    app.set_selected_connections(&[source]).await.unwrap();
+    app.sync_run().await.unwrap();
+    let outgoing = app.list_bank_entries().await.unwrap().pop().unwrap();
+
+    let book = app.create_book("Дом").await.unwrap().id;
+    let from = ledger_account(&app, &book, "Банк 1", AccountType::Asset).await;
+    let to = ledger_account(&app, &book, "Банк 2", AccountType::Asset).await;
+    let expense = ledger_account(&app, &book, "Комиссия", AccountType::Expense).await;
+    app.map_bank_account(&book, &outgoing.bank_account_id, &from)
+        .await
+        .unwrap();
+    assert_eq!(app.account_balance(&from, "2026-03-27").await.unwrap(), 0);
+
+    let mut draft = OwnTransferDraft {
+        command_id: "outgoing".into(),
+        incoming_entry_id: None,
+        principal_minor: 30_000,
+        fee: Some(BankAllocationPart {
+            account_id: expense.clone(),
+            amount_minor: 1_000,
+        }),
+    };
+    let first = app
+        .confirm_own_transfer(&book, &outgoing.id, &draft)
+        .await
+        .unwrap();
+    assert!(first.incoming_transaction_id.is_none());
+    assert_eq!(
+        app.account_balance(&first.transit_account_id, "2026-03-28")
+            .await
+            .unwrap(),
+        30_000
+    );
+    assert_eq!(
+        app.account_balance(&from, "2026-03-28").await.unwrap(),
+        -31_000
+    );
+    let additional = allocation_draft("double-use", 0, &[(&expense, 1)]);
+    assert!(
+        app.confirm_bank_allocation(&book, &outgoing.id, &additional)
+            .await
+            .is_err()
+    );
+
+    let incoming =
+        add_transfer_credit(&app, dir.path(), &book, &to, &outgoing.bank_account_id).await;
+    let period = app
+        .close_accounting_period(&book, "2026-03-30", "2026-03-30")
+        .await
+        .unwrap();
+    draft.command_id = "incoming".into();
+    draft.incoming_entry_id = Some(incoming);
+    assert!(
+        matches!(app.confirm_own_transfer(&book, &outgoing.id, &draft).await,
+        Err(belladonna::Error::ClosedPeriods(ids)) if ids == vec![period.clone()])
+    );
+    assert_eq!(app.account_balance(&to, "2026-03-30").await.unwrap(), 0);
+    app.reopen_accounting_period(&book, &period).await.unwrap();
+
+    let completed = app
+        .confirm_own_transfer(&book, &outgoing.id, &draft)
+        .await
+        .unwrap();
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    assert_eq!(
+        reopened
+            .confirm_own_transfer(&book, &outgoing.id, &draft)
+            .await
+            .unwrap(),
+        completed
+    );
+    assert_eq!(
+        completed.outgoing_transaction_id,
+        first.outgoing_transaction_id
+    );
+    assert!(completed.incoming_transaction_id.is_some());
+    assert_transfer_balances(&reopened, &book, &to, &first.transit_account_id).await;
+}
+
+async fn assert_transfer_balances(app: &Application, book: &str, to: &str, transit: &str) {
+    assert_eq!(
+        app.account_balance(transit, "2026-03-29").await.unwrap(),
+        30_000
+    );
+    assert_eq!(app.account_balance(transit, "2026-03-30").await.unwrap(), 0);
+    assert_eq!(app.account_balance(to, "2026-03-30").await.unwrap(), 30_000);
+    assert_eq!(
+        app.get_book_expense_report(book, "2026-03-01", "2026-03-31")
+            .await
+            .unwrap()
+            .total_minor,
+        1_000
+    );
+}
+
+async fn add_transfer_credit(
+    app: &Application,
+    dir: &std::path::Path,
+    book: &str,
+    account: &str,
+    previous_bank: &str,
+) -> String {
+    let path = write_statement(dir, "20260330", "300.00");
+    let text = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("<ACCTID>42", "<ACCTID>43");
+    std::fs::write(&path, text).unwrap();
+    app.sync_run().await.unwrap();
+    let incoming = app
+        .list_bank_entries()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.bank_account_id != previous_bank)
+        .unwrap();
+    app.map_bank_account(book, &incoming.bank_account_id, account)
+        .await
+        .unwrap();
+    incoming.id
+}

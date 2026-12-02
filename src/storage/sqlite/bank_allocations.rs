@@ -1,6 +1,6 @@
 use super::{
     SqliteStore,
-    bank::{PostedBankEntry, posted_bank_entry},
+    bank::{PostedBankEntry, other_bank_entry_uses, posted_bank_entry},
     bank_refunds::check_refunded_basis,
     ledger::{closed_period_ids, post_transaction},
     timestamp,
@@ -93,8 +93,10 @@ async fn apply_bank_allocation(
     }
     check_refunded_basis(db, book, entry, &draft.parts).await?;
     let previous = allocation_parts(db, book, entry, revision).await?;
+    let consumed = other_bank_entry_uses(db, book, entry, "allocation").await?;
+    let available = -payment.signed_amount_minor - consumed;
     let (postings, remaining) =
-        allocation_delta(db, book, &payment, previous, &draft.parts).await?;
+        allocation_delta(db, book, &payment, previous, &draft.parts, available).await?;
     let transaction_id = if postings.is_empty() {
         None
     } else {
@@ -171,13 +173,13 @@ async fn allocation_delta(
     payment: &PostedBankEntry,
     previous: Vec<BankAllocationPart>,
     parts: &[BankAllocationPart],
+    available: i64,
 ) -> Result<(Vec<PostingDraft>, i64)> {
     let previous_total: i64 = previous.iter().map(|part| part.amount_minor).sum();
     let mut changes: BTreeMap<String, i64> = previous
         .into_iter()
         .map(|part| (part.account_id, -part.amount_minor))
         .collect();
-    let available = -payment.signed_amount_minor;
     let mut remaining = available;
     for part in parts {
         check_allocation_account(db, book, payment, &part.account_id).await?;

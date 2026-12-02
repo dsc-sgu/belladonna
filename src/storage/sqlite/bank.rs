@@ -103,6 +103,8 @@ impl SqliteStore {
                  p.transaction_id = ?2 OR l.bank_entry_id IN (
                      SELECT bank_entry_id FROM bank_allocations WHERE transaction_id = ?2
                      UNION ALL SELECT bank_entry_id FROM bank_refunds WHERE transaction_id = ?2
+                     UNION ALL SELECT outgoing_entry_id FROM own_transfers WHERE outgoing_transaction_id = ?2
+                     UNION ALL SELECT incoming_entry_id FROM own_transfers WHERE incoming_transaction_id = ?2
                  )
              ) ORDER BY p.line_no",
         )
@@ -378,4 +380,21 @@ pub(super) async fn posted_bank_entry(
          WHERE l.book_id = ? AND e.id = ?",
     ).bind(book).bind(entry).fetch_optional(db).await?
         .ok_or(Error::Invalid("Строка выписки не проведена через счёт неразнесённых операций"))
+}
+
+pub(super) async fn other_bank_entry_uses(
+    db: &mut SqliteConnection,
+    book: &str,
+    entry: &str,
+    use_kind: &str,
+) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(SUM(amount_minor), 0) FROM bank_entry_amount_uses
+         WHERE book_id = ? AND bank_entry_id = ? AND use_kind <> ?",
+    )
+    .bind(book)
+    .bind(entry)
+    .bind(use_kind)
+    .fetch_one(db)
+    .await?)
 }

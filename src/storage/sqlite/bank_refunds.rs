@@ -1,5 +1,7 @@
 use super::{
-    SqliteStore, bank::posted_bank_entry, command_outcomes::CommandOutcome,
+    SqliteStore,
+    bank::{other_bank_entry_uses, posted_bank_entry},
+    command_outcomes::CommandOutcome,
     ledger::post_transaction,
 };
 use crate::application::{BankAllocationPart, BankRefundDraft, PostingDraft, PostingSide};
@@ -59,7 +61,9 @@ async fn apply_refund(
             ));
         }
     }
-    let mut remaining = movement.signed_amount_minor;
+    let consumed = other_bank_entry_uses(db, book, credit, "refund").await?;
+    let available = movement.signed_amount_minor - consumed;
+    let mut remaining = available;
     let mut postings = Vec::with_capacity(draft.parts.len() + 1);
     for part in &draft.parts {
         check_refund_part(db, book, draft.original_bank_entry_id.as_deref(), part).await?;
@@ -76,7 +80,7 @@ async fn apply_refund(
     postings.push(PostingDraft {
         account_id: movement.clearing_account_id,
         side: PostingSide::Debit,
-        amount_minor: movement.signed_amount_minor - remaining,
+        amount_minor: available - remaining,
     });
     let id = post_transaction(
         db,
