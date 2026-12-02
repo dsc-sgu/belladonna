@@ -409,6 +409,10 @@ async fn save_connection(
             app.add_json(name, required(input, "output")?.as_ref())
                 .await?
         }
+        "ofx" => {
+            app.add_ofx_connection(name, required(input, "output")?.as_ref())
+                .await?
+        }
         _ => return Err(Error::Invalid("Выберите провайдера")),
     };
     Ok(json!({"connection_id":id}))

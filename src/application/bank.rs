@@ -78,11 +78,8 @@ impl Application {
         if name.is_empty() {
             return Err(Error::Invalid("Укажите название подключения"));
         }
-        let path = std::path::absolute(path)?;
-        let path = path
-            .to_str()
-            .ok_or(Error::Invalid("Путь к файлу должен быть в UTF-8"))?;
-        self.store.insert_ofx_connection(name, path).await
+        let path = normalize_ofx_path(path)?;
+        self.store.insert_ofx_connection(name, &path).await
     }
 
     /// Lists saved normalized bank entries.
@@ -206,4 +203,14 @@ impl Application {
         }
         self.store.save_ofx(&source.id, &text, batch).await
     }
+}
+
+pub(super) fn normalize_ofx_path(path: &Path) -> Result<String> {
+    if path.as_os_str().is_empty() {
+        return Err(Error::Invalid("Выберите файл выписки OFX"));
+    }
+    std::path::absolute(path)?
+        .into_os_string()
+        .into_string()
+        .map_err(|_| Error::Invalid("Путь к файлу должен быть в UTF-8"))
 }

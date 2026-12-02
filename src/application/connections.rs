@@ -143,6 +143,12 @@ impl Application {
                 can_write: true,
             },
             ProviderDescription {
+                key: "ofx",
+                name: "Банковская выписка OFX",
+                can_read: true,
+                can_write: false,
+            },
+            ProviderDescription {
                 key: "json",
                 name: "JSON",
                 can_read: false,
@@ -197,6 +203,12 @@ impl Application {
                         .to_str()
                         .ok_or(Error::Invalid("Путь к файлу должен быть в UTF-8"))?
                         .into();
+                }
+            }
+            "ofx" => {
+                if let Some(input) = output {
+                    settings["ofx_path"] =
+                        super::bank::normalize_ofx_path(std::path::Path::new(input))?.into();
                 }
             }
             _ => return Err(Error::Invalid("Выберите локальный провайдер")),

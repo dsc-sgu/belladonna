@@ -103,6 +103,22 @@ Item {
             compare(application.savedConnection.mappings[0].fields[0].conversion, "rubles")
         }
 
+        function test_wizardOffersLedgerMappingsAndOfx() {
+            verify(!!wizard.labels.ledger_account)
+            verify(wizard.localFields.posting.includes("transaction_id"))
+            verify(wizard.localFields.posting.includes("account_id"))
+            wizard.openFor(null)
+            wizard.provider = "ofx"
+            wizard.next()
+            const input = findChild(wizard, "connectionFile")
+            verify(input.visible)
+            input.text = "/tmp/fixture.ofx"
+            wizard.next()
+            tryCompare(wizard, "visible", false)
+            compare(application.savedConnection.provider, "ofx")
+            compare(application.savedConnection.output, "/tmp/fixture.ofx")
+        }
+
         function test_fnsCanSaveAnOptionalToken() {
             wizard.openFor(null)
             wizard.next()

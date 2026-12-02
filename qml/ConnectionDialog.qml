@@ -22,12 +22,17 @@ ModalDialog {
     property bool writing: true
     readonly property var labels: ({
         receipt: qsTr("Чек"), expense: qsTr("Трата"), store: qsTr("Магазин"),
-        counterparty: qsTr("Контрагент"), expense_category: qsTr("Категория трат")
+        counterparty: qsTr("Контрагент"), expense_category: qsTr("Категория трат"),
+        ledger_account: qsTr("Счёт книги"), ledger_transaction: qsTr("Транзакция книги"),
+        posting: qsTr("Проводка")
     })
     readonly property var localFields: ({
         receipt: ["reported_total_cents", "item_total_cents", "occurred_at", "fiscal_operation", "fiscal_drive_number", "fiscal_document_number", "fiscal_sign", "store_id"],
         expense: ["title", "amount_cents", "expense_date", "note", "receipt_id", "store_id", "category_id", "counterparty_id", "billing_from", "billing_to"],
-        store: ["name", "address"], counterparty: ["name"], expense_category: ["name"]
+        store: ["name", "address"], counterparty: ["name"], expense_category: ["name"],
+        ledger_account: ["name", "account_type", "currency_code", "accounting_start_date", "archived_at"],
+        ledger_transaction: ["description", "accounting_date", "currency_code"],
+        posting: ["transaction_id", "account_id", "side", "amount_minor", "currency_code"]
     })
     readonly property var fieldLabels: ({
         reported_total_cents: qsTr("Итог ФНС"), item_total_cents: qsTr("Сумма позиций"),
@@ -37,7 +42,12 @@ ModalDialog {
         expense_date: qsTr("Дата"), note: qsTr("Заметка"), receipt_id: qsTr("Чек"),
         store_id: qsTr("Магазин"), category_id: qsTr("Категория"), counterparty_id: qsTr("Контрагент"),
         billing_from: qsTr("Начало расчётного периода"), billing_to: qsTr("Конец расчётного периода"),
-        name: qsTr("Название"), address: qsTr("Адрес")
+        name: qsTr("Название"), address: qsTr("Адрес"),
+        account_type: qsTr("Вид счёта"), currency_code: qsTr("Валюта"),
+        accounting_start_date: qsTr("Начало учёта"), archived_at: qsTr("Дата архивации"),
+        description: qsTr("Описание"), accounting_date: qsTr("Учётная дата"),
+        transaction_id: qsTr("Транзакция"), account_id: qsTr("Счёт"),
+        side: qsTr("Дебет или кредит"), amount_minor: qsTr("Сумма проводки")
     })
     width: Math.min(720, parent.width - 30)
     height: Math.min(610, parent.height - 30)
@@ -80,7 +90,8 @@ ModalDialog {
     function next() {
         if (step === 0) {
             if (!nameField.text)
-                nameField.text = provider === "fns" ? qsTr("Мои чеки онлайн") : provider === "json" ? "JSON" : "Anytype"
+                nameField.text = ({fns:qsTr("Мои чеки онлайн"), json:"JSON",
+                    anytype:"Anytype", ofx:qsTr("Банковская выписка")})[provider]
             step = 1
         } else if (step === 1 && provider === "anytype") {
             request("spaces", {})
@@ -148,7 +159,7 @@ ModalDialog {
                 wizard.reading = data.read
                 wizard.writing = data.write
                 phone.text = data.settings.phone || ""
-                path.text = data.settings.output || ""
+                path.text = data.settings.output || data.settings.ofx_path || ""
                 api.text = data.settings.base_url || api.text
                 wizard.spaceId = data.settings.space_id || ""
                 wizard.mappings = data.settings.mappings || []
@@ -174,9 +185,9 @@ ModalDialog {
 
     FileDialog {
         id: chooseFile
-        fileMode: FileDialog.SaveFile
-        nameFilters: [qsTr("Файлы JSON (*.json)")]
-        defaultSuffix: "json"
+        fileMode: wizard.provider === "ofx" ? FileDialog.OpenFile : FileDialog.SaveFile
+        nameFilters: wizard.provider === "ofx" ? [qsTr("Выписки OFX (*.ofx *.OFX)")] : [qsTr("Файлы JSON (*.json)")]
+        defaultSuffix: wizard.provider === "ofx" ? "" : "json"
         onAccepted: {
             const file = selectedFile.toString()
             const decoded = decodeURIComponent(file.replace(/^file:\/\//, ""))
@@ -195,7 +206,8 @@ ModalDialog {
                     visible: wizard.step === 0
                     textRole: "name"
                     valueRole: "key"
-                    model: [{key:"fns",name:qsTr("Мои чеки онлайн")},{key:"anytype",name:"Anytype"},{key:"json",name:"JSON"}]
+                    model: [{key:"fns",name:qsTr("Мои чеки онлайн")}, {key:"anytype",name:"Anytype"},
+                        {key:"json",name:"JSON"}, {key:"ofx",name:qsTr("Банковская выписка OFX")}]
                     currentIndex: model.findIndex(row => row.key === wizard.provider)
                     onActivated: {
                         token.clear()
@@ -211,8 +223,13 @@ ModalDialog {
                     Layout.fillWidth: true
                 }
                 RowLayout {
-                    visible: wizard.step === 1 && wizard.provider === "json"
-                    TextField { id: path; placeholderText: qsTr("Файл выгрузки"); Layout.fillWidth: true }
+                    visible: wizard.step === 1 && (wizard.provider === "json" || wizard.provider === "ofx")
+                    TextField {
+                        id: path
+                        objectName: "connectionFile"
+                        placeholderText: wizard.provider === "ofx" ? qsTr("Файл выписки") : qsTr("Файл выгрузки")
+                        Layout.fillWidth: true
+                    }
                     Button { text: qsTr("Выбрать…"); onClicked: chooseFile.open() }
                 }
                 TextField {
@@ -277,7 +294,9 @@ ModalDialog {
                                 id: fieldRow
                                 required property string modelData
                                 readonly property var existing: typeFields.modelData.fields.find(field => field.local_field === modelData)
-                                readonly property bool fiscal: typeFields.modelData.local_type === "receipt" || modelData === "receipt_id"
+                                readonly property bool readOnlyLocally: kind === "receipt" || modelData === "receipt_id" ||
+                                    kind === "ledger_account" || kind === "posting" ||
+                                    (kind === "ledger_transaction" && modelData !== "description")
                                 readonly property string kind: typeFields.modelData.local_type
                                 function save(value, direction, conversion) {
                                     wizard.chooseField(kind, modelData, value, direction, conversion)
@@ -290,8 +309,12 @@ ModalDialog {
                                     model: {
                                         const fields = wizard.availableFields[typeFields.modelData.external_type] || []
                                         const result = [{key:"",name:qsTr("Без сопоставления")}]
-                                        for (const field of fields)
-                                            result.push({key:field.key, name:field.name + " · " + field.format})
+                                        const reference = fieldRow.kind === "posting" &&
+                                            (fieldRow.modelData === "account_id" || fieldRow.modelData === "transaction_id")
+                                        for (const field of fields) {
+                                            if (!reference || field.format === "objects")
+                                                result.push({key:field.key, name:field.name + " · " + field.format})
+                                        }
                                         if (fieldRow.existing && !result.some(row => row.key === fieldRow.existing.external_field))
                                             result.push({key:fieldRow.existing.external_field,name:qsTr("Поле недоступно · %1").arg(fieldRow.existing.external_field)})
                                         return result
@@ -308,9 +331,9 @@ ModalDialog {
                                         const modes = []
                                         if (wizard.writing)
                                             modes.push({key:"export",name:qsTr("Экспорт")})
-                                        if (wizard.reading && !fieldRow.fiscal)
+                                        if (wizard.reading && !fieldRow.readOnlyLocally)
                                             modes.push({key:"import",name:qsTr("Импорт")})
-                                        if (wizard.reading && wizard.writing && !fieldRow.fiscal)
+                                        if (wizard.reading && wizard.writing && !fieldRow.readOnlyLocally)
                                             modes.push({key:"both",name:qsTr("В обе стороны")})
                                         return modes
                                     }
@@ -319,7 +342,7 @@ ModalDialog {
                                 }
                                 CheckBox {
                                     id: conversion
-                                    visible: /_cents$/.test(fieldRow.modelData)
+                                    visible: /_(cents|minor)$/.test(fieldRow.modelData)
                                     enabled: !!external.currentValue
                                     text: qsTr("₽")
                                     checked: !!fieldRow.existing && fieldRow.existing.conversion === "rubles"
