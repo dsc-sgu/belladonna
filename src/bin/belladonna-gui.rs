@@ -1,3 +1,5 @@
+#[path = "desktop/advances.rs"]
+mod advances;
 #[path = "desktop/bank_accounting.rs"]
 mod bank_accounting;
 #[path = "desktop/bank_workflow.rs"]
@@ -323,6 +325,7 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
             manual_transactions::perform(app, action, input).await
         }
         _ if action.starts_with("ledger_") => ledger::perform(app, action, input).await,
+        _ if action.starts_with("economy_advance_") => advances::perform(app, action, input).await,
         _ if action.starts_with("economy_") => economy::perform(app, action, input).await,
         _ => connection_command(app, action, input).await,
     }

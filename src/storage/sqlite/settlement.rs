@@ -1,7 +1,7 @@
 use super::{SqliteStore, new_id, timestamp};
 use crate::application::{
-    ObligationDraft, ObligationView, PaymentDraft, PaymentView, SettlementDraft, SettlementOutcome,
-    SettlementPreview,
+    CounterpartyView, ObligationDraft, ObligationView, PaymentDraft, PaymentView, SettlementDraft,
+    SettlementOutcome, SettlementPreview,
 };
 use crate::domain::economy::available_after;
 use crate::{Error, Result};
@@ -44,6 +44,15 @@ impl SqliteStore {
             .await?;
         tx.commit().await?;
         Ok(id)
+    }
+
+    pub(crate) async fn settlement_counterparties(&self) -> Result<Vec<CounterpartyView>> {
+        Ok(sqlx::query_as(
+            "SELECT c.id, c.name FROM counterparties c JOIN entities e ON e.id = c.id
+             WHERE e.archived_at IS NULL ORDER BY c.name, c.id",
+        )
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     pub(crate) async fn insert_obligation(&self, draft: ObligationDraft) -> Result<ObligationView> {

@@ -81,6 +81,12 @@ pub struct SettlementPreview {
     pub obligations: Vec<ObligationView>,
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+pub struct CounterpartyView {
+    pub id: String,
+    pub name: String,
+}
+
 fn validate_amount(currency: &str, amount: i64) -> Result<()> {
     if currency.len() != 3 || !currency.bytes().all(|byte| byte.is_ascii_uppercase()) || amount <= 0
     {
@@ -102,6 +108,14 @@ impl Application {
             return Err(Error::Invalid("Укажите имя контрагента"));
         }
         self.store.insert_settlement_counterparty(name).await
+    }
+
+    /// Lists active counterparties.
+    ///
+    /// # Errors
+    /// Returns an error if storage cannot be read.
+    pub async fn get_counterparties(&self) -> Result<Vec<CounterpartyView>> {
+        self.store.settlement_counterparties().await
     }
 
     /// Records a payable or receivable without creating any postings.

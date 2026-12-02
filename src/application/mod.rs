@@ -46,8 +46,9 @@ pub use advances::{
     AdvanceApplicationDraft, AdvanceOutcome, AdvanceRefundDraft, AdvanceReserveDraft, AdvanceView,
 };
 pub use settlement::{
-    ObligationDirection, ObligationDraft, ObligationView, PaymentDirection, PaymentDraft,
-    PaymentView, RepaymentPart, SettlementDraft, SettlementOutcome, SettlementPreview,
+    CounterpartyView, ObligationDirection, ObligationDraft, ObligationView, PaymentDirection,
+    PaymentDraft, PaymentView, RepaymentPart, SettlementDraft, SettlementOutcome,
+    SettlementPreview,
 };
 pub use settlement_recognition::{
     SettlementBookOutcome, SettlementBookPreview, SettlementRecognitionDraft,

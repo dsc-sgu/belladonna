@@ -137,6 +137,7 @@ Item {
                 Layout.fillWidth: true
                 TabButton { text: qsTr("Покупки") }
                 TabButton { text: qsTr("Погашение") }
+                TabButton { text: qsTr("Авансы") }
             }
             Button { text: qsTr("Обновить"); enabled: !page.pending; onClicked: page.reload() }
         }
@@ -284,6 +285,8 @@ Item {
                 }
                 Item { Layout.fillHeight: true }
             }
+            AdvancePanel { desktop: page.desktop }
+
         }
 
         Label { visible: text.length > 0; text: page.notice; wrapMode: Text.Wrap; Layout.fillWidth: true }

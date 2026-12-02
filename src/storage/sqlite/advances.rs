@@ -11,7 +11,22 @@ use crate::application::{
 use crate::{Error, Result};
 use sqlx::{SqliteConnection, SqliteExecutor};
 
+const ADVANCE: &str = "SELECT a.id, a.payment_id, a.counterparty_id, p.direction, p.paid_on,
+                a.currency_code, a.amount_minor, a.revision,
+                a.amount_minor - COALESCE((
+                    SELECT SUM(u.amount_minor) FROM advance_uses u WHERE u.advance_id = a.id
+                ), 0) AS remaining_minor
+         FROM payment_advances a JOIN payments p ON p.id = a.payment_id WHERE (?1 IS NULL OR a.id = ?1)
+         ORDER BY p.paid_on DESC, a.id";
+
 impl SqliteStore {
+    pub(crate) async fn advances(&self) -> Result<Vec<AdvanceView>> {
+        Ok(sqlx::query_as(ADVANCE)
+            .bind(Option::<&str>::None)
+            .fetch_all(&self.pool)
+            .await?)
+    }
+
     pub(crate) async fn advance(&self, id: &str) -> Result<AdvanceView> {
         read_advance(&self.pool, id).await
     }
@@ -156,18 +171,11 @@ impl SqliteStore {
 }
 
 async fn read_advance<'a>(db: impl SqliteExecutor<'a>, id: &str) -> Result<AdvanceView> {
-    sqlx::query_as(
-        "SELECT a.id, a.payment_id, a.counterparty_id, p.direction, p.paid_on,
-                a.currency_code, a.amount_minor, a.revision,
-                a.amount_minor - COALESCE((
-                    SELECT SUM(u.amount_minor) FROM advance_uses u WHERE u.advance_id = a.id
-                ), 0) AS remaining_minor
-         FROM payment_advances a JOIN payments p ON p.id = a.payment_id WHERE a.id = ?",
-    )
-    .bind(id)
-    .fetch_optional(db)
-    .await?
-    .ok_or(Error::Invalid("Аванс не найден"))
+    sqlx::query_as(ADVANCE)
+        .bind(id)
+        .fetch_optional(db)
+        .await?
+        .ok_or(Error::Invalid("Аванс не найден"))
 }
 
 fn check_payment(payment: &PaymentView, revision: i64, amount: i64) -> Result<()> {

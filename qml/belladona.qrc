@@ -9,6 +9,7 @@
     <file>ConnectionDialog.qml</file>
     <file>ExpensesPage.qml</file>
     <file>EconomyPage.qml</file>
+    <file>AdvancePanel.qml</file>
     <file>LedgerPage.qml</file>
     <file>LedgerBankDialog.qml</file>
     <file>BankAccountingForm.qml</file>

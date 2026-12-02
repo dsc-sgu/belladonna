@@ -53,6 +53,14 @@ pub struct AdvanceOutcome {
 }
 
 impl Application {
+    /// Lists reserved advances and their current balances.
+    ///
+    /// # Errors
+    /// Returns an error if storage cannot be read.
+    pub async fn get_advances(&self) -> Result<Vec<AdvanceView>> {
+        self.store.advances().await
+    }
+
     /// Returns the advance and its unused balance.
     ///
     /// # Errors
