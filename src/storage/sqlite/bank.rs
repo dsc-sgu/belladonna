@@ -106,13 +106,15 @@ impl SqliteStore {
         let sources = sqlx::query_as(
             "SELECT l.posting_id, l.reconciled_at, e.id, e.bank_account_id, e.external_key,
                     e.accounting_date, e.currency_code, e.signed_amount_minor, e.counterparty_name, e.mcc, e.bank_category, c.bank_card_id, c.card_origin,
-                    d.manual_transaction_id AS original_manual_transaction_id
+                    d.manual_transaction_id AS original_manual_transaction_id,
+                    r.refund_document_id, r.original_purchase_id
              FROM postings p
              JOIN bank_posting_links l ON l.posting_id = p.id
              JOIN bank_entries e ON e.id = l.bank_entry_id
              LEFT JOIN bank_entry_card_links c ON c.bank_entry_id = e.id
              LEFT JOIN bank_manual_match_decisions d ON d.corrected_transaction_id = p.transaction_id
-             WHERE p.book_id = ? AND (
+             LEFT JOIN bank_refunds r ON r.transaction_id = ?2 AND r.book_id = l.book_id AND r.bank_entry_id = e.id
+             WHERE p.book_id = ?1 AND (
                  p.transaction_id = ?2 OR l.bank_entry_id IN (
                      SELECT bank_entry_id FROM bank_allocations WHERE transaction_id = ?2
                      UNION ALL SELECT bank_entry_id FROM bank_refunds WHERE transaction_id = ?2

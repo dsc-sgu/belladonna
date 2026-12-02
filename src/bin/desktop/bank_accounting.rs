@@ -25,6 +25,8 @@ pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> R
             let draft = BankRefundDraft {
                 command_id: command_id(),
                 original_bank_entry_id: optional_id(input, "original"),
+                refund_document_id: optional_id(input, "refund_document_id"),
+                original_purchase_id: optional_id(input, "original_purchase_id"),
                 parts: parts(input)?,
             };
             Ok(json!({"transaction_id":app.confirm_bank_refund(book, entry, &draft).await?}))

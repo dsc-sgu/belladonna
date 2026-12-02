@@ -34,6 +34,10 @@ pub struct BankPostingSource {
     pub entry: BankEntryView,
     pub reconciled_at: Option<i64>,
     pub original_manual_transaction_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refund_document_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_purchase_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]

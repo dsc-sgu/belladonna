@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 pub struct BankRefundDraft {
     pub command_id: String,
     pub original_bank_entry_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refund_document_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_purchase_id: Option<String>,
     pub parts: Vec<BankAllocationPart>,
 }
 
@@ -14,6 +18,10 @@ pub struct BankRefundDraft {
 pub struct BankRefundPreview {
     pub accounting_date: String,
     pub original_bank_entry_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refund_document_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_purchase_id: Option<String>,
     pub available_minor: i64,
     pub remaining_minor: i64,
     pub postings: Vec<PostingDraft>,

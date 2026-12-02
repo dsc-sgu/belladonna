@@ -65,10 +65,11 @@ async fn apply_refund(
     )
     .await?;
     sqlx::query(
-        "INSERT INTO bank_refunds(book_id, bank_entry_id, original_bank_entry_id, transaction_id, currency_code)
-         VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO bank_refunds(book_id, bank_entry_id, original_bank_entry_id, transaction_id, currency_code,
+                                  refund_document_id, original_purchase_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
     ).bind(book).bind(credit).bind(&draft.original_bank_entry_id).bind(&id)
-        .bind(&currency).execute(&mut *db).await?;
+        .bind(&currency).bind(&draft.refund_document_id).bind(&draft.original_purchase_id).execute(&mut *db).await?;
     for part in &draft.parts {
         sqlx::query(
             "INSERT INTO bank_refund_parts(book_id, bank_entry_id, currency_code, account_id, amount_minor)
@@ -133,6 +134,14 @@ async fn refund_plan(
     });
 
     let date = movement.accounting_date;
+    check_refund_evidence(
+        db,
+        draft,
+        &movement.currency_code,
+        &date,
+        available - remaining,
+    )
+    .await?;
     check_posting_accounts(db, book, &date, &postings).await?;
     let periods = closed_period_ids(db, book, &date, &date).await?;
     Ok((
@@ -140,12 +149,57 @@ async fn refund_plan(
         BankRefundPreview {
             accounting_date: date,
             original_bank_entry_id: draft.original_bank_entry_id.clone(),
+            refund_document_id: draft.refund_document_id.clone(),
+            original_purchase_id: draft.original_purchase_id.clone(),
             available_minor: available,
             remaining_minor: remaining,
             postings,
             closed_period_ids: periods,
         },
     ))
+}
+
+async fn check_refund_evidence(
+    db: &mut SqliteConnection,
+    draft: &BankRefundDraft,
+    currency: &str,
+    date: &str,
+    amount: i64,
+) -> Result<()> {
+    if let Some(document) = &draft.refund_document_id {
+        let available: Option<i64> = sqlx::query_scalar(
+            "SELECT COALESCE(r.electronic_amount_minor, r.reported_total_cents) - COALESCE((
+                SELECT SUM(p.amount_minor) FROM bank_refunds f JOIN bank_refund_parts p
+                  ON p.book_id = f.book_id AND p.bank_entry_id = f.bank_entry_id
+                WHERE f.refund_document_id = r.id
+             ), 0)
+             FROM receipts r WHERE r.id = ? AND r.currency_code = ? AND r.fiscal_operation = 'sale_return'",
+        ).bind(document).bind(currency).fetch_optional(&mut *db).await?;
+        if available.is_none_or(|value| amount > value) {
+            return Err(Error::Invalid(
+                "Чек возврата отсутствует или не покрывает сумму в валюте платежа",
+            ));
+        }
+    }
+    if let Some(purchase) = &draft.original_purchase_id {
+        let available: Option<i64> = sqlx::query_scalar(
+            "SELECT a.amount_minor - COALESCE((
+                SELECT SUM(p.amount_minor) FROM bank_refunds f JOIN bank_refund_parts p
+                  ON p.book_id = f.book_id AND p.bank_entry_id = f.bank_entry_id
+                LEFT JOIN purchase_aliases alias ON alias.alias_id = f.original_purchase_id
+                WHERE COALESCE(alias.canonical_id, f.original_purchase_id) = a.id
+             ), 0)
+             FROM purchases a
+             WHERE a.id = COALESCE((SELECT canonical_id FROM purchase_aliases WHERE alias_id = ?1), ?1)
+               AND a.currency_code = ?2 AND a.acquired_on <= ?3",
+        ).bind(purchase).bind(currency).bind(date).fetch_optional(db).await?;
+        if available.is_none_or(|value| amount > value) {
+            return Err(Error::Invalid(
+                "Исходная покупка отсутствует или не покрывает сумму возврата",
+            ));
+        }
+    }
+    Ok(())
 }
 
 async fn check_refund_part(

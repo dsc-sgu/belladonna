@@ -735,6 +735,89 @@ fn allocation_draft(
     }
 }
 
+#[tokio::test]
+async fn refund_keeps_fiscal_document_and_purchase_as_transaction_sources() {
+    use belladonna::application::{BankRefundDraft, PurchaseDraft};
+
+    let (dir, app, book, _, _, _) = posted_payment().await;
+    let expense = ledger_account(&app, &book, "Возвраты", AccountType::Expense).await;
+    let entry =
+        import_additional_entry(&app, dir.path(), "20260415", "50.00", "documented-refund").await;
+    app.post_saved_bank_entries(&book, std::slice::from_ref(&entry))
+        .await
+        .unwrap();
+    let archive_source = app.add_archive("Архив", "refund-fixture").await.unwrap();
+    let path = dir.path().join("refund.json");
+    std::fs::write(
+        &path,
+        r#"{
+        "version": 1,
+        "receipts": {"refund": {"createdDate": "2026-04-15T12:00:00", "totalSum": "60.00"}},
+        "fiscalData": {"refund": {"operationType": 2, "ecashTotalSum": "40.00",
+            "items": [{"name": "Возврат покупки", "sum": 6000}]}}
+    }"#,
+    )
+    .unwrap();
+    app.import_archive(&archive_source, &path).await.unwrap();
+    let document = app
+        .get_expense_report(None, None)
+        .await
+        .unwrap()
+        .expenses
+        .remove(0)
+        .receipt_id
+        .unwrap();
+    let purchase = app
+        .record_purchase(PurchaseDraft {
+            title: "Покупка".into(),
+            acquired_on: "2026-03-28".into(),
+            amount_minor: 10_000,
+            currency_code: Some("RUB".into()),
+        })
+        .await
+        .unwrap();
+    let mut draft = BankRefundDraft {
+        command_id: "documented-refund".into(),
+        original_bank_entry_id: None,
+        refund_document_id: Some(document.clone()),
+        original_purchase_id: Some(purchase.id.clone()),
+        parts: allocation_draft("fixture", 0, &[(&expense, 4_001)]).parts,
+    };
+    assert!(
+        app.preview_bank_refund(&book, &entry, &draft)
+            .await
+            .is_err()
+    );
+    draft.parts[0].amount_minor = 4_000;
+    let preview = app
+        .preview_bank_refund(&book, &entry, &draft)
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.refund_document_id.as_deref(),
+        Some(document.as_str())
+    );
+    assert_eq!(preview.remaining_minor, 1_000);
+    let transaction = app
+        .confirm_bank_refund(&book, &entry, &draft)
+        .await
+        .unwrap();
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    let sources = reopened
+        .get_transaction_sources(&book, &transaction)
+        .await
+        .unwrap();
+    assert_eq!(
+        sources[0].refund_document_id.as_deref(),
+        Some(document.as_str())
+    );
+    assert_eq!(
+        sources[0].original_purchase_id.as_deref(),
+        Some(purchase.id.as_str())
+    );
+    assert_eq!(sources[0].entry.id, entry);
+}
+
 #[rstest::rstest]
 #[case::exact(false, false)]
 #[case::ambiguous_separate(true, false)]
@@ -1104,6 +1187,8 @@ async fn bank_refund_reduces_the_original_accounts_in_the_credit_month() {
     let mut draft = BankRefundDraft {
         command_id: "april-refund".into(),
         original_bank_entry_id: Some(entry.clone()),
+        refund_document_id: None,
+        original_purchase_id: None,
         parts: allocation_draft("fixture", 0, &[(&food, 3_000), (&home, 2_001)]).parts,
     };
     assert!(
@@ -1168,15 +1253,11 @@ async fn bank_refund_reduces_the_original_accounts_in_the_credit_month() {
         reopened.account_balance(&bank, "2026-04-30").await.unwrap(),
         80_000
     );
-    assert_eq!(
-        reopened
-            .get_transaction_sources(&book, &payment)
-            .await
-            .unwrap()[0]
-            .entry
-            .id,
-        entry
-    );
+    let sources = reopened
+        .get_transaction_sources(&book, &payment)
+        .await
+        .unwrap();
+    assert_eq!(sources[0].entry.id, entry);
     assert_eq!(
         reopened
             .get_transaction_sources(&book, &receipt_tx)
