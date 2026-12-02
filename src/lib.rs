@@ -11,7 +11,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, serde::Serialize)]
 pub struct FnsDetailDiagnostic {
     method: &'static str,
-    endpoint: &'static str,
+    endpoint: String,
     request: Value,
     status: u16,
     response: String,
@@ -72,6 +72,8 @@ pub enum Error {
     },
     #[error("Не удалось разобрать детализацию чеков ФНС: {}", .0.len())]
     FnsDetailDiagnostics(Vec<FnsDetailDiagnostic>),
+    #[error("ФНС вернул HTTP {}", .0.status)]
+    FnsHttpStatus(Box<FnsDetailDiagnostic>),
     #[error("Этот процесс не управляет указанным запуском")]
     NotRunOwner,
     #[error("Синхронизация остановлена")]
@@ -134,7 +136,9 @@ impl Error {
             } => "allocation_exceeds_payment",
             Self::CommandIdConflict => "command_id_conflict",
             Self::ClosedPeriods(_) => "closed_accounting_periods",
-            Self::ProviderStatus { .. } | Self::Http { .. } => "provider_error",
+            Self::ProviderStatus { .. } | Self::Http { .. } | Self::FnsHttpStatus(_) => {
+                "provider_error"
+            }
             Self::Browser(_) => "browser_authentication_error",
             Self::AccountMismatch => "account_mismatch",
             Self::FnsSessionExpired => "fns_session_expired",
@@ -193,6 +197,7 @@ impl Error {
             Self::IncompleteLedgerMapping(fields) => json!({"missing_mappings": fields}),
             Self::SyncBusy(Some(id)) => json!({"run_id": id}),
             Self::FnsDetailDiagnostics(reports) => json!({"fns_details": reports}),
+            Self::FnsHttpStatus(report) => json!({"fns_details": [report]}),
             _ => json!({}),
         };
         json!({"code": code, "message": self.to_string(), "details": details})

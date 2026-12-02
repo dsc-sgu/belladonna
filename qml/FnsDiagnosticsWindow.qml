@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 Window {
     id: window
-    title: qsTr("Ошибки детализации ФНС")
+    title: qsTr("Диагностика ФНС")
     flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
     modality: Qt.NonModal
     width: 720
@@ -30,7 +30,9 @@ Window {
             ComboBox {
                 id: reportSelector
                 Layout.fillWidth: true
-                model: window.reports.map(report => qsTr("Чек %1 · HTTP %2").arg(report.request.key).arg(report.status))
+                model: window.reports.map(report => report.request?.key
+                    ? qsTr("Чек %1 · HTTP %2").arg(report.request.key).arg(report.status)
+                    : qsTr("%1 %2 · HTTP %3").arg(report.method).arg(report.endpoint).arg(report.status))
             }
             Label {
                 Layout.fillWidth: true
@@ -47,8 +49,9 @@ Window {
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
                     text: window.report ? qsTr("Запрос") + "\n" + window.report.method + " " + window.report.endpoint
-                        + "\n" + JSON.stringify(window.report.request, null, 2)
-                        + "\n\n" + qsTr("Ответ · HTTP %1").arg(window.report.status) + "\n" + window.report.response : ""
+                        + (window.report.request ? "\n" + JSON.stringify(window.report.request, null, 2) : "")
+                        + "\n\n" + qsTr("Ответ · HTTP %1").arg(window.report.status)
+                        + (window.report.response ? "\n" + window.report.response : "") : ""
                 }
             }
         }

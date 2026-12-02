@@ -601,9 +601,7 @@ mod tests {
                 )
                 .route(
                     "/api/v1/receipt",
-                    axum::routing::post(|| async {
-                        axum::Json(json!({"receipts": [], "brands": [], "hasMore": false}))
-                    }),
+                    axum::routing::post(|| async { axum::http::StatusCode::UNPROCESSABLE_ENTITY }),
                 );
             tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
             format!("http://{address}")

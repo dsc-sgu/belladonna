@@ -135,15 +135,21 @@ Item {
             compare(tokenField.text, "")
         }
 
-        function test_fnsDiagnosticCanBeReadDuringSync() {
+        function test_fnsDiagnosticCanBeReadDuringSync_data() {
+            return [
+                {tag: "детализация", endpoint: "/api/v1/receipt/fiscal_data", request: {key: "fixture"},
+                    status: 200, response: "<invalid>", reason: "JSON"},
+                {tag: "список", endpoint: "/api/v1/receipt", request: {offset: 0},
+                    status: 422, response: "invalid receipt filter", reason: "ФНС отклонила запрос"}
+            ]
+        }
+
+        function test_fnsDiagnosticCanBeReadDuringSync(data) {
             const previous = application.snapshot
             application.busy = true
             application.snapshot = Object.assign({}, previous, {run: {connections: [{
                 connection_id: "initial",
-                error: {message: "Ошибка детализации", details: {fns_details: [{
-                    method: "POST", endpoint: "/api/v1/receipt/fiscal_data",
-                    request: {key: "fixture"}, status: 200, response: "<invalid>", reason: "JSON"
-                }]}}
+                error: {message: data.reason, details: {fns_details: [Object.assign({method: "POST"}, data)]}}
             }]}})
             const button = findChild(page, "fnsDetails")
             tryCompare(button, "visible", true)
@@ -152,8 +158,9 @@ Item {
             tryCompare(diagnostics, "visible", true)
             compare(diagnostics.modality, Qt.NonModal)
             const text = findChild(diagnostics, "fnsDiagnosticText")
-            verify(text.text.includes("POST /api/v1/receipt/fiscal_data"))
-            verify(text.text.includes("<invalid>"))
+            verify(text.text.includes("POST " + data.endpoint))
+            verify(text.text.includes("HTTP " + data.status))
+            verify(text.text.includes(data.response))
             diagnostics.close()
             application.busy = false
             application.snapshot = previous

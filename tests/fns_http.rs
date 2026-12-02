@@ -29,6 +29,7 @@ impl FnsAuthenticator for Account {
 #[derive(Default)]
 struct Fixture {
     second_pass: bool,
+    list_error: Option<StatusCode>,
     fail_second_page: bool,
     auth_status: AuthStatus,
     refreshes: usize,
@@ -69,6 +70,12 @@ async fn receipts(
     assert!(body["dateTo"].is_null());
     fixture.offsets.push(offset);
     fixture.date_filters.push(body["dateFrom"].clone());
+    if let Some(status) = fixture.list_error {
+        return (
+            status,
+            Json(json!({"message": "invalid receipt filter", "echo": token.to_str().unwrap()})),
+        );
+    }
     if fixture.fail_second_page && offset > 0 {
         return (StatusCode::SERVICE_UNAVAILABLE, Json(Value::Null));
     }
@@ -282,6 +289,56 @@ impl FnsAuthenticator for RefreshableAccount {
             ),
         )
     }
+}
+
+#[tokio::test]
+async fn token_is_saved_without_http_and_list_rejection_has_redacted_diagnostics() {
+    let fixture = Arc::new(Mutex::new(Fixture {
+        list_error: Some(StatusCode::UNPROCESSABLE_ENTITY),
+        ..Fixture::default()
+    }));
+    let (origin, server) = start_fixture(fixture.clone()).await;
+    let directory = tempfile::tempdir().unwrap();
+    let auth = Arc::new(RefreshableAccount::default());
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(Arc::new(MemorySecrets::default()))
+        .with_fns(auth.clone(), Arc::new(FnsHttpReader::new(&origin).unwrap()));
+    let payload = URL_SAFE_NO_PAD.encode(br#"{"sub":{"id":"fixture-account"}}"#);
+    let token = format!("fixture.{payload}.first");
+    let saved = app
+        .save_fns_token(None, "Тест", "9000000001", &token)
+        .await
+        .unwrap();
+    assert_eq!(fixture.lock().unwrap().offsets, [] as [u64; 0]);
+    let id = saved.connection_id;
+    app.set_selected_connections(std::slice::from_ref(&id))
+        .await
+        .unwrap();
+
+    let run = app.sync_run().await.unwrap();
+    assert_eq!(run.state, "failed");
+    let error = run.connections[0].error.as_ref().unwrap();
+    assert_eq!(error["code"], "provider_error");
+    let diagnostic = &error["details"]["fns_details"][0];
+    assert_eq!(diagnostic["endpoint"], "/api/v1/receipt");
+    assert_eq!(diagnostic["method"], "POST");
+    assert_eq!(diagnostic["status"], 422);
+    assert_eq!(diagnostic["request"]["offset"], 0);
+    assert!(
+        diagnostic["response"]
+            .as_str()
+            .unwrap()
+            .contains("invalid receipt filter")
+    );
+    assert!(!error.to_string().contains(&token));
+    assert!(app.get_connection_settings(&id).await.unwrap().has_secret);
+
+    fixture.lock().unwrap().list_error = None;
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    assert_eq!(auth.0.load(std::sync::atomic::Ordering::Relaxed), 0);
+    server.abort();
 }
 
 #[tokio::test]

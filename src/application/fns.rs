@@ -180,7 +180,7 @@ impl Application {
         self.store.insert_live_fns(name, &phone, None).await
     }
 
-    /// Validates and stores a manually supplied FNS access token for a new or existing connection.
+    /// Stores a locally validated FNS access token. The next sync checks it with FNS.
     ///
     /// # Errors
     /// Returns an error for an invalid token, a different account, a running sync or a storage failure.
@@ -200,12 +200,7 @@ impl Application {
         let account = crate::drivers::fns::account_id(token)
             .map_err(|_| Error::Invalid("Некорректный токен доступа ФНС"))?;
         let _lock = self.acquire_sync_lock().await?;
-        let fns = self
-            .fns
-            .as_ref()
-            .ok_or(Error::Invalid("Живой драйвер ФНС недоступен"))?;
-        let mut session = FnsSession::new(account, token.to_owned());
-        fns.reader.list_page(&mut session, 0, None).await?;
+        let session = FnsSession::new(account, token.to_owned());
         let reference = self
             .secrets
             .put(&serde_json::to_string(&(&phone, &session))?)

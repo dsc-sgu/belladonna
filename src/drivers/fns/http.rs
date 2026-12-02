@@ -13,6 +13,8 @@ use url::Url;
 const LIMIT: usize = 10;
 const INTERVAL: Duration = Duration::from_millis(300);
 const DETAIL_ENDPOINT: &str = "/api/v1/receipt/fiscal_data";
+const REFRESH_ENDPOINT: &str = "/api/v1/auth/token";
+const DIAGNOSTIC_BODY_LIMIT: usize = 8_192;
 
 pub struct FnsHttpReader {
     client: Client,
@@ -57,7 +59,7 @@ impl FnsHttpReader {
         };
         let request = json!({"refreshToken": refresh, "deviceInfo": session.device()});
         let updated = self
-            .send(session, "/api/v1/auth/token", Some(&request), false)
+            .send(session, REFRESH_ENDPOINT, Some(&request), false)
             .await?;
         if matches!(
             updated.status(),
@@ -65,7 +67,11 @@ impl FnsHttpReader {
         ) {
             return Err(Error::FnsSessionExpired);
         }
-        let updated: RefreshedToken = require_success(updated)?.json().await.map_err(http_error)?;
+        let updated: RefreshedToken = require_success(updated, session, Some(&Value::Null))
+            .await?
+            .json()
+            .await
+            .map_err(http_error)?;
         if super::account_id(&updated.token)? != session.account_id() {
             return Err(Error::AccountMismatch);
         }
@@ -124,10 +130,12 @@ impl FnsHttpReader {
             ("notificationCount", "/api/v1/notification/count"),
             ("partners", "/api/v1/partner"),
         ] {
-            let raw: Box<RawValue> = require_success(self.request(session, path, None).await?)?
-                .json()
-                .await
-                .map_err(http_error)?;
+            let raw: Box<RawValue> =
+                require_success(self.request(session, path, None).await?, session, None)
+                    .await?
+                    .json()
+                    .await
+                    .map_err(http_error)?;
             let images = if key == "partners" {
                 Some(super::decode::<Partners>(&raw, "список партнёров")?)
             } else {
@@ -171,7 +179,7 @@ impl FnsHttpReader {
                 ) {
                     continue;
                 }
-                let response = require_success(response)?;
+                let response = require_success(response, session, None).await?;
                 let content_type = response
                     .headers()
                     .get(header::CONTENT_TYPE)
@@ -198,10 +206,12 @@ impl FnsHttpReader {
         let mut offset = 0usize;
         loop {
             let path = format!("/api/v1/notification/list?limit={LIMIT}&offset={offset}");
-            let page: Notifications = require_success(self.request(session, &path, None).await?)?
-                .json()
-                .await
-                .map_err(http_error)?;
+            let page: Notifications =
+                require_success(self.request(session, &path, None).await?, session, None)
+                    .await?
+                    .json()
+                    .await
+                    .map_err(http_error)?;
             let keys = collect_named_records(records, "notifications", page.content)?;
             records.push(metadata_record(
                 "notificationPageMetadata",
@@ -293,7 +303,10 @@ impl FnsReader for FnsHttpReader {
         let page: ReceiptPage = require_success(
             self.request(session, "/api/v1/receipt", Some(&body))
                 .await?,
-        )?
+            session,
+            Some(&body),
+        )
+        .await?
         .json()
         .await
         .map_err(http_error)?;
@@ -339,21 +352,23 @@ impl FnsReader for FnsHttpReader {
             return Ok(None);
         }
         let status = response.status().as_u16();
-        let bytes = require_success(response)?
+        let bytes = require_success(response, session, Some(&body))
+            .await?
             .bytes()
             .await
             .map_err(http_error)?;
         parse_detail(&bytes).map_err(|reason| {
+            let reason = diagnostic_body(reason.as_bytes(), session);
             eprintln!(
                 "ФНС: POST {DETAIL_ENDPOINT}, ключ чека {}, HTTP {status}: {reason}",
                 body["key"]
             );
             Error::FnsDetailDiagnostics(vec![FnsDetailDiagnostic {
                 method: "POST",
-                endpoint: DETAIL_ENDPOINT,
+                endpoint: DETAIL_ENDPOINT.to_owned(),
                 request: body,
                 status,
-                response: String::from_utf8_lossy(&bytes).into_owned(),
+                response: diagnostic_body(&bytes, session),
                 reason,
             }])
         })
@@ -431,14 +446,68 @@ fn metadata_record(
     })
 }
 
-fn require_success(response: Response) -> Result<Response> {
+async fn require_success(
+    mut response: Response,
+    session: &FnsSession,
+    body: Option<&Value>,
+) -> Result<Response> {
     if response.status().is_success() {
         return Ok(response);
     }
-    Err(Error::ProviderStatus {
-        provider: "ФНС",
-        status: response.status().as_u16(),
-    })
+    let status = response.status();
+    let url = response.url();
+    let endpoint = &url[url::Position::BeforePath..url::Position::AfterQuery];
+    let authentication = endpoint == REFRESH_ENDPOINT;
+    let endpoint = endpoint.to_owned();
+    let mut bytes = Vec::new();
+    if !authentication {
+        // Read far enough to redact a token that straddles the display limit.
+        let lookahead = session
+            .token()
+            .len()
+            .max(session.refresh_token().map_or(0, str::len));
+        let limit = DIAGNOSTIC_BODY_LIMIT.saturating_add(lookahead);
+        while bytes.len() < limit {
+            let Ok(Some(chunk)) = response.chunk().await else {
+                break;
+            };
+            let remaining = limit - bytes.len();
+            bytes.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+        }
+    }
+    Err(Error::FnsHttpStatus(Box::new(FnsDetailDiagnostic {
+        method: if body.is_some() { "POST" } else { "GET" },
+        endpoint,
+        request: body.cloned().unwrap_or(Value::Null),
+        status: status.as_u16(),
+        response: diagnostic_body(&bytes, session),
+        reason: if authentication {
+            "ФНС отклонила обновление сессии".to_owned()
+        } else {
+            "ФНС отклонила запрос".to_owned()
+        },
+    })))
+}
+
+fn diagnostic_body(bytes: &[u8], session: &FnsSession) -> String {
+    let mut body = String::from_utf8_lossy(bytes).into_owned();
+    for token in [Some(session.token()), session.refresh_token()]
+        .into_iter()
+        .flatten()
+    {
+        if !token.is_empty() {
+            body = body.replace(token, "[скрыто]");
+        }
+    }
+    if body.len() > DIAGNOSTIC_BODY_LIMIT {
+        let mut end = DIAGNOSTIC_BODY_LIMIT;
+        while !body.is_char_boundary(end) {
+            end -= 1;
+        }
+        body.truncate(end);
+        body.push_str("\n[ответ сокращён]");
+    }
+    body
 }
 
 fn http_error(error: reqwest::Error) -> Error {
