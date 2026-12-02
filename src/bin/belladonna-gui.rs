@@ -6,6 +6,8 @@ mod bank_workflow;
 mod economy;
 #[path = "desktop/ledger.rs"]
 mod ledger;
+#[path = "desktop/manual_transactions.rs"]
+mod manual_transactions;
 #[path = "desktop/models.rs"]
 mod models;
 
@@ -310,6 +312,9 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
             Ok(Value::Null)
         }
         _ if action.starts_with("ledger_bank_") => bank_workflow::perform(app, action, input).await,
+        _ if action.starts_with("ledger_manual_") => {
+            manual_transactions::perform(app, action, input).await
+        }
         _ if action.starts_with("ledger_") => ledger::perform(app, action, input).await,
         _ if action.starts_with("economy_") => economy::perform(app, action, input).await,
         _ => connection_command(app, action, input).await,

@@ -20,7 +20,7 @@ Item {
                     reply(request, {
                         accounts:[{id:"cash", name:"Банк"}],
                         bank_entries:[{id:"row", bank_account_id:"account", accounting_date:"2026-03-28", signed_amount_minor:-25000}],
-                        journal:[{id:"tx", description:"Покупка", accounting_date:"2026-03-28", postings:[]}]
+                        journal:[{id:"tx", description:"Покупка", accounting_date:"2026-03-28", transaction_kind:"manual", postings:[]}]
                     }, "")
                 else if (action === "ledger_bank_review")
                     reply(request, {origins:[], cards:[], allocations:[], matches: matchDecision ? [] : [{
@@ -32,6 +32,11 @@ Item {
                         matchDecision = args.decision
                     reply(request, null, "")
                 }
+                else if (action === "ledger_manual_history")
+                    reply(request, [{revision:1, transaction_id:"tx"}], "")
+                else if (action === "ledger_manual_preview")
+                    reply(request, {draft:"approved-draft", preview:{closed_period_ids:[], reversal_date:"2026-04-04",
+                        reversal_postings:[{account_id:"cash", side:"debit", amount_minor:25000}]}}, "")
                 else if (action === "ledger_sources")
                     reply(request, [{
                         posting_id:"posting", reconciled_at:reconciled || null,
@@ -60,6 +65,18 @@ Item {
             dialog.resolve("separate")
             tryCompare(app, "matchDecision", "separate")
             tryVerify(() => dialog.matches.length === 0)
+            dialog.close()
+        }
+
+        function test_previews_a_manual_reversal() {
+            tryVerify(() => page.journal.length === 1)
+            page.openManualChange(page.journal[0])
+            const dialog = findChild(page, "ledgerManualEditor")
+            tryVerify(() => dialog.history.length === 1)
+            dialog.previewChange({kind:"cancel", accounting_date:"2026-04-04", reason:"Проверка"})
+            tryVerify(() => dialog.preview !== null)
+            compare(dialog.preview.reversal_postings[0].amount_minor, 25000)
+            compare(dialog.preparedDraft, "approved-draft")
             dialog.close()
         }
 

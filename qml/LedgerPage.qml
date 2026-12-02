@@ -49,6 +49,11 @@ Item {
         request("ledger_sources", {transaction:transactionId})
     }
 
+    function openManualChange(row) {
+        transactionDialog.close()
+        manualEditor.start(row)
+    }
+
     function openBankEntry() {
         if (bankEntry)
             bankDetail.start(bankEntry)
@@ -133,16 +138,25 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            ScrollView {
-                ListView {
-                    model: page.journal
-                    delegate: ItemDelegate {
-                        required property var modelData
-                        width: ListView.view.width
-                        text: qsTr("%1 · %2").arg(modelData.accounting_date).arg(modelData.description)
-                        highlighted: modelData.id === page.transactionId
-                        enabled: !page.pending
-                        onClicked: page.openTransaction(modelData)
+            ColumnLayout {
+                Button {
+                    text: qsTr("Новая ручная транзакция")
+                    enabled: !!page.bookId && !page.pending
+                    onClicked: page.openManualChange(null)
+                }
+                ScrollView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    ListView {
+                        model: page.journal
+                        delegate: ItemDelegate {
+                            required property var modelData
+                            width: ListView.view.width
+                            text: qsTr("%1 · %2").arg(modelData.accounting_date).arg(modelData.description)
+                            highlighted: modelData.id === page.transactionId
+                            enabled: !page.pending
+                            onClicked: page.openTransaction(modelData)
+                        }
                     }
                 }
             }
@@ -251,6 +265,18 @@ Item {
         Label { visible: text.length > 0; text: page.notice; wrapMode: Text.Wrap; Layout.fillWidth: true }
     }
 
+    ManualTransactionDialog {
+        id: manualEditor
+        objectName: "ledgerManualEditor"
+        desktop: page.desktop
+        bookId: page.bookId
+        accounts: page.accounts
+        journal: page.journal
+        hostWidth: page.width
+        hostHeight: page.height
+        onChanged: page.reload()
+    }
+
     LedgerBankDialog {
         id: bankDetail
         objectName: "ledgerBankDetail"
@@ -310,6 +336,12 @@ Item {
         contentItem: ScrollView {
             ColumnLayout {
                 width: transactionDialog.availableWidth
+                Button {
+                    text: qsTr("История и исправления")
+                    visible: !!page.transaction && (page.transaction.transaction_kind === "manual" || !!page.transaction.manual_root_id)
+                    enabled: !page.pending
+                    onClicked: page.openManualChange(page.transaction)
+                }
                 Label { text: page.transaction ? page.transaction.accounting_date : "" }
                 Repeater {
                     model: page.transaction ? page.transaction.postings : []
