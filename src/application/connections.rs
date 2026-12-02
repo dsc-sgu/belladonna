@@ -370,10 +370,13 @@ fn validate_draft(draft: &AnytypeDraft) -> Result<()> {
             ));
         }
         let mut fields = BTreeSet::new();
+        let mut external_fields = BTreeSet::new();
         for field in &mapping.fields {
             if field.local_field.is_empty()
                 || field.external_field.is_empty()
                 || !fields.insert(&field.local_field)
+                || (is_ledger_anytype_type(&mapping.local_type)
+                    && !external_fields.insert(&field.external_field))
                 || (is_ledger_anytype_type(&mapping.local_type)
                     && field.direction.imports()
                     && (mapping.local_type != "ledger_transaction"

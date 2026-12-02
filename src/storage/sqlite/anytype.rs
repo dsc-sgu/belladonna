@@ -186,16 +186,38 @@ async fn record_ledger_binding(
     connection: &str,
     binding: ConfirmedBinding,
 ) -> Result<()> {
-    sqlx::query(
+    let mut fields: sqlx::types::Json<serde_json::Map<String, Value>> = sqlx::query_scalar(
+        "SELECT last_synced_fields_json FROM anytype_ledger_bindings
+         WHERE connection_id = ? AND external_type = ? AND external_id = ?",
+    )
+    .bind(connection)
+    .bind(&binding.external_type)
+    .bind(&binding.external_id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .unwrap_or_default();
+    fields.0.extend(binding.fields);
+    let result = sqlx::query(
         "INSERT INTO anytype_ledger_bindings(connection_id, external_type, external_id,
                     ledger_account_id, transaction_id, posting_id, last_synced_fields_json)
          VALUES (?1, ?2, ?3, (SELECT id FROM ledger_accounts WHERE id = ?4),
                     (SELECT id FROM ledger_transactions WHERE id = ?4),
                     (SELECT id FROM postings WHERE id = ?4), ?5)
          ON CONFLICT(connection_id, external_type, external_id)
-         DO UPDATE SET last_synced_fields_json = json_patch(anytype_ledger_bindings.last_synced_fields_json, excluded.last_synced_fields_json)
+         DO UPDATE SET last_synced_fields_json = excluded.last_synced_fields_json
          WHERE anytype_ledger_bindings.entity_id = excluded.entity_id",
-    ).bind(connection).bind(binding.external_type).bind(binding.external_id).bind(binding.entity_id)
-        .bind(serde_json::to_string(&binding.fields)?).execute(&mut **tx).await?;
+    )
+    .bind(connection)
+    .bind(binding.external_type)
+    .bind(binding.external_id)
+    .bind(binding.entity_id)
+    .bind(fields)
+    .execute(&mut **tx)
+    .await?;
+    if result.rows_affected() != 1 {
+        return Err(crate::Error::Invalid(
+            "Объект Anytype уже связан с другой записью книги",
+        ));
+    }
     Ok(())
 }
