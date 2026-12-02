@@ -209,7 +209,15 @@ Item {
             }
 
             ColumnLayout {
-                Label { text: qsTr("Платёж") }
+                RowLayout {
+                    Label { text: qsTr("Платёж"); Layout.fillWidth: true }
+                    Button { text: qsTr("Новый платёж"); enabled: !page.pending; onClicked: paymentFunding.start("") }
+                    Button {
+                        text: qsTr("Источник средств")
+                        enabled: !!page.payment && !page.pending
+                        onClicked: paymentFunding.start(page.paymentId)
+                    }
+                }
                 ComboBox {
                     Layout.fillWidth: true
                     model: page.payments.map(row => ({id:row.id, label:qsTr("%1 · остаток %2 коп.").arg(row.paid_on).arg(row.remaining_minor)}))
@@ -305,6 +313,17 @@ Item {
         }
 
         Label { visible: text.length > 0; text: page.notice; wrapMode: Text.Wrap; Layout.fillWidth: true }
+    }
+
+    PaymentFundingDialog {
+        id: paymentFunding
+        desktop: page.desktop
+        hostWidth: page.width
+        onChanged: id => {
+            page.paymentId = id
+            page.resetSettlement()
+            page.reload()
+        }
     }
 
     PurchaseReviewDialog {

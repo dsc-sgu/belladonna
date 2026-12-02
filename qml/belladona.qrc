@@ -11,6 +11,7 @@
     <file>EconomyPage.qml</file>
     <file>AdvancePanel.qml</file>
     <file>PurchaseReviewDialog.qml</file>
+    <file>PaymentFundingDialog.qml</file>
     <file>LedgerPage.qml</file>
     <file>LedgerBankDialog.qml</file>
     <file>BankAccountingForm.qml</file>

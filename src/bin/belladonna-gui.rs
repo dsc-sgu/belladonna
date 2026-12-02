@@ -12,6 +12,8 @@ mod ledger;
 mod manual_transactions;
 #[path = "desktop/models.rs"]
 mod models;
+#[path = "desktop/payment_funding.rs"]
+mod payment_funding;
 #[path = "desktop/purchase_review.rs"]
 mod purchase_review;
 
@@ -330,6 +332,9 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
         _ if action.starts_with("economy_advance_") => advances::perform(app, action, input).await,
         _ if action.starts_with("economy_purchase_") => {
             purchase_review::perform(app, action, input).await
+        }
+        _ if action.starts_with("economy_payment_") => {
+            payment_funding::perform(app, action, input).await
         }
         _ if action.starts_with("economy_") => economy::perform(app, action, input).await,
         _ => connection_command(app, action, input).await,
