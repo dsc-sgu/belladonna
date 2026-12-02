@@ -14,6 +14,7 @@ mod expenses;
 mod fns;
 mod ledger;
 mod manual_payments;
+mod manual_transactions;
 mod merge;
 mod own_transfers;
 mod purchases;

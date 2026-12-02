@@ -139,6 +139,7 @@ impl SqliteStore {
         let mut entries: Vec<JournalEntry> = sqlx::query_as(
             "SELECT t.id, t.accounting_date, t.description,
                     CASE WHEN r.transaction_id IS NOT NULL THEN 'refund'
+                         WHEN mt.reversal_id IS NOT NULL THEN 'manual_reversal'
                          WHEN mp.transaction_id IS NOT NULL THEN 'manual_payment'
                          WHEN tr.outgoing_transaction_id IS NOT NULL OR tr.incoming_transaction_id IS NOT NULL THEN 'own_transfer'
                          WHEN a.revision = 1 THEN 'allocation'
@@ -147,6 +148,7 @@ impl SqliteStore {
              FROM ledger_transactions t LEFT JOIN bank_allocations a ON a.transaction_id = t.id
              LEFT JOIN bank_refunds r ON r.transaction_id = t.id
              LEFT JOIN manual_payment_postings mp ON mp.transaction_id = t.id
+             LEFT JOIN manual_transaction_changes mt ON mt.reversal_id = t.id
              LEFT JOIN own_transfers tr ON t.id IN (tr.outgoing_transaction_id, tr.incoming_transaction_id)
              WHERE t.book_id = ? ORDER BY t.accounting_date, t.id",
         )

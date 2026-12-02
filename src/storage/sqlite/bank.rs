@@ -196,7 +196,8 @@ pub(super) async fn post_bank_entry(
         return Ok(id);
     }
     let pending: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM pending_bank_manual_matches WHERE book_id = ? AND bank_entry_id = ?)",
+        "SELECT EXISTS(SELECT 1 FROM pending_bank_manual_matches WHERE book_id = ? AND bank_entry_id = ?
+           AND manual_transaction_id NOT IN (SELECT transaction_id FROM changed_manual_transactions))",
     ).bind(book).bind(entry).fetch_one(&mut *db).await?;
     if pending {
         return Err(Error::Invalid(

@@ -239,3 +239,130 @@ async fn assert_manual_payment_limit(app: &Application, id: &str) {
         })
     ));
 }
+
+#[tokio::test]
+async fn amended_manual_transaction_can_be_cancelled_in_a_later_period_with_history() {
+    use belladonna::application::{
+        ManualTransactionChange, ManualTransactionChangeDraft, ManualTransactionDraft,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let book = app.create_book("Дом").await.unwrap().id;
+    let cash = book_account(&app, &book, "Касса", AccountType::Asset).await;
+    let expense = book_account(&app, &book, "Продукты", AccountType::Expense).await;
+    let initial = app
+        .create_manual_transaction(ManualTransactionDraft {
+            book_id: book.clone(),
+            accounting_date: "2026-03-15".into(),
+            description: "Закупка".into(),
+            postings: spending(&cash, &expense, 12_000),
+        })
+        .await
+        .unwrap();
+    let amendment = ManualTransactionChangeDraft {
+        command_id: "amend".into(),
+        expected_revision: 1,
+        reason: "Исправление суммы".into(),
+        change: ManualTransactionChange::Amend {
+            accounting_date: "2026-03-15".into(),
+            description: "Закупка".into(),
+            postings: spending(&cash, &expense, 13_000),
+        },
+    };
+    let amended = app
+        .change_manual_transaction(&book, &initial, &amendment)
+        .await
+        .unwrap();
+    let march = app
+        .close_accounting_period(&book, "2026-03-01", "2026-03-31")
+        .await
+        .unwrap();
+    let cancellation = ManualTransactionChangeDraft {
+        command_id: "cancel".into(),
+        expected_revision: 2,
+        reason: "Дублирование".into(),
+        change: ManualTransactionChange::Cancel {
+            accounting_date: "2026-04-04".into(),
+        },
+    };
+    let cancelled = app
+        .change_manual_transaction(&book, &initial, &cancellation)
+        .await
+        .unwrap();
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    assert_eq!(
+        cancelled,
+        reopened
+            .change_manual_transaction(&book, &initial, &cancellation)
+            .await
+            .unwrap()
+    );
+    let history = reopened
+        .get_manual_transaction_history(&book, &initial)
+        .await
+        .unwrap();
+    assert_eq!(history.len(), 3);
+    assert_eq!(history[0].transaction_id.as_deref(), Some(initial.as_str()));
+    assert_eq!(history[1], amended);
+    assert_eq!(history[2], cancelled);
+    assert!(cancelled.transaction_id.is_none());
+    assert_eq!(
+        reopened
+            .get_book_expense_report(&book, "2026-03-01", "2026-03-31")
+            .await
+            .unwrap()
+            .total_minor,
+        13_000
+    );
+    assert_eq!(
+        reopened
+            .get_book_expense_report(&book, "2026-04-01", "2026-04-30")
+            .await
+            .unwrap()
+            .total_minor,
+        -13_000
+    );
+    reopened
+        .reopen_accounting_period(&book, &march)
+        .await
+        .unwrap();
+}
+
+async fn book_account(
+    app: &Application,
+    book: &str,
+    name: &str,
+    account_type: AccountType,
+) -> String {
+    app.configure_account(AccountDraft {
+        book_id: book.into(),
+        name: name.into(),
+        account_type,
+        starts_on: "2026-03-01".into(),
+        opening_minor: None,
+    })
+    .await
+    .unwrap()
+    .id
+}
+
+fn spending(
+    cash: &str,
+    expense: &str,
+    amount_minor: i64,
+) -> Vec<belladonna::application::PostingDraft> {
+    use belladonna::application::PostingDraft;
+    vec![
+        PostingDraft {
+            account_id: expense.into(),
+            side: PostingSide::Debit,
+            amount_minor,
+        },
+        PostingDraft {
+            account_id: cash.into(),
+            side: PostingSide::Credit,
+            amount_minor,
+        },
+    ]
+}

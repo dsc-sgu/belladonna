@@ -38,7 +38,7 @@ impl AccountType {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize, sqlx::FromRow)]
 #[serde(deny_unknown_fields)]
 pub struct PostingDraft {
     pub account_id: String,

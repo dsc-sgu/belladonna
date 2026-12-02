@@ -11,7 +11,9 @@ impl SqliteStore {
     ) -> Result<Vec<BankManualMatch>> {
         Ok(sqlx::query_as(
             "SELECT *, NULL AS decision FROM pending_bank_manual_matches
-             WHERE book_id = ? AND bank_entry_id = ? ORDER BY manual_date, manual_transaction_id",
+             WHERE book_id = ? AND bank_entry_id = ?
+               AND manual_transaction_id NOT IN (SELECT transaction_id FROM changed_manual_transactions)
+             ORDER BY manual_date, manual_transaction_id",
         )
         .bind(book)
         .bind(entry)
@@ -84,6 +86,7 @@ pub(super) async fn match_statement_payments(
                         COUNT(*) OVER (PARTITION BY c.posting_id) AS statement_count
             FROM pending_bank_manual_matches c
             WHERE c.manual_date = c.statement_date AND c.manual_signed_minor = c.statement_signed_minor
+              AND c.manual_transaction_id NOT IN (SELECT transaction_id FROM changed_manual_transactions)
         )
         INSERT INTO bank_posting_links(book_id, bank_entry_id, posting_id, currency_code)
         SELECT c.book_id, c.bank_entry_id, c.posting_id, c.currency_code FROM exact c
@@ -137,7 +140,8 @@ async fn correct_manual_payment(
         ));
     }
     let economic_payment: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM manual_payment_postings WHERE transaction_id = ?)",
+        "SELECT EXISTS(SELECT 1 FROM manual_payment_postings WHERE transaction_id = ?1)
+                OR EXISTS(SELECT 1 FROM changed_manual_transactions WHERE transaction_id = ?1)",
     )
     .bind(&payment.manual_transaction_id)
     .fetch_one(&mut *db)
