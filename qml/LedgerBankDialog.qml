@@ -6,6 +6,8 @@ ModalDialog {
     id: dialog
     required property var desktop
     required property string bookId
+    required property var accounts
+    required property var bankEntries
     required property real hostWidth
     required property real hostHeight
     property var operation: null
@@ -13,6 +15,9 @@ ModalDialog {
     property var origins: []
     property var cards: []
     property var allocations: []
+    property var transfer: null
+    property var extensionPreview: null
+    property var periodIds: []
     property string cardId: ""
     property string pending: ""
     property string notice: ""
@@ -31,6 +36,10 @@ ModalDialog {
         origins = []
         cards = []
         allocations = []
+        transfer = null
+        extensionPreview = null
+        periodIds = []
+        accounting.reset()
         sections.currentIndex = 0
         open()
         request("ledger_bank_review", {})
@@ -63,6 +72,7 @@ ModalDialog {
             dialog.pending = ""
             if (error) {
                 dialog.notice = error
+                dialog.periodIds = data && data.period_ids ? data.period_ids : []
                 return
             }
             if (request.endsWith("-ledger_bank_review")) {
@@ -70,9 +80,16 @@ ModalDialog {
                 dialog.origins = data.origins
                 dialog.cards = data.cards
                 dialog.allocations = data.allocations
+                dialog.transfer = data.transfer || null
                 if (!dialog.cards.some(card => card.id === dialog.cardId))
                     dialog.cardId = dialog.cards.length ? dialog.cards[0].id : ""
+            } else if (request.endsWith("-ledger_bank_start_preview")) {
+                dialog.extensionPreview = data
+                dialog.periodIds = data.preview.closed_period_ids
             } else {
+                dialog.periodIds = []
+                if (!request.endsWith("-ledger_bank_reopen"))
+                    dialog.extensionPreview = null
                 if (data && data.id && request.includes("-ledger_bank_card_"))
                     dialog.cardId = data.id
                 dialog.changed()
@@ -93,6 +110,7 @@ ModalDialog {
             id: sections
             Layout.fillWidth: true
             TabButton { text: qsTr("Источники и сверка") }
+            TabButton { text: qsTr("Проведение") }
             TabButton { text: qsTr("Карты") }
         }
         StackLayout {
@@ -143,6 +161,18 @@ ModalDialog {
                 }
             }
 
+            BankAccountingForm {
+                id: accounting
+                entry: dialog.operation
+                accounts: dialog.accounts
+                bankEntries: dialog.bankEntries
+                allocations: dialog.allocations
+                transfer: dialog.transfer
+                extensionPreview: dialog.extensionPreview
+                busy: !!dialog.pending
+                onActionRequested: (action, args) => dialog.request(action, args)
+            }
+
             ColumnLayout {
                 ComboBox {
                     id: cardChoice
@@ -187,6 +217,15 @@ ModalDialog {
                     }
                 }
                 Item { Layout.fillHeight: true }
+            }
+        }
+        Repeater {
+            model: dialog.periodIds
+            Button {
+                required property string modelData
+                text: qsTr("Переоткрыть период %1").arg(modelData)
+                enabled: !dialog.pending
+                onClicked: dialog.request("ledger_bank_reopen", {period:modelData})
             }
         }
         Label { visible: text.length > 0; text: dialog.notice; wrapMode: Text.Wrap; Layout.fillWidth: true }

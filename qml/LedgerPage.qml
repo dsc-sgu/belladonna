@@ -256,6 +256,8 @@ Item {
         objectName: "ledgerBankDetail"
         desktop: page.desktop
         bookId: page.bookId
+        accounts: page.accounts
+        bankEntries: page.bankEntries
         hostWidth: page.width
         hostHeight: page.height
         onChanged: page.reload()

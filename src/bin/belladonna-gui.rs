@@ -1,3 +1,5 @@
+#[path = "desktop/bank_accounting.rs"]
+mod bank_accounting;
 #[path = "desktop/bank_workflow.rs"]
 mod bank_workflow;
 #[path = "desktop/economy.rs"]

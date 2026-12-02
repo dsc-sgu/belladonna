@@ -1,6 +1,6 @@
 use super::required;
+use belladonna::Result;
 use belladonna::application::{Application, BankCardDraft};
-use belladonna::{Error, Result};
 use serde_json::{Value, json};
 
 pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value> {
@@ -9,15 +9,15 @@ pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> R
     match action {
         "ledger_bank_review" => {
             let bank = required(input, "bank_account")?;
-            let (matches, origins, cards, allocations) = tokio::try_join!(
+            let (matches, origins, cards, allocations, transfer) = tokio::try_join!(
                 app.list_bank_manual_matches(book, entry),
                 app.get_bank_entry_sources(entry),
                 app.list_bank_cards(bank),
                 app.get_bank_allocation_history(book, entry),
+                app.get_own_transfer(book, entry),
             )?;
-            Ok(
-                json!({"matches":matches, "origins":origins, "cards":cards, "allocations":allocations}),
-            )
+            Ok(json!({"matches":matches, "origins":origins, "cards":cards,
+                      "allocations":allocations, "transfer":transfer}))
         }
         "ledger_bank_resolve" => {
             let decision = serde_json::from_value(input["decision"].clone())?;
@@ -57,7 +57,7 @@ pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> R
             };
             Ok(serde_json::to_value(card)?)
         }
-        _ => Err(Error::Invalid("Неизвестная операция строки выписки")),
+        _ => super::bank_accounting::perform(app, action, input).await,
     }
 }
 
