@@ -16,8 +16,15 @@ struct PreparedSettlement {
 pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value> {
     match action {
         "economy_state" => {
+            let history = async {
+                if input["archived"].as_bool() == Some(true) {
+                    app.get_archived_purchases().await
+                } else {
+                    app.get_purchase_history().await
+                }
+            };
             let (purchases, payments, obligations, books) = tokio::try_join!(
-                app.get_purchase_history(),
+                history,
                 app.get_payments(),
                 app.get_obligations(),
                 app.get_books()

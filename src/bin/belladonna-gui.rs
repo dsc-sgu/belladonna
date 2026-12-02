@@ -12,6 +12,8 @@ mod ledger;
 mod manual_transactions;
 #[path = "desktop/models.rs"]
 mod models;
+#[path = "desktop/purchase_review.rs"]
+mod purchase_review;
 
 use belladonna::application::{Application, RunStatus, system_timezone};
 use belladonna::{Error, Result};
@@ -326,6 +328,9 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
         }
         _ if action.starts_with("ledger_") => ledger::perform(app, action, input).await,
         _ if action.starts_with("economy_advance_") => advances::perform(app, action, input).await,
+        _ if action.starts_with("economy_purchase_") => {
+            purchase_review::perform(app, action, input).await
+        }
         _ if action.starts_with("economy_") => economy::perform(app, action, input).await,
         _ => connection_command(app, action, input).await,
     }

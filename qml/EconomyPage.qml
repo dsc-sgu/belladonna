@@ -9,6 +9,7 @@ Item {
     property string pending: ""
     property string notice: ""
     property var purchases: []
+    property bool archivedPurchases: false
     property var payments: []
     property var obligations: []
     property string purchaseId: ""
@@ -33,7 +34,7 @@ Item {
     }
 
     function reload() {
-        request("economy_state", {})
+        request("economy_state", {archived:archivedPurchases})
     }
 
     function existingSelection(rows, id) {
@@ -159,7 +160,21 @@ Item {
                         onActivated: page.purchaseId = currentValue
                         Accessible.name: qsTr("Покупка")
                     }
-                    Button { text: qsTr("Новая покупка"); onClicked: addPurchase.open() }
+                    Button {
+                        text: qsTr("Сведения")
+                        enabled: !!page.purchase && !page.pending
+                        onClicked: purchaseReview.start(page.purchaseId, page.document)
+                    }
+                    CheckBox {
+                        text: qsTr("Архив")
+                        enabled: !page.pending
+                        checked: page.archivedPurchases
+                        onToggled: {
+                            page.archivedPurchases = checked
+                            page.reload()
+                        }
+                    }
+                    Button { text: qsTr("Новая покупка"); visible: !page.archivedPurchases; onClicked: addPurchase.open() }
                 }
                 Label {
                     visible: !!page.purchase
@@ -188,7 +203,7 @@ Item {
                 Button {
                     text: page.selectedItems.length ? qsTr("Связать выбранные позиции") : qsTr("Связать чек целиком")
                     visible: !!page.document
-                    enabled: !!page.purchase && !page.pending
+                    enabled: !!page.purchase && !page.archivedPurchases && !page.pending
                     onClicked: page.linkEvidence()
                 }
             }
@@ -290,6 +305,16 @@ Item {
         }
 
         Label { visible: text.length > 0; text: page.notice; wrapMode: Text.Wrap; Layout.fillWidth: true }
+    }
+
+    PurchaseReviewDialog {
+        id: purchaseReview
+        desktop: page.desktop
+        hostWidth: page.width
+        onChanged: id => {
+            page.purchaseId = id
+            page.reload()
+        }
     }
 
     ModalDialog {
