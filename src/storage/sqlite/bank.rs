@@ -25,13 +25,21 @@ impl SqliteStore {
         Ok(id)
     }
 
-    pub(crate) async fn bank_entries(&self) -> Result<Vec<BankEntryView>> {
+    pub(crate) async fn bank_entries(
+        &self,
+        connection: Option<&str>,
+    ) -> Result<Vec<BankEntryView>> {
         Ok(sqlx::query_as(
             "SELECT e.id, e.bank_account_id, e.external_key, e.accounting_date, e.currency_code,
                     e.signed_amount_minor, e.counterparty_name, e.mcc, e.bank_category, c.bank_card_id, c.card_origin
              FROM bank_entries e LEFT JOIN bank_entry_card_links c ON c.bank_entry_id = e.id
+             WHERE ?1 IS NULL OR EXISTS (
+                 SELECT 1 FROM statement_entries se JOIN bank_statements s ON s.id = se.statement_id
+                 WHERE se.entry_id = e.id AND s.connection_id = ?1
+             )
              ORDER BY e.accounting_date, e.id",
         )
+        .bind(connection)
         .fetch_all(&self.pool)
         .await?)
     }

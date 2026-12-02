@@ -10,19 +10,21 @@ Item {
         id: app
         property int reconciled: 0
         property string matchDecision: ""
+        property string connectionFilter: ""
         signal reply(string request, var data, string error)
 
         function command(request, action, args) {
             Qt.callLater(() => {
                 if (action === "ledger_books")
                     reply(request, [{id:"book", name:"Дом"}], "")
-                else if (action === "ledger_state")
+                else if (action === "ledger_state") {
+                    connectionFilter = args.connection
                     reply(request, {
                         accounts:[{id:"cash", name:"Банк"}],
                         bank_entries:[{id:"row", bank_account_id:"account", accounting_date:"2026-03-28", signed_amount_minor:-25000}],
                         journal:[{id:"tx", description:"Покупка", accounting_date:"2026-03-28", transaction_kind:"manual", postings:[]}]
                     }, "")
-                else if (action === "ledger_bank_review")
+                } else if (action === "ledger_bank_review")
                     reply(request, {origins:[], cards:[], allocations:[], matches: matchDecision ? [] : [{
                         manual_transaction_id:"manual", manual_date:"2026-03-28", manual_signed_minor:-24000,
                         statement_date:"2026-03-28", statement_signed_minor:-25000
@@ -56,6 +58,13 @@ Item {
     TestCase {
         name: "Книга"
         when: windowShown
+
+        function test_bank_result_selects_the_source_filter() {
+            tryCompare(page, "bankEntryId", "row")
+            page.showBankResult("ofx-source")
+            tryCompare(app, "connectionFilter", "ofx-source")
+            compare(page.bankEntryId, "row")
+        }
 
         function test_keeps_the_manual_payment_separate() {
             tryCompare(page, "bankEntryId", "row")

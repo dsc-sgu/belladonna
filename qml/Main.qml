@@ -27,7 +27,14 @@ ApplicationWindow {
     StackLayout {
         anchors.fill: parent
         currentIndex: tabs.currentIndex
-        SyncPage { desktop: window.desktop; connectionsModel: window.connectionsModel }
+        SyncPage {
+            desktop: window.desktop
+            connectionsModel: window.connectionsModel
+            onBankResultRequested: connection => {
+                ledger.showBankResult(connection)
+                tabs.currentIndex = 3
+            }
+        }
         ExpensesPage {
             desktop: window.desktop
             expensesModel: window.expensesModel
@@ -37,7 +44,7 @@ ApplicationWindow {
             }
         }
         EconomyPage { id: economy; desktop: window.desktop }
-        LedgerPage { desktop: window.desktop }
+        LedgerPage { id: ledger; desktop: window.desktop }
     }
 
     Timer {

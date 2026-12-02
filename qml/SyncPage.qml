@@ -6,6 +6,7 @@ Pane {
     id: page
     required property var desktop
     required property var connectionsModel
+    signal bankResultRequested(string connection)
     readonly property var rows: desktop.snapshot.connections || []
     readonly property var selected: rows.filter(row => row.selected)
     readonly property var run: desktop.snapshot.run || {}
@@ -69,6 +70,8 @@ Pane {
                 required property bool selected
                 readonly property var result: page.connectionResult(connection_id)
                 readonly property var diagnostics: result?.error?.details?.fns_details || []
+                readonly property bool bankReady: provider_key === "ofx" &&
+                    ["succeeded", "partial"].includes(result?.read_status)
                 readonly property bool anytypeDiagnostic: provider_key === "anytype"
                     && (page.rows.some(row => row.connection_id === connection_id && row.delivery_issue)
                         || ["delivery_unknown", "delivery_rejected"].includes(result?.error?.code))
@@ -115,11 +118,13 @@ Pane {
                         Button {
                             id: detailsButton
                             anchors.fill: parent
-                            objectName: delegate.anytypeDiagnostic ? "anytypeDetails" : "fnsDetails"
-                            text: qsTr("Подробности…")
-                            visible: delegate.anytypeDiagnostic || delegate.diagnostics.length > 0
+                            objectName: delegate.bankReady ? "bankDetails" : (delegate.anytypeDiagnostic ? "anytypeDetails" : "fnsDetails")
+                            text: delegate.bankReady ? qsTr("Выписка…") : qsTr("Подробности…")
+                            visible: delegate.bankReady || delegate.anytypeDiagnostic || delegate.diagnostics.length > 0
                             onClicked: {
-                                if (delegate.anytypeDiagnostic)
+                                if (delegate.bankReady)
+                                    page.bankResultRequested(delegate.connection_id)
+                                else if (delegate.anytypeDiagnostic)
                                     anytypeDetails.inspect(delegate.connection_id)
                                 else
                                     detailDiagnostics.showReports(delegate.diagnostics)

@@ -12,16 +12,11 @@ pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> R
             app.create_book(required(input, "name")?).await?,
         )?);
     }
+    if action == "ledger_state" {
+        return ledger_state(app, input).await;
+    }
     let book = required(input, "book")?;
     match action {
-        "ledger_state" => {
-            let (accounts, journal, bank_entries) = tokio::try_join!(
-                app.get_ledger_accounts(book, true),
-                app.book_journal(book),
-                app.list_bank_entries()
-            )?;
-            Ok(json!({"accounts":accounts, "journal":journal, "bank_entries":bank_entries}))
-        }
         "ledger_create_account" => {
             let draft = AccountDraft {
                 book_id: book.to_owned(),
@@ -75,4 +70,23 @@ pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> R
         )?),
         _ => Err(Error::Invalid("Неизвестная операция книги")),
     }
+}
+
+async fn ledger_state(app: &Application, input: &Value) -> Result<Value> {
+    let accounts_and_journal = async {
+        if let Some(book) = input["book"].as_str().filter(|book| !book.is_empty()) {
+            tokio::try_join!(app.get_ledger_accounts(book, true), app.book_journal(book))
+        } else {
+            Ok((Vec::new(), Vec::new()))
+        }
+    };
+    let entries = async {
+        if let Some(connection) = input["connection"].as_str().filter(|id| !id.is_empty()) {
+            app.list_bank_entries_for_connection(connection).await
+        } else {
+            app.list_bank_entries().await
+        }
+    };
+    let ((accounts, journal), bank_entries) = tokio::try_join!(accounts_and_journal, entries)?;
+    Ok(json!({"accounts":accounts, "journal":journal, "bank_entries":bank_entries}))
 }

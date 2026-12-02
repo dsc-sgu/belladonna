@@ -13,6 +13,7 @@ Item {
     property var accounts: []
     property var journal: []
     property var bankEntries: []
+    property string statementConnection: ""
     property string transactionId: ""
     property string bankEntryId: ""
     property var sources: []
@@ -38,8 +39,13 @@ Item {
     }
 
     function reload() {
-        if (bookId)
-            request("ledger_state", {})
+        request("ledger_state", {connection:statementConnection})
+    }
+
+    function showBankResult(connection) {
+        statementConnection = connection
+        sections.currentIndex = 1
+        reload()
     }
 
     function openTransaction(row) {
@@ -162,6 +168,12 @@ Item {
             }
 
             ColumnLayout {
+                Button {
+                    text: qsTr("Показать все выписки")
+                    visible: !!page.statementConnection
+                    enabled: !page.pending
+                    onClicked: page.showBankResult("")
+                }
                 RowLayout {
                     ComboBox {
                         id: banks

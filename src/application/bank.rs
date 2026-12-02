@@ -137,7 +137,18 @@ impl Application {
     /// # Errors
     /// Returns an error if storage cannot be read.
     pub async fn list_bank_entries(&self) -> Result<Vec<BankEntryView>> {
-        self.store.bank_entries().await
+        self.store.bank_entries(None).await
+    }
+
+    /// Lists the saved entries originating from the selected statement connection.
+    ///
+    /// # Errors
+    /// Returns an error if storage cannot be read.
+    pub async fn list_bank_entries_for_connection(
+        &self,
+        connection: &str,
+    ) -> Result<Vec<BankEntryView>> {
+        self.store.bank_entries(Some(connection)).await
     }
 
     /// Reads the collected source records of an imported bank entry.

@@ -110,7 +110,7 @@ ModalDialog {
             id: sections
             Layout.fillWidth: true
             TabButton { text: qsTr("Источники и сверка") }
-            TabButton { text: qsTr("Проведение") }
+            TabButton { text: qsTr("Проведение"); visible: !!dialog.bookId }
             TabButton { text: qsTr("Карты") }
         }
         StackLayout {
