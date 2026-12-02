@@ -8,6 +8,7 @@
     <file>ScheduleDialog.qml</file>
     <file>ConnectionDialog.qml</file>
     <file>ExpensesPage.qml</file>
+    <file>EconomyPage.qml</file>
     <file alias="coin_purse.svg">../assets/icons/coin_purse.svg</file>
   </qresource>
 </RCC>

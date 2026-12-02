@@ -13,6 +13,7 @@ Pane {
     property var candidates: []
     property var owners: []
     property var document: null
+    signal linkPurchaseRequested(var document)
     readonly property var receipt: document ? document.receipt : null
     readonly property var electronicSettlement: document
         ? document.settlements.find(settlement => settlement.method === "electronic") : null
@@ -151,6 +152,14 @@ Pane {
                     (page.receipt.item_total_cents == null ? "\n" + qsTr("Позиции пока недоступны") : "") : ""
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
+            }
+            Button {
+                visible: !!page.document
+                text: qsTr("Связать с покупкой")
+                onClicked: {
+                    details.close()
+                    page.linkPurchaseRequested(page.document)
+                }
             }
             Label {
                 objectName: "receiptSettlement"

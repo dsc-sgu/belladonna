@@ -20,13 +20,22 @@ ApplicationWindow {
         id: tabs
         TabButton { text: qsTr("Синхронизация") }
         TabButton { text: qsTr("Расходы") }
+        TabButton { text: qsTr("Покупки и погашение") }
     }
 
     StackLayout {
         anchors.fill: parent
         currentIndex: tabs.currentIndex
         SyncPage { desktop: window.desktop; connectionsModel: window.connectionsModel }
-        ExpensesPage { desktop: window.desktop; expensesModel: window.expensesModel }
+        ExpensesPage {
+            desktop: window.desktop
+            expensesModel: window.expensesModel
+            onLinkPurchaseRequested: document => {
+                economy.openDocument(document)
+                tabs.currentIndex = 2
+            }
+        }
+        EconomyPage { id: economy; desktop: window.desktop }
     }
 
     Timer {

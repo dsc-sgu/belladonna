@@ -121,6 +121,22 @@ impl Application {
         self.store.obligation(id).await
     }
 
+    /// Lists the recorded obligations and their current balances.
+    ///
+    /// # Errors
+    /// Returns an error when storage cannot be read.
+    pub async fn get_obligations(&self) -> Result<Vec<ObligationView>> {
+        self.store.obligations().await
+    }
+
+    /// Lists recorded payments and their available amounts.
+    ///
+    /// # Errors
+    /// Returns an error when storage cannot be read.
+    pub async fn get_payments(&self) -> Result<Vec<PaymentView>> {
+        self.store.payments().await
+    }
+
     /// Records a manual payment without inferring a funding source or postings.
     ///
     /// # Errors
