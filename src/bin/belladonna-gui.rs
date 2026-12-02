@@ -1,5 +1,7 @@
 #[path = "desktop/economy.rs"]
 mod economy;
+#[path = "desktop/ledger.rs"]
+mod ledger;
 #[path = "desktop/models.rs"]
 mod models;
 
@@ -303,6 +305,7 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
             .await?;
             Ok(Value::Null)
         }
+        _ if action.starts_with("ledger_") => ledger::perform(app, action, input).await,
         _ if action.starts_with("economy_") => economy::perform(app, action, input).await,
         _ => connection_command(app, action, input).await,
     }

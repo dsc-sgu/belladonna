@@ -21,6 +21,7 @@ ApplicationWindow {
         TabButton { text: qsTr("Синхронизация") }
         TabButton { text: qsTr("Расходы") }
         TabButton { text: qsTr("Покупки и погашение") }
+        TabButton { text: qsTr("Книга") }
     }
 
     StackLayout {
@@ -36,6 +37,7 @@ ApplicationWindow {
             }
         }
         EconomyPage { id: economy; desktop: window.desktop }
+        LedgerPage { desktop: window.desktop }
     }
 
     Timer {
