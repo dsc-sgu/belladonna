@@ -1,3 +1,5 @@
+#[path = "cli/economy.rs"]
+mod economy_cli;
 #[path = "cli/ledger.rs"]
 mod ledger_cli;
 
@@ -109,6 +111,8 @@ enum Purchases {
         #[arg(long)]
         input: PathBuf,
     },
+    #[command(flatten)]
+    Tools(economy_cli::PurchaseTools),
 }
 
 #[derive(Subcommand)]
@@ -145,6 +149,8 @@ enum Payments {
         #[arg(long)]
         preview: bool,
     },
+    #[command(flatten)]
+    Tools(economy_cli::PaymentTools),
 }
 
 #[derive(serde::Deserialize)]
@@ -339,6 +345,7 @@ async fn execute(cli: Cli) -> Result<Value> {
 
 async fn execute_purchases(app: &Application, command: Purchases) -> Result<Value> {
     match command {
+        Purchases::Tools(command) => economy_cli::purchases(app, command).await,
         Purchases::List { archived: false } => {
             Ok(serde_json::to_value(app.get_purchase_history().await?)?)
         }
@@ -379,6 +386,7 @@ async fn execute_obligations(app: &Application, command: Obligations) -> Result<
 
 async fn execute_payments(app: &Application, command: Payments) -> Result<Value> {
     match command {
+        Payments::Tools(command) => economy_cli::payments(app, command).await,
         Payments::Record { input } => {
             let draft = serde_json::from_slice(&tokio::fs::read(input).await?)?;
             Ok(serde_json::to_value(app.register_payment(draft).await?)?)
