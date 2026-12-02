@@ -196,9 +196,38 @@ impl SqliteStore {
                 .execute(&mut *tx)
                 .await?;
         }
+        if index_times {
+            register_statement_payments(&mut tx, &statement).await?;
+        }
         tx.commit().await?;
         Ok(statement)
     }
+}
+
+async fn register_statement_payments(db: &mut SqliteConnection, statement: &str) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO payments(id, paid_on, direction, currency_code, amount_minor)
+         SELECT 'bank:' || e.id, e.accounting_date,
+                CASE WHEN e.signed_amount_minor < 0 THEN 'outgoing' ELSE 'incoming' END,
+                e.currency_code, ABS(e.signed_amount_minor)
+         FROM statement_entries x JOIN bank_entries e ON e.id = x.entry_id
+         WHERE x.statement_id = ?
+           AND NOT EXISTS (SELECT 1 FROM bank_payment_sources s WHERE s.bank_entry_id = e.id)",
+    )
+    .bind(statement)
+    .execute(&mut *db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO bank_payment_sources(bank_entry_id, payment_id, currency_code)
+         SELECT e.id, 'bank:' || e.id, e.currency_code
+         FROM statement_entries x JOIN bank_entries e ON e.id = x.entry_id
+         WHERE x.statement_id = ?
+           AND NOT EXISTS (SELECT 1 FROM bank_payment_sources s WHERE s.bank_entry_id = e.id)",
+    )
+    .bind(statement)
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 pub(super) async fn post_bank_entry(
@@ -403,11 +432,21 @@ pub(super) async fn posted_bank_entry(
          FROM bank_posting_links l
          JOIN bank_entries e ON e.id = l.bank_entry_id
          JOIN postings p ON p.id = l.posting_id
-         JOIN ledger_transactions t ON t.id = p.transaction_id AND t.transaction_kind = 'bank_movement'
+         JOIN ledger_transactions t ON t.id = p.transaction_id
+         JOIN bank_payment_sources s ON s.bank_entry_id = e.id
          JOIN ledger_accounts a ON a.book_id = l.book_id AND a.account_role = 'unallocated'
-         WHERE l.book_id = ? AND e.id = ?",
-    ).bind(book).bind(entry).fetch_optional(db).await?
-        .ok_or(Error::Invalid("Строка выписки не проведена через счёт неразнесённых операций"))
+         WHERE l.book_id = ? AND e.id = ?
+           AND (t.transaction_kind = 'bank_movement'
+                OR EXISTS (SELECT 1 FROM manual_payment_postings m
+                           WHERE m.payment_id = s.payment_id AND m.transaction_id = t.id))",
+    )
+    .bind(book)
+    .bind(entry)
+    .fetch_optional(db)
+    .await?
+    .ok_or(Error::Invalid(
+        "Строка выписки не проведена через счёт неразнесённых операций",
+    ))
 }
 
 pub(super) async fn other_bank_entry_uses(

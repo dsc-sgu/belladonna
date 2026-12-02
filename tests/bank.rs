@@ -736,6 +736,148 @@ fn allocation_draft(
 }
 
 #[rstest::rstest]
+#[case::exact(false)]
+#[case::ambiguous(true)]
+#[tokio::test]
+async fn late_statement_keeps_the_registered_payment_and_its_money_posting(
+    #[case] ambiguous: bool,
+) {
+    use belladonna::application::{
+        ManualPaymentPostingDraft, PaymentDirection, PaymentDraft, PaymentFunding,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let path = write_statement(dir.path(), "20260327", "1.00");
+    let connection = app.add_ofx_connection("Выписка", &path).await.unwrap();
+    app.set_selected_connections(&[connection]).await.unwrap();
+    app.sync_run().await.unwrap();
+    let earlier = app.list_bank_entries().await.unwrap().remove(0);
+    let book = app.create_book("Дом").await.unwrap().id;
+    let bank = ledger_account(&app, &book, "Банк", AccountType::Asset).await;
+    app.map_bank_account(&book, &earlier.bank_account_id, &bank)
+        .await
+        .unwrap();
+    let manual = app
+        .register_payment(PaymentDraft {
+            paid_on: "2026-03-28".into(),
+            direction: PaymentDirection::Outgoing,
+            currency_code: "RUB".into(),
+            amount_minor: 12_000,
+        })
+        .await
+        .unwrap();
+    let revision = app
+        .set_payment_funding(
+            &manual.id,
+            manual.revision,
+            &PaymentFunding::Bank {
+                bank_account_id: earlier.bank_account_id,
+            },
+        )
+        .await
+        .unwrap();
+    let transaction = app
+        .post_manual_payment(
+            &book,
+            &manual.id,
+            &ManualPaymentPostingDraft {
+                command_id: "manual-bank-payment".into(),
+                expected_revision: revision,
+                money_account_id: bank,
+                parts: vec![],
+            },
+        )
+        .await
+        .unwrap();
+    let journal = app.book_journal(&book).await.unwrap();
+    let posting = journal
+        .iter()
+        .find(|row| row.id == transaction)
+        .unwrap()
+        .postings[0]
+        .id
+        .clone();
+    write_statement(dir.path(), "20260328", "-120.00");
+    let mut late = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("<FITID>op-42", "<FITID>later");
+    if ambiguous {
+        let (_, movement) = late.split_once("<STMTTRN>").unwrap();
+        let (movement, _) = movement.split_once("</STMTTRN>").unwrap();
+        let duplicate = format!(
+            "<STMTTRN>{}</STMTTRN>",
+            movement.replace("<FITID>later", "<FITID>another")
+        );
+        late = late.replace("</BANKTRANLIST>", &format!("{duplicate}</BANKTRANLIST>"));
+    }
+    std::fs::write(&path, late).unwrap();
+    app.sync_run().await.unwrap();
+    app.sync_run().await.unwrap();
+
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    let entry = reopened
+        .list_bank_entries()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.external_key == "later")
+        .unwrap();
+    let payments = reopened.get_payments().await.unwrap();
+    let payment = payments.iter().find(|row| row.id == manual.id).unwrap();
+    if ambiguous {
+        assert_eq!(payments.len(), 4);
+        assert_eq!(payment.bank_entry_id, None);
+        check_ambiguous_registered_payment(&reopened, &book, &entry.id, &transaction).await;
+        return;
+    }
+    assert_eq!(payments.len(), 2);
+    assert_eq!(payment.bank_entry_id.as_deref(), Some(entry.id.as_str()));
+    assert!(payment.revision > revision + 1);
+    let sources = reopened
+        .get_transaction_sources(&book, &transaction)
+        .await
+        .unwrap();
+    assert_eq!(sources[0].posting_id, posting);
+    assert_eq!(sources[0].entry.id, entry.id);
+    assert_eq!(
+        reopened
+            .post_saved_bank_entries(&book, &[entry.id])
+            .await
+            .unwrap(),
+        [transaction]
+    );
+    assert_eq!(
+        reopened.book_journal(&book).await.unwrap().len(),
+        journal.len()
+    );
+}
+
+async fn check_ambiguous_registered_payment(
+    app: &Application,
+    book: &str,
+    entry: &str,
+    transaction: &str,
+) {
+    let candidates = app.list_bank_manual_matches(book, entry).await.unwrap();
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0].manual_transaction_id, transaction);
+    assert!(
+        app.post_saved_bank_entries(book, &[entry.into()])
+            .await
+            .is_err()
+    );
+    app.confirm_bank_manual_match(book, entry, transaction, BankManualDecision::Separate)
+        .await
+        .unwrap();
+    assert!(
+        app.post_saved_bank_entries(book, &[entry.into()])
+            .await
+            .is_ok()
+    );
+}
+
+#[rstest::rstest]
 #[case("-120.00", 12_000, None)]
 #[case("-125.00", 12_500, Some(BankManualDecision::Correct))]
 #[case("-125.00", 12_000, Some(BankManualDecision::Separate))]

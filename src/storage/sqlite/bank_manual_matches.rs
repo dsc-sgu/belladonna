@@ -1,4 +1,9 @@
-use super::{SqliteStore, bank::link_bank_entry, ledger::post_transaction, timestamp};
+use super::{
+    SqliteStore,
+    bank::{link_bank_entry, revise_bank_payment},
+    ledger::post_transaction,
+    timestamp,
+};
 use crate::application::{BankManualDecision, BankManualMatch, PostingDraft, PostingSide};
 use crate::{Error, Result};
 use sqlx::SqliteConnection;
@@ -80,6 +85,7 @@ pub(super) async fn match_statement_payments(
     db: &mut SqliteConnection,
     statement: &str,
 ) -> Result<()> {
+    match_registered_payments(db, statement).await?;
     sqlx::query(
         "WITH exact AS (
             SELECT c.*, COUNT(*) OVER (PARTITION BY c.book_id, c.bank_entry_id) AS manual_count,
@@ -91,8 +97,56 @@ pub(super) async fn match_statement_payments(
         INSERT INTO bank_posting_links(book_id, bank_entry_id, posting_id, currency_code)
         SELECT c.book_id, c.bank_entry_id, c.posting_id, c.currency_code FROM exact c
         JOIN statement_entries s ON s.entry_id = c.bank_entry_id
-        WHERE s.statement_id = ? AND c.manual_count = 1 AND c.statement_count = 1",
+        WHERE s.statement_id = ? AND c.manual_count = 1 AND c.statement_count = 1
+          AND NOT EXISTS (SELECT 1 FROM manual_payment_postings m
+                          WHERE m.transaction_id = c.manual_transaction_id)
+          AND NOT EXISTS (SELECT 1 FROM registered_bank_payment_matches r
+                          WHERE r.bank_entry_id = c.bank_entry_id)",
     ).bind(statement).execute(db).await?;
+    Ok(())
+}
+
+#[derive(sqlx::FromRow)]
+struct RegisteredMatch {
+    payment_id: String,
+    bank_entry_id: String,
+    book_id: String,
+    currency_code: String,
+    transaction_id: String,
+}
+
+async fn match_registered_payments(db: &mut SqliteConnection, statement: &str) -> Result<()> {
+    let matches: Vec<RegisteredMatch> = sqlx::query_as(
+        "WITH candidates AS (
+            SELECT r.*, COUNT(*) OVER (PARTITION BY r.bank_entry_id) AS payments,
+                        COUNT(*) OVER (PARTITION BY r.payment_id) AS entries
+            FROM registered_bank_payment_matches r
+         )
+         SELECT c.payment_id, c.bank_entry_id, c.book_id, c.currency_code, c.transaction_id
+         FROM candidates c JOIN statement_entries s ON s.entry_id = c.bank_entry_id
+         WHERE s.statement_id = ? AND c.payments = 1 AND c.entries = 1
+           AND NOT EXISTS (SELECT 1 FROM bank_payment_sources p WHERE p.bank_entry_id = c.bank_entry_id)
+           AND NOT EXISTS (SELECT 1 FROM pending_bank_manual_matches m
+                           WHERE m.bank_entry_id = c.bank_entry_id AND m.posting_id <> c.posting_id
+                             AND m.manual_date = m.statement_date
+                             AND m.manual_signed_minor = m.statement_signed_minor
+                             AND m.manual_transaction_id NOT IN (SELECT transaction_id FROM changed_manual_transactions))",
+    ).bind(statement).fetch_all(&mut *db).await?;
+    for candidate in matches {
+        sqlx::query(
+            "INSERT INTO bank_payment_sources(bank_entry_id, payment_id, currency_code) VALUES (?, ?, ?)",
+        ).bind(&candidate.bank_entry_id).bind(&candidate.payment_id).bind(&candidate.currency_code)
+            .execute(&mut *db).await?;
+        link_bank_entry(
+            db,
+            &candidate.book_id,
+            &candidate.bank_entry_id,
+            &candidate.currency_code,
+            &candidate.transaction_id,
+        )
+        .await?;
+        revise_bank_payment(db, &candidate.bank_entry_id).await?;
+    }
     Ok(())
 }
 
