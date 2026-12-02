@@ -8,7 +8,8 @@ mod ledger_descriptions;
 pub use ledger_descriptions::TransactionDescriptionConflict;
 mod manual_transactions;
 pub use manual_transactions::{
-    ManualTransactionChange, ManualTransactionChangeDraft, ManualTransactionVersion,
+    ManualTransactionChange, ManualTransactionChangeDraft, ManualTransactionChangePreview,
+    ManualTransactionVersion,
 };
 mod manual_payments;
 pub use manual_payments::{ManualPaymentPostingDraft, PaymentFunding};

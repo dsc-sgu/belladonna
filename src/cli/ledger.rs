@@ -173,6 +173,8 @@ pub(super) enum Transactions {
         id: String,
         #[arg(long)]
         input: PathBuf,
+        #[arg(long)]
+        preview: bool,
     },
     Void {
         #[arg(long)]
@@ -181,6 +183,8 @@ pub(super) enum Transactions {
         id: String,
         #[arg(long)]
         input: PathBuf,
+        #[arg(long)]
+        preview: bool,
     },
 }
 
@@ -382,12 +386,18 @@ async fn transactions(app: &Application, command: Transactions) -> Result<Value>
         Transactions::History { book, id } => {
             value(app.get_manual_transaction_history(&book, &id).await?)
         }
-        Transactions::Edit { book, id, input } => {
-            change_transaction(app, &book, &id, &input, false).await
-        }
-        Transactions::Void { book, id, input } => {
-            change_transaction(app, &book, &id, &input, true).await
-        }
+        Transactions::Edit {
+            book,
+            id,
+            input,
+            preview,
+        } => change_transaction(app, &book, &id, &input, false, preview).await,
+        Transactions::Void {
+            book,
+            id,
+            input,
+            preview,
+        } => change_transaction(app, &book, &id, &input, true, preview).await,
     }
 }
 
@@ -397,6 +407,7 @@ async fn change_transaction(
     id: &str,
     input: &Path,
     cancel: bool,
+    preview: bool,
 ) -> Result<Value> {
     let draft: ManualTransactionChangeDraft = read(input).await?;
     if matches!(draft.change, ManualTransactionChange::Cancel { .. }) != cancel {
@@ -404,7 +415,14 @@ async fn change_transaction(
             "Тип изменения в файле не отвечает выбранной команде",
         ));
     }
-    value(app.change_manual_transaction(book, id, &draft).await?)
+    if preview {
+        value(
+            app.preview_manual_transaction_change(book, id, &draft)
+                .await?,
+        )
+    } else {
+        value(app.change_manual_transaction(book, id, &draft).await?)
+    }
 }
 
 pub(super) async fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {

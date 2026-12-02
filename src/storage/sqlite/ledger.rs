@@ -367,15 +367,7 @@ pub(super) async fn post_transaction(
     if !periods.is_empty() {
         return Err(Error::ClosedPeriods(periods));
     }
-    for posting in postings {
-        let valid: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM ledger_accounts WHERE id = ? AND book_id = ?
-             AND archived_at IS NULL AND (accounting_start_date IS NULL OR accounting_start_date <= ?))",
-        ).bind(&posting.account_id).bind(book).bind(date).fetch_one(&mut *db).await?;
-        if !valid {
-            return Err(Error::Invalid("Счёт недоступен в книге на дату проведения"));
-        }
-    }
+    check_posting_accounts(db, book, date, postings).await?;
     let id = new_id();
     sqlx::query(
         "INSERT INTO ledger_transactions(id, book_id, accounting_date, transaction_kind, description, recorded_at)
@@ -391,4 +383,22 @@ pub(super) async fn post_transaction(
             .bind(posting.side).bind(posting.amount_minor).execute(&mut *db).await?;
     }
     Ok(id)
+}
+
+pub(super) async fn check_posting_accounts(
+    db: &mut SqliteConnection,
+    book: &str,
+    date: &str,
+    postings: &[PostingDraft],
+) -> Result<()> {
+    for posting in postings {
+        let valid: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM ledger_accounts WHERE id = ? AND book_id = ?
+             AND archived_at IS NULL AND (accounting_start_date IS NULL OR accounting_start_date <= ?))",
+        ).bind(&posting.account_id).bind(book).bind(date).fetch_one(&mut *db).await?;
+        if !valid {
+            return Err(Error::Invalid("Счёт недоступен в книге на дату проведения"));
+        }
+    }
+    Ok(())
 }

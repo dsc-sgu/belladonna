@@ -286,6 +286,14 @@ async fn amended_manual_transaction_can_be_cancelled_in_a_later_period_with_hist
             accounting_date: "2026-04-04".into(),
         },
     };
+    let preview = app
+        .preview_manual_transaction_change(&book, &initial, &cancellation)
+        .await
+        .unwrap();
+    assert_eq!(preview.reversal_date, "2026-04-04");
+    assert_eq!(preview.reversal_postings[0].amount_minor, 13_000);
+    assert_eq!(preview.reversal_postings[0].side, PostingSide::Credit);
+    assert_eq!(app.book_journal(&book).await.unwrap().len(), 3);
     let cancelled = app
         .change_manual_transaction(&book, &initial, &cancellation)
         .await

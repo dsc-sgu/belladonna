@@ -1,10 +1,14 @@
 use super::{
-    SqliteStore, command_outcomes::CommandOutcome, ledger::post_transaction,
+    SqliteStore,
+    command_outcomes::CommandOutcome,
+    ledger::{check_posting_accounts, closed_period_ids, post_transaction},
     settlement::check_revision,
 };
 use crate::application::{
-    ManualTransactionChange, ManualTransactionChangeDraft, ManualTransactionVersion, PostingDraft,
+    ManualTransactionChange, ManualTransactionChangeDraft, ManualTransactionChangePreview,
+    ManualTransactionVersion, PostingDraft,
 };
+use crate::domain::ledger::validate_postings;
 use crate::{Error, Result};
 use sqlx::SqliteConnection;
 
@@ -23,6 +27,18 @@ impl SqliteStore {
         ).bind(book).bind(transaction).fetch_all(&mut *tx).await?);
         tx.commit().await?;
         Ok(history)
+    }
+
+    pub(crate) async fn preview_manual_transaction_change(
+        &self,
+        book: &str,
+        transaction: &str,
+        draft: &ManualTransactionChangeDraft,
+    ) -> Result<ManualTransactionChangePreview> {
+        let mut tx = self.pool.begin().await?;
+        let (_, preview) = manual_change_plan(&mut tx, book, transaction, draft).await?;
+        tx.commit().await?;
+        Ok(preview)
     }
 
     pub(crate) async fn change_manual_transaction(
@@ -82,6 +98,54 @@ async fn apply_change(
     transaction: &str,
     draft: &ManualTransactionChangeDraft,
 ) -> Result<ManualTransactionVersion> {
+    let (currency, preview) = manual_change_plan(db, book, transaction, draft).await?;
+    if !preview.closed_period_ids.is_empty() {
+        return Err(Error::ClosedPeriods(preview.closed_period_ids));
+    }
+    let reversal = post_transaction(
+        db,
+        book,
+        &preview.reversal_date,
+        "manual",
+        "Сторно ручной транзакции",
+        &preview.reversal_postings,
+    )
+    .await?;
+    let replacement = match &draft.change {
+        ManualTransactionChange::Amend {
+            accounting_date,
+            description,
+            postings,
+        } => Some(
+            post_transaction(
+                db,
+                book,
+                accounting_date,
+                "manual",
+                description.trim(),
+                postings,
+            )
+            .await?,
+        ),
+        ManualTransactionChange::Cancel { .. } => None,
+    };
+    let revision = preview
+        .revision
+        .checked_add(1)
+        .ok_or(Error::Invalid("Переполнение версии транзакции"))?;
+    Ok(sqlx::query_as(
+        "INSERT INTO manual_transaction_changes(book_id, original_id, revision, currency_code, transaction_id, reversal_id, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING revision, transaction_id, reversal_id, reason",
+    ).bind(book).bind(transaction).bind(revision).bind(currency).bind(replacement)
+        .bind(reversal).bind(draft.reason.trim()).fetch_one(db).await?)
+}
+
+async fn manual_change_plan(
+    db: &mut SqliteConnection,
+    book: &str,
+    transaction: &str,
+    draft: &ManualTransactionChangeDraft,
+) -> Result<(String, ManualTransactionChangePreview)> {
     let currency = manual_root_currency(db, book, transaction).await?;
     let latest: ManualTransactionVersion = sqlx::query_as(
         "SELECT revision, transaction_id, reversal_id, reason FROM manual_transaction_changes
@@ -117,55 +181,37 @@ async fn apply_change(
             accounting_date
         }
     };
-    let reversal = reverse_transaction(db, book, active, reversal_date).await?;
-    let replacement = match &draft.change {
-        ManualTransactionChange::Amend {
-            accounting_date,
-            description,
-            postings,
-        } => Some(
-            post_transaction(
-                db,
-                book,
-                accounting_date,
-                "manual",
-                description.trim(),
-                postings,
-            )
-            .await?,
-        ),
-        ManualTransactionChange::Cancel { .. } => None,
-    };
-    let revision = latest
-        .revision
-        .checked_add(1)
-        .ok_or(Error::Invalid("Переполнение версии транзакции"))?;
-    Ok(sqlx::query_as(
-        "INSERT INTO manual_transaction_changes(book_id, original_id, revision, currency_code, transaction_id, reversal_id, reason)
-         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING revision, transaction_id, reversal_id, reason",
-    ).bind(book).bind(transaction).bind(revision).bind(currency).bind(replacement)
-        .bind(reversal).bind(draft.reason.trim()).fetch_one(db).await?)
-}
-
-async fn reverse_transaction(
-    db: &mut SqliteConnection,
-    book: &str,
-    transaction: &str,
-    date: &str,
-) -> Result<String> {
     let mut postings: Vec<PostingDraft> = sqlx::query_as(
         "SELECT account_id, side, amount_minor FROM postings WHERE transaction_id = ? ORDER BY line_no",
-    ).bind(transaction).fetch_all(&mut *db).await?;
+    ).bind(active).fetch_all(&mut *db).await?;
     for posting in &mut postings {
         posting.side = posting.side.opposite();
     }
-    post_transaction(
-        db,
-        book,
-        date,
-        "manual",
-        "Сторно ручной транзакции",
-        &postings,
-    )
-    .await
+
+    check_posting_accounts(db, book, reversal_date, &postings).await?;
+    let mut periods = closed_period_ids(db, book, reversal_date, reversal_date).await?;
+    if let ManualTransactionChange::Amend {
+        accounting_date,
+        postings,
+        ..
+    } = &draft.change
+    {
+        validate_postings(postings)?;
+        check_posting_accounts(db, book, accounting_date, postings).await?;
+        if accounting_date != reversal_date {
+            periods.extend(closed_period_ids(db, book, accounting_date, accounting_date).await?);
+            periods.sort_unstable();
+            periods.dedup();
+        }
+    }
+    Ok((
+        currency,
+        ManualTransactionChangePreview {
+            revision: latest.revision,
+            source_transaction_id: active.to_owned(),
+            reversal_date: reversal_date.to_owned(),
+            reversal_postings: postings,
+            closed_period_ids: periods,
+        },
+    ))
 }
