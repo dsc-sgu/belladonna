@@ -215,6 +215,8 @@ pub(super) enum Refunds {
         bank_entry: String,
         #[arg(long)]
         input: PathBuf,
+        #[arg(long)]
+        preview: bool,
     },
 }
 
@@ -294,10 +296,16 @@ pub(super) async fn execute(app: &Application, command: Ledger) -> Result<Value>
                     book,
                     bank_entry,
                     input,
+                    preview,
                 },
-        } => Ok(
-            json!({"id":app.confirm_bank_refund(&book, &bank_entry, &read(&input).await?).await?}),
-        ),
+        } => {
+            let draft = read(&input).await?;
+            if preview {
+                value(app.preview_bank_refund(&book, &bank_entry, &draft).await?)
+            } else {
+                Ok(json!({"id":app.confirm_bank_refund(&book, &bank_entry, &draft).await?}))
+            }
+        }
         Ledger::Transfers {
             command:
                 Transfers::Confirm {

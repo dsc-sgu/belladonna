@@ -807,6 +807,13 @@ async fn bank_refund_reduces_the_original_accounts_in_the_credit_month() {
         .await
         .unwrap();
     draft.parts[1].amount_minor = 2_000;
+    let preview = app
+        .preview_bank_refund(&book, &bank_entry, &draft)
+        .await
+        .unwrap();
+    assert_eq!(preview.remaining_minor, 0);
+    assert_eq!(preview.closed_period_ids, std::slice::from_ref(&april));
+
     assert!(
         matches!(app.confirm_bank_refund(&book, &bank_entry, &draft).await,
         Err(belladonna::Error::ClosedPeriods(ids)) if ids == vec![april.clone()])

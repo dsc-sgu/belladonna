@@ -2,13 +2,27 @@ use super::{
     SqliteStore,
     bank::{other_bank_entry_uses, posted_bank_entry},
     command_outcomes::CommandOutcome,
-    ledger::post_transaction,
+    ledger::{check_posting_accounts, closed_period_ids, post_transaction},
 };
-use crate::application::{BankAllocationPart, BankRefundDraft, PostingDraft, PostingSide};
+use crate::application::{
+    BankAllocationPart, BankRefundDraft, BankRefundPreview, PostingDraft, PostingSide,
+};
 use crate::{Error, Result};
 use sqlx::SqliteConnection;
 
 impl SqliteStore {
+    pub(crate) async fn preview_bank_refund(
+        &self,
+        book: &str,
+        credit: &str,
+        draft: &BankRefundDraft,
+    ) -> Result<BankRefundPreview> {
+        let mut tx = self.pool.begin().await?;
+        let (_, preview) = refund_plan(&mut tx, book, credit, draft).await?;
+        tx.commit().await?;
+        Ok(preview)
+    }
+
     pub(crate) async fn confirm_bank_refund(
         &self,
         book: &str,
@@ -37,6 +51,40 @@ async fn apply_refund(
     credit: &str,
     draft: &BankRefundDraft,
 ) -> Result<String> {
+    let (currency, preview) = refund_plan(db, book, credit, draft).await?;
+    if !preview.closed_period_ids.is_empty() {
+        return Err(Error::ClosedPeriods(preview.closed_period_ids));
+    }
+    let id = post_transaction(
+        db,
+        book,
+        &preview.accounting_date,
+        "manual",
+        "Возврат",
+        &preview.postings,
+    )
+    .await?;
+    sqlx::query(
+        "INSERT INTO bank_refunds(book_id, bank_entry_id, original_bank_entry_id, transaction_id, currency_code)
+         VALUES (?, ?, ?, ?, ?)",
+    ).bind(book).bind(credit).bind(&draft.original_bank_entry_id).bind(&id)
+        .bind(&currency).execute(&mut *db).await?;
+    for part in &draft.parts {
+        sqlx::query(
+            "INSERT INTO bank_refund_parts(book_id, bank_entry_id, currency_code, account_id, amount_minor)
+             VALUES (?, ?, ?, ?, ?)",
+        ).bind(book).bind(credit).bind(&currency).bind(&part.account_id)
+            .bind(part.amount_minor).execute(&mut *db).await?;
+    }
+    Ok(id)
+}
+
+async fn refund_plan(
+    db: &mut SqliteConnection,
+    book: &str,
+    credit: &str,
+    draft: &BankRefundDraft,
+) -> Result<(String, BankRefundPreview)> {
     let movement = posted_bank_entry(db, book, credit).await?;
     if movement.signed_amount_minor <= 0 {
         return Err(Error::Invalid("Для возврата нужно банковское зачисление"));
@@ -82,28 +130,21 @@ async fn apply_refund(
         side: PostingSide::Debit,
         amount_minor: available - remaining,
     });
-    let id = post_transaction(
-        db,
-        book,
-        &movement.accounting_date,
-        "manual",
-        "Возврат",
-        &postings,
-    )
-    .await?;
-    sqlx::query(
-        "INSERT INTO bank_refunds(book_id, bank_entry_id, original_bank_entry_id, transaction_id, currency_code)
-         VALUES (?, ?, ?, ?, ?)",
-    ).bind(book).bind(credit).bind(&draft.original_bank_entry_id).bind(&id)
-        .bind(&movement.currency_code).execute(&mut *db).await?;
-    for part in &draft.parts {
-        sqlx::query(
-            "INSERT INTO bank_refund_parts(book_id, bank_entry_id, currency_code, account_id, amount_minor)
-             VALUES (?, ?, ?, ?, ?)",
-        ).bind(book).bind(credit).bind(&movement.currency_code).bind(&part.account_id)
-            .bind(part.amount_minor).execute(&mut *db).await?;
-    }
-    Ok(id)
+
+    let date = movement.accounting_date;
+    check_posting_accounts(db, book, &date, &postings).await?;
+    let periods = closed_period_ids(db, book, &date, &date).await?;
+    Ok((
+        movement.currency_code,
+        BankRefundPreview {
+            accounting_date: date,
+            original_bank_entry_id: draft.original_bank_entry_id.clone(),
+            available_minor: available,
+            remaining_minor: remaining,
+            postings,
+            closed_period_ids: periods,
+        },
+    ))
 }
 
 async fn check_refund_part(
