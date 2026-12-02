@@ -37,6 +37,9 @@ pub struct PurchaseView {
     pub archived_at: Option<i64>,
     #[sqlx(skip)]
     pub evidence: Vec<PurchaseEvidence>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub annotations: Vec<String>,
 }
 
 impl Application {
@@ -92,6 +95,27 @@ impl Application {
     /// Returns an error for an unknown purchase, stale revision or failed write.
     pub async fn archive_purchase(&self, id: &str, expected_revision: i64) -> Result<()> {
         self.store.archive_purchase(id, expected_revision).await
+    }
+
+    /// Replaces the analytical labels of the selected purchase revision.
+    ///
+    /// # Errors
+    /// Returns an error for an empty label, stale revision, archived purchase or failed write.
+    pub async fn set_purchase_annotations(
+        &self,
+        id: &str,
+        expected_revision: i64,
+        labels: &[String],
+    ) -> Result<i64> {
+        let labels: std::collections::BTreeSet<&str> =
+            labels.iter().map(|label| label.trim()).collect();
+        if labels.contains("") {
+            return Err(Error::Invalid("Аналитическая метка не может быть пустой"));
+        }
+        let labels: Vec<_> = labels.into_iter().collect();
+        self.store
+            .set_purchase_annotations(id, expected_revision, &labels)
+            .await
     }
 
     /// Adds the confirmed evidence as a single update to the purchase.

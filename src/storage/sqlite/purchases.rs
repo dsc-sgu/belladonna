@@ -49,8 +49,17 @@ impl SqliteStore {
                 .or_default()
                 .push(decode_evidence(receipt, item)?);
         }
+        let labels: Vec<(String, String)> = sqlx::query_as(
+            "SELECT a.purchase_id, a.label FROM purchase_annotations a JOIN purchases p ON p.id = a.purchase_id
+             WHERE (p.archived_at IS NOT NULL) = ? ORDER BY a.purchase_id, a.label",
+        ).bind(archived).fetch_all(&mut *tx).await?;
+        let mut annotations: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (purchase, label) in labels {
+            annotations.entry(purchase).or_default().push(label);
+        }
         for purchase in &mut purchases {
             purchase.evidence = by_purchase.remove(&purchase.id).unwrap_or_default();
+            purchase.annotations = annotations.remove(&purchase.id).unwrap_or_default();
         }
         tx.commit().await?;
         Ok(purchases)
@@ -65,6 +74,7 @@ impl SqliteStore {
             .await?
             .ok_or(Error::Invalid("Покупка не найдена"))?;
         purchase.evidence = read_evidence(&mut tx, id).await?;
+        purchase.annotations = read_annotations(&mut tx, id).await?;
         tx.commit().await?;
         Ok(purchase)
     }
@@ -91,6 +101,45 @@ impl SqliteStore {
         Ok(())
     }
 
+    pub(crate) async fn set_purchase_annotations(
+        &self,
+        id: &str,
+        expected_revision: i64,
+        labels: &[&str],
+    ) -> Result<i64> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let revision: i64 = sqlx::query_scalar(
+            "SELECT revision FROM purchases WHERE id = ? AND archived_at IS NULL",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::Invalid("Покупка не найдена"))?;
+        check_revision(id, expected_revision, revision)?;
+        if read_annotations(&mut tx, id).await? == labels {
+            return Ok(revision);
+        }
+        sqlx::query("DELETE FROM purchase_annotations WHERE purchase_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        for label in labels {
+            sqlx::query("INSERT INTO purchase_annotations(purchase_id, label) VALUES (?, ?)")
+                .bind(id)
+                .bind(label)
+                .execute(&mut *tx)
+                .await?;
+        }
+        let revision = sqlx::query_scalar(
+            "UPDATE purchases SET revision = revision + 1 WHERE id = ? RETURNING revision",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(revision)
+    }
+
     pub(crate) async fn link_purchase_evidence(
         &self,
         id: &str,
@@ -113,6 +162,7 @@ impl SqliteStore {
             });
         }
         purchase.evidence = read_evidence(&mut tx, id).await?;
+        purchase.annotations = read_annotations(&mut tx, id).await?;
         let previous_count = purchase.evidence.len();
         for link in draft.evidence {
             if purchase.evidence.contains(&link) {
@@ -132,6 +182,15 @@ impl SqliteStore {
         tx.commit().await?;
         Ok(purchase)
     }
+}
+
+async fn read_annotations(tx: &mut Transaction<'_, Sqlite>, id: &str) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT label FROM purchase_annotations WHERE purchase_id = ? ORDER BY label",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?)
 }
 
 async fn read_evidence(

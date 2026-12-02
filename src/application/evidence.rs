@@ -30,12 +30,27 @@ pub struct DocumentSourceView {
 pub struct ReceiptDocumentView {
     pub receipt: ReceiptView,
     pub currency_code: Option<String>,
+    pub shop_counterparty_id: Option<String>,
     pub items: Vec<ReceiptItemView>,
     pub settlements: Vec<ReceiptSettlementView>,
     pub sources: Vec<DocumentSourceView>,
 }
 
 impl Application {
+    /// Confirms a counterparty for the location identified in the receipt.
+    ///
+    /// # Errors
+    /// Returns an error if the location or counterparty cannot be used or the write fails.
+    pub async fn link_receipt_shop_counterparty(
+        &self,
+        receipt: &str,
+        counterparty: &str,
+    ) -> Result<()> {
+        self.store
+            .link_receipt_shop_counterparty(receipt, counterparty)
+            .await
+    }
+
     /// Returns fiscal evidence and the origins from which it was imported.
     ///
     /// # Errors
