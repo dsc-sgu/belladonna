@@ -75,7 +75,7 @@ async fn upgrading_preserves_history_and_records_only_proven_currency_and_paymen
     }
 
     let app = Application::open(directory.path(), false).await.unwrap();
-    assert_eq!(app.schema_version().await.unwrap(), 30);
+    assert_eq!(app.schema_version().await.unwrap(), 31);
     assert_eq!(
         app.get_expense_report(None, None)
             .await
@@ -131,6 +131,62 @@ async fn upgrading_preserves_history_and_records_only_proven_currency_and_paymen
     .unwrap();
     assert_eq!(pending, ("plan".into(), "unknown".into()));
     assert!(!directory.path().join("belladonna.sqlite").exists());
+}
+
+#[tokio::test]
+async fn upgrading_bank_payments_preserves_existing_uses_postings_and_reconciliation() {
+    let directory = tempfile::tempdir().unwrap();
+    let pool = previous_database(directory.path(), 30).await;
+    raw_sql(
+        r"
+        INSERT INTO bank_accounts VALUES ('bank', 'ofx', 'account');
+        INSERT INTO bank_entries(id, bank_account_id, external_key, accounting_date, currency_code, signed_amount_minor)
+        VALUES ('entry', 'bank', 'operation', '2026-03-28', 'RUB', -25000);
+        INSERT INTO books(id, name) VALUES ('book', 'Дом');
+        INSERT INTO ledger_accounts(id, book_id, name, account_type, account_role) VALUES
+            ('money', 'book', 'Банк', 'asset', NULL),
+            ('clearing', 'book', 'Неразнесённые', 'asset', 'unallocated'),
+            ('expense', 'book', 'Расходы', 'expense', NULL);
+        INSERT INTO ledger_transactions(id, book_id, accounting_date, transaction_kind, description, recorded_at)
+        VALUES ('movement', 'book', '2026-03-28', 'bank_movement', 'Списание', 100),
+               ('allocation', 'book', '2026-03-28', 'manual', 'Разнесение', 101);
+        INSERT INTO postings(id, book_id, transaction_id, account_id, line_no, side, amount_minor)
+        VALUES ('posting', 'book', 'movement', 'money', 0, 'credit', 25000),
+               ('counter', 'book', 'movement', 'clearing', 1, 'debit', 25000),
+               ('expense-line', 'book', 'allocation', 'expense', 0, 'debit', 10000),
+               ('clearing-line', 'book', 'allocation', 'clearing', 1, 'credit', 10000);
+        INSERT INTO bank_posting_links VALUES ('book', 'entry', 'posting', 'RUB', 100);
+        INSERT INTO bank_allocations VALUES ('book', 'entry', 1, 'RUB', 'allocation', '2026-03-28', 101);
+        INSERT INTO bank_allocation_parts VALUES ('book', 'entry', 1, 'RUB', 'expense', 10000);
+        INSERT INTO payments(id, paid_on, direction, currency_code, amount_minor)
+        VALUES ('manual', '2026-03-28', 'outgoing', 'RUB', 10000);
+        ",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+
+    let app = Application::open(directory.path(), false).await.unwrap();
+    let payments = app.get_payments().await.unwrap();
+    assert_eq!(payments.len(), 2);
+    let imported = payments
+        .iter()
+        .find(|row| row.bank_entry_id.is_some())
+        .unwrap();
+    assert_eq!(imported.bank_entry_id.as_deref(), Some("entry"));
+    assert_eq!(imported.remaining_minor, 15_000);
+    assert!(
+        payments
+            .iter()
+            .any(|row| row.id == "manual" && row.remaining_minor == 10_000)
+    );
+    let sources = app
+        .get_transaction_sources("book", "movement")
+        .await
+        .unwrap();
+    assert_eq!(sources[0].posting_id, "posting");
+    assert_eq!(sources[0].reconciled_at, Some(100));
 }
 
 #[tokio::test]

@@ -417,12 +417,24 @@ pub(super) async fn other_bank_entry_uses(
     use_kind: &str,
 ) -> Result<i64> {
     Ok(sqlx::query_scalar(
-        "SELECT COALESCE(SUM(amount_minor), 0) FROM bank_entry_amount_uses
-         WHERE book_id = ? AND bank_entry_id = ? AND use_kind <> ?",
+        "SELECT COALESCE(SUM(u.amount_minor), 0)
+         FROM bank_payment_sources s JOIN payment_amount_uses u ON u.payment_id = s.payment_id
+         WHERE s.bank_entry_id = ? AND (u.book_id IS NOT ? OR u.use_kind <> ?)",
     )
-    .bind(book)
     .bind(entry)
+    .bind(book)
     .bind(use_kind)
     .fetch_one(db)
     .await?)
+}
+
+pub(super) async fn revise_bank_payment(db: &mut SqliteConnection, entry: &str) -> Result<()> {
+    sqlx::query(
+        "UPDATE payments SET revision = revision + 1
+         WHERE id = (SELECT payment_id FROM bank_payment_sources WHERE bank_entry_id = ?)",
+    )
+    .bind(entry)
+    .execute(db)
+    .await?;
+    Ok(())
 }

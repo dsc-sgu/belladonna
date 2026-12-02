@@ -1,6 +1,6 @@
 use super::{
     SqliteStore,
-    bank::{other_bank_entry_uses, posted_bank_entry},
+    bank::{other_bank_entry_uses, posted_bank_entry, revise_bank_payment},
     command_outcomes::CommandOutcome,
     ledger::{check_posting_accounts, closed_period_ids, post_transaction},
 };
@@ -76,6 +76,7 @@ async fn apply_refund(
         ).bind(book).bind(credit).bind(&currency).bind(&part.account_id)
             .bind(part.amount_minor).execute(&mut *db).await?;
     }
+    revise_bank_payment(db, credit).await?;
     Ok(id)
 }
 

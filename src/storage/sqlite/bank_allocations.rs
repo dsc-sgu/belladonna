@@ -1,6 +1,6 @@
 use super::{
     SqliteStore,
-    bank::{PostedBankEntry, other_bank_entry_uses, posted_bank_entry},
+    bank::{PostedBankEntry, other_bank_entry_uses, posted_bank_entry, revise_bank_payment},
     bank_refunds::check_refunded_basis,
     ledger::{closed_period_ids, post_transaction},
     timestamp,
@@ -138,6 +138,7 @@ async fn apply_bank_allocation(
         ).bind(book).bind(entry).bind(revision).bind(&payment.currency_code).bind(&part.account_id)
             .bind(part.amount_minor).execute(&mut *db).await?;
     }
+    revise_bank_payment(db, entry).await?;
     Ok(BankAllocationOutcome {
         revision,
         transaction_id,

@@ -78,7 +78,14 @@ async fn recognition_plan(
         "SELECT a.id, p.account_id FROM manual_payment_postings m
          JOIN ledger_accounts a ON a.book_id = m.book_id AND a.account_role = 'unallocated'
          JOIN postings p ON p.transaction_id = m.transaction_id AND p.line_no = 0
-         WHERE m.payment_id = ? AND m.book_id = ?",
+         WHERE m.payment_id = ?1 AND m.book_id = ?2
+         UNION ALL
+         SELECT a.id, p.account_id FROM bank_payment_sources s
+         JOIN bank_posting_links l ON l.bank_entry_id = s.bank_entry_id
+         JOIN postings p ON p.id = l.posting_id
+         JOIN ledger_transactions t ON t.id = p.transaction_id AND t.transaction_kind = 'bank_movement'
+         JOIN ledger_accounts a ON a.book_id = l.book_id AND a.account_role = 'unallocated'
+         WHERE s.payment_id = ?1 AND l.book_id = ?2",
     )
     .bind(id)
     .bind(book)

@@ -18,16 +18,12 @@ const OBLIGATION: &str =
             AS remaining_minor FROM obligations o WHERE (?1 IS NULL OR o.id = ?1) ORDER BY o.id";
 
 const PAYMENT: &str =
-    "SELECT p.id, p.paid_on, p.direction, p.currency_code, p.amount_minor, p.revision,
+    "SELECT p.id, s.bank_entry_id, p.paid_on, p.direction, p.currency_code, p.amount_minor, p.revision,
             p.amount_minor - COALESCE((
-                SELECT SUM(a.amount_minor) FROM settlement_allocations a
-                WHERE a.payment_id = p.id AND a.superseded_at IS NULL
-            ), 0) - COALESCE((
-                SELECT m.designated_minor FROM manual_payment_postings m WHERE m.payment_id = p.id
-            ),
-            0) - COALESCE((SELECT SUM(a.amount_minor) FROM payment_advances a WHERE a.payment_id = p.id), 0)
-            - COALESCE((SELECT SUM(u.amount_minor) FROM advance_uses u WHERE u.refund_payment_id = p.id), 0)
-            AS remaining_minor FROM payments p WHERE (?1 IS NULL OR p.id = ?1) ORDER BY p.paid_on DESC, p.id";
+                SELECT SUM(u.amount_minor) FROM payment_amount_uses u WHERE u.payment_id = p.id
+            ), 0) AS remaining_minor
+     FROM payments p LEFT JOIN bank_payment_sources s ON s.payment_id = p.id
+     WHERE (?1 IS NULL OR p.id = ?1) ORDER BY p.paid_on DESC, p.id";
 
 impl SqliteStore {
     pub(crate) async fn insert_settlement_counterparty(&self, name: &str) -> Result<String> {
@@ -100,9 +96,16 @@ impl SqliteStore {
         Ok(sqlx::query_as(
             "INSERT INTO payments(id, paid_on, direction, currency_code, amount_minor)
              VALUES (?, ?, ?, ?, ?)
-             RETURNING id, paid_on, direction, currency_code, amount_minor, revision, amount_minor AS remaining_minor",
-        ).bind(new_id()).bind(draft.paid_on).bind(draft.direction).bind(draft.currency_code)
-            .bind(draft.amount_minor).fetch_one(&self.pool).await?)
+             RETURNING id, NULL AS bank_entry_id, paid_on, direction, currency_code, amount_minor,
+                       revision, amount_minor AS remaining_minor",
+        )
+        .bind(new_id())
+        .bind(draft.paid_on)
+        .bind(draft.direction)
+        .bind(draft.currency_code)
+        .bind(draft.amount_minor)
+        .fetch_one(&self.pool)
+        .await?)
     }
 
     pub(crate) async fn payment(&self, id: &str) -> Result<PaymentView> {

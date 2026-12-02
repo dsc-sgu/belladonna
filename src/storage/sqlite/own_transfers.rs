@@ -1,6 +1,9 @@
 use super::{
     SqliteStore,
-    bank::{PostedBankEntry, other_bank_entry_uses, post_bank_entry, posted_bank_entry},
+    bank::{
+        PostedBankEntry, other_bank_entry_uses, post_bank_entry, posted_bank_entry,
+        revise_bank_payment,
+    },
     command_outcomes::CommandOutcome,
     ledger::post_transaction,
     new_id,
@@ -160,7 +163,8 @@ async fn start_transfer(
                                    principal_minor, fee_account_id, fee_minor, outgoing_transaction_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     ).bind(book).bind(outgoing).bind(&debit.currency_code).bind(&transit).bind(draft.principal_minor)
-        .bind(fee_account_id).bind(fee_minor).bind(&transaction).execute(db).await?;
+        .bind(fee_account_id).bind(fee_minor).bind(&transaction).execute(&mut *db).await?;
+    revise_bank_payment(db, outgoing).await?;
     Ok(OwnTransferView {
         outgoing_transaction_id: transaction,
         incoming_transaction_id: None,
@@ -220,8 +224,9 @@ async fn finish_transfer(
     .bind(&transaction)
     .bind(book)
     .bind(outgoing)
-    .execute(db)
+    .execute(&mut *db)
     .await?;
+    revise_bank_payment(db, incoming).await?;
     Ok(transaction)
 }
 

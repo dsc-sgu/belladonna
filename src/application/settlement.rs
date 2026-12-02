@@ -38,6 +38,8 @@ pub struct ObligationView {
 #[derive(Serialize, sqlx::FromRow)]
 pub struct PaymentView {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bank_entry_id: Option<String>,
     pub paid_on: String,
     pub direction: PaymentDirection,
     pub currency_code: String,

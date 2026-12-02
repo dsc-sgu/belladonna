@@ -92,7 +92,8 @@ async fn read_funding<'a>(db: impl SqliteExecutor<'a>, id: &str) -> Result<Optio
 
 async fn check_not_posted(db: &mut SqliteConnection, id: &str) -> Result<()> {
     let posted: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM manual_payment_postings WHERE payment_id = ?)",
+        "SELECT EXISTS(SELECT 1 FROM manual_payment_postings WHERE payment_id = ?1
+                       UNION ALL SELECT 1 FROM bank_payment_sources WHERE payment_id = ?1)",
     )
     .bind(id)
     .fetch_one(db)

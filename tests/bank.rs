@@ -117,6 +117,106 @@ async fn saved_statement_can_be_posted_once_without_its_file() {
     assert_eq!(unallocated.amount_minor, 25_000);
 }
 
+#[tokio::test]
+async fn bank_payment_shares_its_limit_between_settlement_and_direct_allocation() {
+    use belladonna::application::{
+        BankAllocationDraft, BankAllocationPart, ObligationDirection, ObligationDraft,
+        RepaymentPart, SettlementDraft, SettlementRecognitionDraft, SettlementRecognitionPart,
+    };
+
+    let (dir, app, book, bank, entry, transaction) = posted_payment().await;
+    let source = app
+        .get_transaction_sources(&book, &transaction)
+        .await
+        .unwrap()
+        .remove(0);
+    let reconciled_at = app
+        .reconcile_bank_posting(&book, &source.posting_id, &entry)
+        .await
+        .unwrap();
+    let payments = app.get_payments().await.unwrap();
+    assert_eq!(payments.len(), 1);
+    let payment = &payments[0];
+    assert_eq!(payment.remaining_minor, 25_000);
+    let target = ledger_account(&app, &book, "Услуги", AccountType::Expense).await;
+    let counterparty = app.register_counterparty("Поставщик").await.unwrap();
+    let debt = app
+        .register_obligation(ObligationDraft {
+            purchase_id: None,
+            counterparty_id: counterparty,
+            direction: ObligationDirection::Payable,
+            currency_code: "RUB".into(),
+            amount_minor: 10_000,
+        })
+        .await
+        .unwrap();
+    let settlement = SettlementDraft {
+        command_id: "settle-from-statement".into(),
+        payment_revision: payment.revision,
+        parts: vec![RepaymentPart {
+            obligation_id: debt.id,
+            obligation_revision: debt.revision,
+            amount_minor: 10_000,
+            currency_code: None,
+        }],
+    };
+    let recognition = SettlementRecognitionDraft {
+        book_id: book.clone(),
+        classifications: vec![SettlementRecognitionPart {
+            part_index: 0,
+            account_id: target.clone(),
+            amount_minor: 10_000,
+        }],
+    };
+    let settled = app
+        .confirm_settlement_with_recognition(&payment.id, &settlement, &recognition)
+        .await
+        .unwrap();
+    assert_eq!(settled.settlement.remaining_payment_minor, 15_000);
+    let mut allocation = BankAllocationDraft {
+        command_id: "allocate-statement-remainder".into(),
+        expected_revision: 0,
+        confirmed_on: "2026-03-28".into(),
+        parts: vec![BankAllocationPart {
+            account_id: target,
+            amount_minor: 15_001,
+        }],
+    };
+    assert!(
+        app.confirm_bank_allocation(&book, &entry, &allocation)
+            .await
+            .is_err()
+    );
+    allocation.parts[0].amount_minor = 15_000;
+    let allocated = app
+        .confirm_bank_allocation(&book, &entry, &allocation)
+        .await
+        .unwrap();
+    assert_eq!(allocated.unallocated_minor, 0);
+    app.sync_run().await.unwrap();
+
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    let payments = reopened.get_payments().await.unwrap();
+    assert_eq!(payments.len(), 1);
+    assert_eq!(payments[0].id, payment.id);
+    assert_eq!(payments[0].remaining_minor, 0);
+    let sources = reopened
+        .get_transaction_sources(&book, &transaction)
+        .await
+        .unwrap();
+    assert_eq!(sources[0].posting_id, source.posting_id);
+    assert_eq!(sources[0].reconciled_at, Some(reconciled_at));
+    assert_eq!(
+        reopened.account_balance(&bank, "2026-03-28").await.unwrap(),
+        75_000
+    );
+    let report = reopened
+        .get_book_expense_report(&book, "2026-03-01", "2026-03-31")
+        .await
+        .unwrap();
+    assert_eq!(report.total_minor, 25_000);
+}
+
 #[rstest::rstest]
 #[case("-200.00", 120_000)]
 #[case("200.00", 80_000)]
