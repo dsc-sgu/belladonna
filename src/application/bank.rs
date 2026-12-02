@@ -13,8 +13,18 @@ pub struct BankEntryView {
     pub currency_code: String,
     pub signed_amount_minor: i64,
     pub counterparty_name: Option<String>,
+    pub mcc: Option<String>,
+    pub bank_category: Option<String>,
     pub bank_card_id: Option<String>,
     pub card_origin: Option<super::BankCardOrigin>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct BankEntrySourceView {
+    pub connection_id: String,
+    pub kind: String,
+    pub observed_at: i64,
+    pub raw: sqlx::types::Json<serde_json::Value>,
 }
 
 #[derive(Debug, Eq, PartialEq, Serialize, sqlx::FromRow)]
@@ -74,12 +84,28 @@ impl Application {
     /// # Errors
     /// Returns an error if the name, path or database is invalid.
     pub async fn add_ofx_connection(&self, name: &str, path: &Path) -> Result<String> {
+        self.add_ofx_connection_with_csv(name, path, None).await
+    }
+
+    /// Configures OFX as the statement source and an optional CSV as supplemental evidence.
+    ///
+    /// # Errors
+    /// Returns an error if the name, paths or database are invalid.
+    pub async fn add_ofx_connection_with_csv(
+        &self,
+        name: &str,
+        path: &Path,
+        csv: Option<&Path>,
+    ) -> Result<String> {
         let name = name.trim();
         if name.is_empty() {
             return Err(Error::Invalid("Укажите название подключения"));
         }
         let path = normalize_ofx_path(path)?;
-        self.store.insert_ofx_connection(name, &path).await
+        let csv = csv.map(normalize_ofx_path).transpose()?;
+        self.store
+            .insert_ofx_connection(name, &path, csv.as_deref())
+            .await
     }
 
     /// Lists saved normalized bank entries.
@@ -88,6 +114,14 @@ impl Application {
     /// Returns an error if storage cannot be read.
     pub async fn list_bank_entries(&self) -> Result<Vec<BankEntryView>> {
         self.store.bank_entries().await
+    }
+
+    /// Reads the collected source records of an imported bank entry.
+    ///
+    /// # Errors
+    /// Returns an error if storage cannot be read.
+    pub async fn get_bank_entry_sources(&self, entry: &str) -> Result<Vec<BankEntrySourceView>> {
+        self.store.bank_entry_sources(entry).await
     }
 
     /// Maps the bank account to an active monetary account in the book.
@@ -177,31 +211,67 @@ impl Application {
         source: &SelectedConnection,
         cancel: &CancellationToken,
     ) -> std::result::Result<(), SourceFailure> {
-        self.import_ofx(source, cancel)
+        let statement = self
+            .import_ofx(source, cancel)
             .await
             .map_err(|error| SourceFailure {
                 error,
                 applied: false,
-            })
+            })?;
+        if let Some(path) = source.settings_json["ofx_csv_path"].as_str() {
+            self.import_bank_csv(&source.id, &statement, path, cancel)
+                .await
+                .map_err(|error| SourceFailure {
+                    error,
+                    applied: true,
+                })?;
+        }
+        Ok(())
     }
 
     async fn import_ofx(
         &self,
         source: &SelectedConnection,
         cancel: &CancellationToken,
-    ) -> Result<()> {
+    ) -> Result<String> {
         let path = source.settings_json["ofx_path"]
             .as_str()
             .ok_or(Error::Invalid("Путь выписки OFX отсутствует"))?;
-        let text = tokio::select! {
-            () = cancel.cancelled() => return Err(Error::Cancelled),
-            result = tokio::fs::read_to_string(path) => result?,
-        };
+        let text = bank_file_text(path, cancel).await?;
         let batch = crate::drivers::ofx::parse(&text)?;
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
         self.store.save_ofx(&source.id, &text, batch).await
+    }
+
+    async fn import_bank_csv(
+        &self,
+        connection: &str,
+        statement: &str,
+        path: &str,
+        cancel: &CancellationToken,
+    ) -> Result<()> {
+        let text = bank_file_text(path, cancel).await?;
+        let rows = crate::drivers::bank_csv::parse(&text)?;
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        self.store.save_bank_csv(connection, statement, &rows).await
+    }
+}
+
+async fn bank_file_text(path: &str, cancel: &CancellationToken) -> Result<String> {
+    let bytes = tokio::select! {
+        () = cancel.cancelled() => return Err(Error::Cancelled),
+        result = tokio::fs::read(path) => result?,
+    };
+    match String::from_utf8(bytes) {
+        Ok(text) => Ok(text),
+        Err(error) => encoding_rs::WINDOWS_1251
+            .decode_without_bom_handling_and_without_replacement(error.as_bytes())
+            .map(std::borrow::Cow::into_owned)
+            .ok_or(Error::Invalid("Неизвестная кодировка банковской выписки")),
     }
 }
 

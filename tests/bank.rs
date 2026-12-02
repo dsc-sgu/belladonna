@@ -1021,3 +1021,47 @@ async fn add_transfer_credit(
         .unwrap();
     incoming.id
 }
+
+#[tokio::test]
+async fn csv_enriches_only_an_unambiguous_ofx_entry_and_keeps_both_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let path = statement_file(dir.path());
+    let csv = dir.path().join("Дополнение.csv");
+    let header = "Дата платежа;Статус;Сумма платежа;Валюта платежа;MCC;Категория\n";
+    let row = "28.03.2026;OK;-250,00;RUB;5411;\"Супермаркет; продукты\"\n";
+    std::fs::write(&csv, format!("{header}{row}")).unwrap();
+    let connection = app
+        .add_ofx_connection_with_csv("Выписка", &path, Some(&csv))
+        .await
+        .unwrap();
+    app.set_selected_connections(&[connection]).await.unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let entry = app.list_bank_entries().await.unwrap().pop().unwrap();
+    assert_eq!(entry.signed_amount_minor, -25_000);
+    assert_eq!(entry.mcc.as_deref(), Some("5411"));
+    assert_eq!(
+        entry.bank_category.as_deref(),
+        Some("Супермаркет; продукты")
+    );
+    let sources = app.get_bank_entry_sources(&entry.id).await.unwrap();
+    assert_eq!(
+        sources
+            .iter()
+            .map(|view| view.kind.as_str())
+            .collect::<Vec<_>>(),
+        ["bank_entry", "bank_entry_csv"]
+    );
+
+    std::fs::write(&csv, format!("{header}{row}{row}")).unwrap();
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    let run = reopened.sync_run().await.unwrap();
+    assert_eq!(run.state, "partial");
+    assert_eq!(
+        run.connections[0].error.as_ref().unwrap()["details"]["ambiguous_rows"],
+        2
+    );
+    assert_eq!(reopened.list_bank_entries().await.unwrap(), [entry]);
+    std::fs::write(csv, "некорректный заголовок").unwrap();
+    assert_eq!(reopened.sync_run().await.unwrap().state, "partial");
+}

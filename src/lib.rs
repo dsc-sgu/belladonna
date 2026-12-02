@@ -88,6 +88,11 @@ pub enum Error {
     DeliveryRejected,
     #[error("Исход отправки требует сверки")]
     DeliveryUnknown,
+    #[error("Часть строк CSV не удалось однозначно связать с выпиской OFX")]
+    BankCsvUnmatched {
+        ambiguous_rows: usize,
+        unmatched_rows: usize,
+    },
     #[error("Есть конфликт описания или изменения защищённых полей книги в Anytype")]
     AnytypeLedgerImportIssues {
         transaction_ids: Vec<String>,
@@ -148,6 +153,7 @@ impl Error {
             Self::RunAborted => "run_aborted",
             Self::DeliveryRejected => "delivery_rejected",
             Self::DeliveryUnknown => "delivery_unknown",
+            Self::BankCsvUnmatched { .. } => "bank_csv_unmatched",
             Self::IncompleteLedgerMapping(_) => "incomplete_ledger_mapping",
             Self::AnytypeLedgerImportIssues { .. } => "anytype_ledger_import_issues",
         };
@@ -179,6 +185,10 @@ impl Error {
                 transaction_ids,
                 ignored_fields,
             } => json!({"transaction_ids": transaction_ids, "ignored_fields": ignored_fields}),
+            Self::BankCsvUnmatched {
+                ambiguous_rows,
+                unmatched_rows,
+            } => json!({"ambiguous_rows": ambiguous_rows, "unmatched_rows": unmatched_rows}),
             Self::ClosedPeriods(ids) => json!({"period_ids": ids}),
             Self::IncompleteLedgerMapping(fields) => json!({"missing_mappings": fields}),
             Self::SyncBusy(Some(id)) => json!({"run_id": id}),

@@ -11,19 +11,24 @@ use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, SqliteConnection, Transaction};
 
 impl SqliteStore {
-    pub(crate) async fn insert_ofx_connection(&self, name: &str, path: &str) -> Result<String> {
+    pub(crate) async fn insert_ofx_connection(
+        &self,
+        name: &str,
+        path: &str,
+        csv: Option<&str>,
+    ) -> Result<String> {
         let id = new_id();
         sqlx::query(
             "INSERT INTO connections(id, provider_key, name, read_enabled, write_enabled, settings_json)
              VALUES (?, 'ofx', ?, 1, 0, ?)",
-        ).bind(&id).bind(name).bind(json!({"ofx_path":path}).to_string()).execute(&self.pool).await?;
+        ).bind(&id).bind(name).bind(json!({"ofx_path":path, "ofx_csv_path":csv}).to_string()).execute(&self.pool).await?;
         Ok(id)
     }
 
     pub(crate) async fn bank_entries(&self) -> Result<Vec<BankEntryView>> {
         Ok(sqlx::query_as(
             "SELECT e.id, e.bank_account_id, e.external_key, e.accounting_date, e.currency_code,
-                    e.signed_amount_minor, e.counterparty_name, c.bank_card_id, c.card_origin
+                    e.signed_amount_minor, e.counterparty_name, e.mcc, e.bank_category, c.bank_card_id, c.card_origin
              FROM bank_entries e LEFT JOIN bank_entry_card_links c ON c.bank_entry_id = e.id
              ORDER BY e.accounting_date, e.id",
         )
@@ -92,7 +97,7 @@ impl SqliteStore {
         }
         let sources = sqlx::query_as(
             "SELECT l.posting_id, l.reconciled_at, e.id, e.bank_account_id, e.external_key,
-                    e.accounting_date, e.currency_code, e.signed_amount_minor, e.counterparty_name, c.bank_card_id, c.card_origin,
+                    e.accounting_date, e.currency_code, e.signed_amount_minor, e.counterparty_name, e.mcc, e.bank_category, c.bank_card_id, c.card_origin,
                     d.manual_transaction_id AS original_manual_transaction_id
              FROM postings p
              JOIN bank_posting_links l ON l.posting_id = p.id
@@ -144,7 +149,7 @@ impl SqliteStore {
         connection: &str,
         text: &str,
         batch: Vec<Statement<'_>>,
-    ) -> Result<()> {
+    ) -> Result<String> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let hash = format!("{:x}", Sha256::digest(text.as_bytes()));
         let statement: Option<String> = sqlx::query_scalar(
@@ -153,11 +158,11 @@ impl SqliteStore {
         )
         .bind(new_id())
         .bind(connection)
-        .bind(hash)
+        .bind(&hash)
         .bind(timestamp())
         .fetch_optional(&mut *tx)
         .await?;
-        if let Some(statement) = statement {
+        let id = if let Some(statement) = statement {
             for group in batch {
                 let account = save_bank_account(&mut tx, &group.account_key).await?;
                 for entry in group.entries {
@@ -173,9 +178,18 @@ impl SqliteStore {
                 }
             }
             super::bank_manual_matches::match_statement_payments(&mut tx, &statement).await?;
-        }
+            statement
+        } else {
+            sqlx::query_scalar(
+                "SELECT id FROM bank_statements WHERE connection_id = ? AND file_hash = ?",
+            )
+            .bind(connection)
+            .bind(hash)
+            .fetch_one(&mut *tx)
+            .await?
+        };
         tx.commit().await?;
-        Ok(())
+        Ok(id)
     }
 }
 

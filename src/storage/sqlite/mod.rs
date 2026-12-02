@@ -5,6 +5,7 @@ mod anytype_import;
 mod bank;
 mod bank_allocations;
 mod bank_cards;
+mod bank_csv;
 mod bank_manual_matches;
 mod bank_refunds;
 mod command_outcomes;

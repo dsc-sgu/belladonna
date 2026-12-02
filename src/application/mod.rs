@@ -24,8 +24,8 @@ pub use bank_allocations::{
 };
 mod bank_cards;
 pub use bank::{
-    AccountHistoryExtension, AccountHistoryPreview, BankEntryView, BankPostingSource,
-    ExtendAccountHistoryDraft,
+    AccountHistoryExtension, AccountHistoryPreview, BankEntrySourceView, BankEntryView,
+    BankPostingSource, ExtendAccountHistoryDraft,
 };
 pub use bank_cards::{BankCardDraft, BankCardOrigin, BankCardStatus, BankCardView};
 mod evidence;
