@@ -38,7 +38,11 @@ pub use purchase_identity::{
     PurchaseAttributionPart, PurchaseIdentityCandidate, PurchaseIdentityDraft,
 };
 pub use purchases::{PurchaseDraft, PurchaseEvidence, PurchaseEvidenceDraft, PurchaseView};
+mod advances;
 mod settlement;
+pub use advances::{
+    AdvanceApplicationDraft, AdvanceOutcome, AdvanceRefundDraft, AdvanceReserveDraft, AdvanceView,
+};
 pub use settlement::{
     ObligationDirection, ObligationDraft, ObligationView, PaymentDirection, PaymentDraft,
     PaymentView, RepaymentPart, SettlementDraft, SettlementOutcome, SettlementPreview,

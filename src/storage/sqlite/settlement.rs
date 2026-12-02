@@ -13,7 +13,9 @@ const OBLIGATION: &str =
             o.revision, o.principal_minor - COALESCE((
                 SELECT SUM(a.amount_minor) FROM settlement_allocations a
                 WHERE a.obligation_id = o.id AND a.superseded_at IS NULL
-            ), 0) AS remaining_minor FROM obligations o WHERE (?1 IS NULL OR o.id = ?1) ORDER BY o.id";
+            ),
+            0) - COALESCE((SELECT SUM(u.amount_minor) FROM advance_uses u WHERE u.obligation_id = o.id), 0)
+            AS remaining_minor FROM obligations o WHERE (?1 IS NULL OR o.id = ?1) ORDER BY o.id";
 
 const PAYMENT: &str =
     "SELECT p.id, p.paid_on, p.direction, p.currency_code, p.amount_minor, p.revision,
@@ -22,7 +24,10 @@ const PAYMENT: &str =
                 WHERE a.payment_id = p.id AND a.superseded_at IS NULL
             ), 0) - COALESCE((
                 SELECT m.designated_minor FROM manual_payment_postings m WHERE m.payment_id = p.id
-            ), 0) AS remaining_minor FROM payments p WHERE (?1 IS NULL OR p.id = ?1) ORDER BY p.paid_on DESC, p.id";
+            ),
+            0) - COALESCE((SELECT SUM(a.amount_minor) FROM payment_advances a WHERE a.payment_id = p.id), 0)
+            - COALESCE((SELECT SUM(u.amount_minor) FROM advance_uses u WHERE u.refund_payment_id = p.id), 0)
+            AS remaining_minor FROM payments p WHERE (?1 IS NULL OR p.id = ?1) ORDER BY p.paid_on DESC, p.id";
 
 impl SqliteStore {
     pub(crate) async fn insert_settlement_counterparty(&self, name: &str) -> Result<String> {
@@ -132,7 +137,7 @@ impl SqliteStore {
     }
 }
 
-async fn read_obligation<'a>(
+pub(super) async fn read_obligation<'a>(
     executor: impl SqliteExecutor<'a>,
     id: &str,
 ) -> Result<ObligationView> {

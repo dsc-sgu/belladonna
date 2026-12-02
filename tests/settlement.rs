@@ -191,3 +191,79 @@ async fn preview_keeps_balances_and_versions_unchanged() {
         .unwrap();
     assert_eq!(confirmed.remaining_payment_minor, 45_000);
 }
+
+#[tokio::test]
+async fn advances_are_reserved_once_and_used_without_a_second_payment() {
+    use belladonna::application::{
+        AdvanceApplicationDraft, AdvanceRefundDraft, AdvanceReserveDraft,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let (app, obligation) = purchase_with_debt(dir.path()).await;
+    let debt = app.get_obligation(&obligation).await.unwrap();
+    let payment = pay(&app, 100_000).await;
+    let reserve = AdvanceReserveDraft {
+        command_id: "reserve-prepayment".into(),
+        payment_revision: 1,
+        counterparty_id: debt.counterparty_id,
+        amount_minor: 100_000,
+    };
+    let advance = app.reserve_advance(&payment, &reserve).await.unwrap();
+    assert_eq!(advance.remaining_minor, 100_000);
+    assert_eq!(app.get_payment(&payment).await.unwrap().remaining_minor, 0);
+    let allocation = AdvanceApplicationDraft {
+        command_id: "apply-prepayment".into(),
+        advance_revision: advance.revision,
+        obligation_id: obligation.clone(),
+        obligation_revision: debt.revision,
+        amount_minor: 40_000,
+        applied_on: "2026-04-06".into(),
+    };
+    let applied = app.apply_advance(&advance.id, &allocation).await.unwrap();
+    assert_eq!(applied.advance.remaining_minor, 60_000);
+    assert_eq!(applied.obligation.as_ref().unwrap().remaining_minor, 60_000);
+    assert_eq!(app.get_payments().await.unwrap().len(), 1);
+    let other = Application::open(dir.path(), false).await.unwrap();
+    assert_eq!(
+        other.apply_advance(&advance.id, &allocation).await.unwrap(),
+        applied
+    );
+    assert_eq!(
+        other
+            .get_obligation(&obligation)
+            .await
+            .unwrap()
+            .remaining_minor,
+        60_000
+    );
+    let incoming = app
+        .register_payment(PaymentDraft {
+            paid_on: "2026-04-10".into(),
+            direction: PaymentDirection::Incoming,
+            currency_code: "RUB".into(),
+            amount_minor: 10_000,
+        })
+        .await
+        .unwrap();
+    let refund = AdvanceRefundDraft {
+        command_id: "return-prepayment".into(),
+        advance_revision: applied.advance.revision,
+        refund_payment_id: incoming.id.clone(),
+        refund_payment_revision: incoming.revision,
+        amount_minor: 10_000,
+    };
+    let returned = other.refund_advance(&advance.id, &refund).await.unwrap();
+    assert_eq!(returned.advance.remaining_minor, 50_000);
+    assert_eq!(
+        other
+            .get_payment(&incoming.id)
+            .await
+            .unwrap()
+            .remaining_minor,
+        0
+    );
+    assert_eq!(
+        other.get_payment(&payment).await.unwrap().remaining_minor,
+        0
+    );
+}
