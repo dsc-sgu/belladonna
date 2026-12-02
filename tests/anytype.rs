@@ -1044,3 +1044,171 @@ async fn imported_expenses_resolve_categories_shops_and_counterparties() {
     assert!(snapshot["expenses"][0]["counterparty_id"].is_string());
     server.abort();
 }
+
+#[tokio::test]
+async fn ledger_export_requires_complete_links_and_resumes_with_the_same_bindings() {
+    use axum::routing::{patch, post};
+
+    let remote = Arc::new(RemoteObjects::default());
+    let (base, server) = serve(
+        Router::new()
+            .route("/v2/spaces", get(spaces))
+            .route("/v2/spaces/s1/types/{key}", get(object_type))
+            .route("/v2/spaces/s1/objects", post(create_ledger_object))
+            .route("/v2/spaces/s1/objects/{id}", patch(patch_object))
+            .with_state(remote.clone()),
+    )
+    .await;
+    let directory = tempfile::tempdir().unwrap();
+    let secrets = Arc::new(MemorySecrets::default());
+    let app = Application::open(directory.path(), true)
+        .await
+        .unwrap()
+        .with_secret_store(secrets.clone());
+    make_ledger_fixture(&app).await;
+    let mut setup = mapped_ledger(base);
+    let complete = setup.mappings[2].fields.pop().unwrap();
+    let saved = app
+        .save_anytype(&setup, AnytypeCredential::Input("fixture-token"))
+        .await
+        .unwrap();
+    app.set_selected_connections(std::slice::from_ref(&saved.connection_id))
+        .await
+        .unwrap();
+    let status = app.sync_run().await.unwrap();
+    assert_eq!(
+        status.connections[0].error.as_ref().unwrap()["code"],
+        "incomplete_ledger_mapping"
+    );
+    assert_eq!(remote.rows.lock().unwrap().len(), 0);
+
+    setup.mappings[2].fields.push(complete);
+    setup.id = Some(saved.connection_id.clone());
+    setup.expected_revision = Some(saved.config_revision);
+    app.save_anytype(&setup, AnytypeCredential::Saved(&saved.connection_id))
+        .await
+        .unwrap();
+    remote
+        .lose_next_create
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(app.sync_run().await.unwrap().state, "partial");
+    let pending = app
+        .anytype_delivery_details(&saved.connection_id)
+        .await
+        .unwrap();
+    assert_eq!(pending["ordinal"], 2);
+    assert_eq!(remote.rows.lock().unwrap().len(), 1);
+    drop(app);
+    let app = Application::open(directory.path(), false)
+        .await
+        .unwrap()
+        .with_secret_store(secrets);
+    app.authorize_anytype_create_retry(pending["operation_key"].as_str().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    assert_ledger_bindings(&remote);
+    server.abort();
+}
+
+fn mapped_ledger(base: String) -> AnytypeDraft {
+    use belladonna::application::AnytypeMapping;
+    let mut config = draft(base);
+    config.read = false;
+    config.mappings = vec![
+        AnytypeMapping {
+            local_type: "ledger_account".into(),
+            external_type: "test-account".into(),
+            fields: vec![field("name", "name")],
+        },
+        AnytypeMapping {
+            local_type: "ledger_transaction".into(),
+            external_type: "test-transaction".into(),
+            fields: vec![
+                field("accounting_date", "day"),
+                field("description", "note"),
+            ],
+        },
+        AnytypeMapping {
+            local_type: "posting".into(),
+            external_type: "test-posting".into(),
+            fields: vec![
+                field("side", "note"),
+                field("amount_minor", "amount"),
+                field("account_id", "store_ref"),
+                field("transaction_id", "parent"),
+            ],
+        },
+    ];
+    config
+}
+
+async fn make_ledger_fixture(app: &Application) -> String {
+    use belladonna::application::{
+        AccountDraft, AccountType, ManualTransactionDraft, PostingDraft, PostingSide,
+    };
+    let book = app.create_book("Дом").await.unwrap();
+    let mut postings = Vec::new();
+    for (name, account_type, side) in [
+        ("Касса", AccountType::Asset, PostingSide::Credit),
+        ("Транспорт", AccountType::Expense, PostingSide::Debit),
+    ] {
+        let account = app
+            .configure_account(AccountDraft {
+                book_id: book.id.clone(),
+                name: name.into(),
+                account_type,
+                starts_on: "2026-03-01".into(),
+                opening_minor: None,
+            })
+            .await
+            .unwrap();
+        postings.push(PostingDraft {
+            account_id: account.id,
+            side,
+            amount_minor: 12_000,
+        });
+    }
+    app.create_manual_transaction(ManualTransactionDraft {
+        book_id: book.id,
+        accounting_date: "2026-03-02".into(),
+        description: "Такси".into(),
+        postings,
+    })
+    .await
+    .unwrap()
+}
+
+async fn create_ledger_object(
+    axum::extract::State(remote): axum::extract::State<Arc<RemoteObjects>>,
+    Json(body): Json<Value>,
+) -> (StatusCode, Json<Value>) {
+    if remote.rows.lock().unwrap().len() == 1
+        && remote
+            .lose_next_create
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, Json(Value::Null));
+    }
+    if remote.rows.lock().unwrap().is_empty() {
+        remote.rows.lock().unwrap().insert("object-1".into(), body);
+        return (StatusCode::CREATED, Json(json!({"id":"object-1"})));
+    }
+    create_object(axum::extract::State(remote), Json(body)).await
+}
+
+fn assert_ledger_bindings(remote: &RemoteObjects) {
+    let objects = remote.rows.lock().unwrap();
+    assert_eq!(objects.len(), 5);
+    assert_eq!(objects["object-1"]["type"], "test-account");
+    assert_eq!(objects["object-2"]["type"], "test-account");
+    assert_eq!(objects["object-3"]["type"], "test-transaction");
+    for id in ["object-4", "object-5"] {
+        let object = &objects[id];
+        assert_eq!(object["properties"]["parent"], json!(["object-3"]));
+        assert_eq!(object["properties"]["amount"], 12_000);
+        let account = object["properties"]["store_ref"][0].as_str().unwrap();
+        assert_eq!(objects[account]["type"], "test-account");
+    }
+}

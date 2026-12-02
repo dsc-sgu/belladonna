@@ -324,6 +324,10 @@ impl Application {
     }
 }
 
+pub(crate) fn is_ledger_anytype_type(kind: &str) -> bool {
+    matches!(kind, "ledger_account" | "ledger_transaction" | "posting")
+}
+
 fn validate_draft(draft: &AnytypeDraft) -> Result<()> {
     if draft.name.trim().is_empty()
         || draft.space_id.trim().is_empty()
@@ -344,7 +348,8 @@ fn validate_draft(draft: &AnytypeDraft) -> Result<()> {
         if !matches!(
             mapping.local_type.as_str(),
             "receipt" | "expense" | "store" | "counterparty" | "expense_category"
-        ) || mapping.external_type.is_empty()
+        ) && !is_ledger_anytype_type(&mapping.local_type)
+            || mapping.external_type.is_empty()
             || !local.insert(&mapping.local_type)
             || !external.insert(&mapping.external_type)
         {
@@ -357,6 +362,10 @@ fn validate_draft(draft: &AnytypeDraft) -> Result<()> {
             if field.local_field.is_empty()
                 || field.external_field.is_empty()
                 || !fields.insert(&field.local_field)
+                || (is_ledger_anytype_type(&mapping.local_type)
+                    && field.direction.imports()
+                    && (mapping.local_type != "ledger_transaction"
+                        || field.local_field != "description"))
                 || (matches!(
                     field.direction,
                     FieldDirection::Import | FieldDirection::Both

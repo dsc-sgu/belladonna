@@ -123,6 +123,10 @@ async fn store_mappings(
         .execute(&mut **tx)
         .await?;
     for mapping in &draft.mappings {
+        // Ledger mappings live in connection settings. The legacy tables still serve expense imports.
+        if crate::application::connections::is_ledger_anytype_type(&mapping.local_type) {
+            continue;
+        }
         let mapping_id = new_id();
         sqlx::query("INSERT INTO type_mappings(id, connection_id, local_type, external_type) VALUES (?, ?, ?, ?)")
             .bind(&mapping_id).bind(id).bind(&mapping.local_type).bind(&mapping.external_type)

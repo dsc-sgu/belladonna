@@ -1,7 +1,7 @@
 use super::{AnytypeClient, decode};
 use crate::application::{
     AnytypeFieldMapping, AnytypeMapping, FieldDirection, Reconciliation, WriteAttempt,
-    WriteContext, WriteDriver,
+    WriteContext, WriteDriver, connections::is_ledger_anytype_type,
 };
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -26,7 +26,49 @@ struct ObjectOperation {
     archive: bool,
 }
 
+const LEDGER_SECTIONS: [(&str, &str, &[&str]); 3] = [
+    ("ledger_account", "ledger_accounts", &["name"]),
+    (
+        "ledger_transaction",
+        "ledger_transactions",
+        &["accounting_date"],
+    ),
+    (
+        "posting",
+        "postings",
+        &["account_id", "transaction_id", "side", "amount_minor"],
+    ),
+];
+
 impl AnytypeWriter {
+    pub(crate) fn exports_ledger(&self) -> bool {
+        self.mappings
+            .iter()
+            .any(|mapping| is_ledger_anytype_type(&mapping.local_type))
+    }
+
+    pub(crate) fn missing_ledger_mappings(&self) -> Vec<String> {
+        let mut missing = Vec::new();
+        for (kind, _, required) in LEDGER_SECTIONS {
+            let Some(mapping) = self.mappings.iter().find(|rule| rule.local_type == kind) else {
+                missing.push(kind.to_owned());
+                continue;
+            };
+            for local_field in required {
+                if !mapping.fields.iter().any(|field| {
+                    field.local_field == *local_field
+                        && matches!(
+                            field.direction,
+                            FieldDirection::Both | FieldDirection::Export
+                        )
+                }) {
+                    missing.push(format!("{kind}.{local_field}"));
+                }
+            }
+        }
+        missing
+    }
+
     pub(crate) async fn refresh_mappings(&mut self) -> crate::Result<()> {
         let mut active = Vec::new();
         for mut mapping in std::mem::take(&mut self.mappings) {
@@ -41,9 +83,17 @@ impl AnytypeWriter {
                 }) => continue,
                 Err(error) => return Err(error),
             };
-            mapping
-                .fields
-                .retain(|rule| fields.iter().any(|field| field.key == rule.external_field));
+            mapping.fields.retain(|rule| {
+                fields.iter().any(|field| {
+                    field.key == rule.external_field
+                        && (mapping.local_type != "posting"
+                            || !matches!(
+                                rule.local_field.as_str(),
+                                "account_id" | "transaction_id"
+                            )
+                            || field.format == "objects")
+                })
+            });
             active.push(mapping);
         }
         self.mappings = active;
@@ -56,13 +106,18 @@ impl AnytypeWriter {
         let mut operations = Vec::new();
         let affected = current["affected"].as_array();
         let mut planned = HashMap::new();
-        for (kind, section) in [
+        let legacy = [
             ("store", "stores"),
             ("counterparty", "counterparties"),
             ("expense_category", "categories"),
             ("receipt", "receipts"),
             ("expense", "expenses"),
-        ] {
+        ];
+        let ledger = LEDGER_SECTIONS
+            .into_iter()
+            .filter(|_| affected.is_none() && self.missing_ledger_mappings().is_empty())
+            .map(|(kind, section, _)| (kind, section));
+        for (kind, section) in legacy.into_iter().chain(ledger) {
             let Some(mapping) = self.mappings.iter().find(|rule| rule.local_type == kind) else {
                 continue;
             };
@@ -187,7 +242,12 @@ fn prepare_object(
 fn linked_entity<'a>(field: &str, value: &'a Value) -> Option<&'a str> {
     matches!(
         field,
-        "receipt_id" | "store_id" | "counterparty_id" | "category_id"
+        "receipt_id"
+            | "store_id"
+            | "counterparty_id"
+            | "category_id"
+            | "account_id"
+            | "transaction_id"
     )
     .then(|| value.as_str())
     .flatten()

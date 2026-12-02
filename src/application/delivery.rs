@@ -132,8 +132,13 @@ impl Application {
         if cancel.is_cancelled() {
             return Ok(());
         }
+        let mut missing_ledger_mappings = Vec::new();
         if let Some(writer) = &mut anytype {
+            let exports_ledger = writer.exports_ledger();
             writer.refresh_mappings().await?;
+            if exports_ledger {
+                missing_ledger_mappings = writer.missing_ledger_mappings();
+            }
         }
         let writer = anytype.as_ref().map_or_else(
             || self.json_writer.as_ref(),
@@ -142,7 +147,14 @@ impl Application {
         if let Some(plan) = self.store.prepare_plan(connection, writer).await? {
             self.send_plan(connection, &plan, writer, cancel).await?;
         }
-        Ok(())
+        if missing_ledger_mappings.is_empty() {
+            Ok(())
+        } else {
+            Err(Incomplete {
+                completed: true,
+                error: Error::IncompleteLedgerMapping(missing_ledger_mappings),
+            })
+        }
     }
 
     async fn send_plan(

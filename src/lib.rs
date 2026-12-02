@@ -88,6 +88,8 @@ pub enum Error {
     DeliveryRejected,
     #[error("Исход отправки требует сверки")]
     DeliveryUnknown,
+    #[error("Не хватает сопоставлений для публикации книги в Anytype")]
+    IncompleteLedgerMapping(Vec<String>),
     #[error("Фоновая операция прервана")]
     Task(#[from] tokio::task::JoinError),
 }
@@ -141,6 +143,7 @@ impl Error {
             Self::RunAborted => "run_aborted",
             Self::DeliveryRejected => "delivery_rejected",
             Self::DeliveryUnknown => "delivery_unknown",
+            Self::IncompleteLedgerMapping(_) => "incomplete_ledger_mapping",
         };
         let details = match self {
             Self::DuplicateAccount(id) => json!({"connection_id": id}),
@@ -167,6 +170,7 @@ impl Error {
                     "requested_minor": requested_minor, "currency_code": currency_code })
             }
             Self::ClosedPeriods(ids) => json!({"period_ids": ids}),
+            Self::IncompleteLedgerMapping(fields) => json!({"missing_mappings": fields}),
             Self::SyncBusy(Some(id)) => json!({"run_id": id}),
             Self::FnsDetailDiagnostics(reports) => json!({"fns_details": reports}),
             _ => json!({}),

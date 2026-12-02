@@ -29,9 +29,21 @@ pub(super) async fn populate_plan_projection(
         let rows: Vec<DirectoryEntry> = sqlx::query_as(query).fetch_all(&mut **tx).await?;
         projection[name] = serde_json::to_value(rows)?;
     }
+    if sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM anytype_ledger_destinations WHERE id = ?)",
+    )
+    .bind(id)
+    .fetch_one(&mut **tx)
+    .await?
+    {
+        populate_ledger_projection(tx, projection).await?;
+    }
     let bindings: Vec<BindingEntry> = sqlx::query_as(
         "SELECT entity_id, external_type, external_id, state, last_synced_fields_json AS fields
-         FROM entity_bindings WHERE connection_id = ? ORDER BY external_type, external_id",
+         FROM entity_bindings WHERE connection_id = ?1
+         UNION ALL
+         SELECT entity_id, external_type, external_id, 'active', last_synced_fields_json
+         FROM anytype_ledger_bindings WHERE connection_id = ?1 ORDER BY external_type, external_id",
     )
     .bind(id)
     .fetch_all(&mut **tx)
@@ -62,6 +74,27 @@ pub(super) async fn populate_plan_projection(
         .fetch_all(&mut **tx)
         .await?;
         projection["affected"] = serde_json::to_value(ids)?;
+    }
+    Ok(())
+}
+
+async fn populate_ledger_projection(
+    tx: &mut Transaction<'_, Sqlite>,
+    projection: &mut Value,
+) -> Result<()> {
+    for (section, query) in [
+        ("ledger_accounts", "SELECT json_object('id', id, 'name', name, 'account_type', account_type,
+            'currency_code', currency_code, 'accounting_start_date', accounting_start_date,
+            'archived_at', archived_at) FROM ledger_accounts ORDER BY book_id, name, id"),
+        ("ledger_transactions", "SELECT json_object('id', id, 'description', description,
+            'currency_code', currency_code, 'accounting_date', accounting_date)
+            FROM ledger_transactions ORDER BY book_id, accounting_date, id"),
+        ("postings", "SELECT json_object('id', id, 'transaction_id', transaction_id,
+            'account_id', account_id, 'currency_code', currency_code, 'side', side, 'amount_minor', amount_minor)
+            FROM postings ORDER BY transaction_id, line_no"),
+    ] {
+        let rows: Vec<sqlx::types::Json<Value>> = sqlx::query_scalar(query).fetch_all(&mut **tx).await?;
+        projection[section] = Value::Array(rows.into_iter().map(|row| row.0).collect());
     }
     Ok(())
 }
@@ -118,6 +151,13 @@ impl SqliteStore {
             return Ok(());
         };
         let binding: ConfirmedBinding = serde_json::from_value(fields.clone())?;
+        let legacy: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM entities WHERE id = ?)")
+            .bind(&binding.entity_id)
+            .fetch_one(&mut **tx)
+            .await?;
+        if !legacy {
+            return record_ledger_binding(tx, connection, binding).await;
+        }
         let mut current: sqlx::types::Json<serde_json::Map<String, Value>> = sqlx::query_scalar(
             "SELECT COALESCE(last_synced_fields_json, '{}') FROM entity_bindings
              WHERE connection_id = ? AND external_type = ? AND external_id = ?",
@@ -139,4 +179,23 @@ impl SqliteStore {
             .bind(serde_json::to_string(&current.0)?).bind(if binding.archived == Some(true) { "archived" } else { "active" }).execute(&mut **tx).await?;
         Ok(())
     }
+}
+
+async fn record_ledger_binding(
+    tx: &mut Transaction<'_, Sqlite>,
+    connection: &str,
+    binding: ConfirmedBinding,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO anytype_ledger_bindings(connection_id, external_type, external_id,
+                    ledger_account_id, transaction_id, posting_id, last_synced_fields_json)
+         VALUES (?1, ?2, ?3, (SELECT id FROM ledger_accounts WHERE id = ?4),
+                    (SELECT id FROM ledger_transactions WHERE id = ?4),
+                    (SELECT id FROM postings WHERE id = ?4), ?5)
+         ON CONFLICT(connection_id, external_type, external_id)
+         DO UPDATE SET last_synced_fields_json = json_patch(anytype_ledger_bindings.last_synced_fields_json, excluded.last_synced_fields_json)
+         WHERE anytype_ledger_bindings.entity_id = excluded.entity_id",
+    ).bind(connection).bind(binding.external_type).bind(binding.external_id).bind(binding.entity_id)
+        .bind(serde_json::to_string(&binding.fields)?).execute(&mut **tx).await?;
+    Ok(())
 }
