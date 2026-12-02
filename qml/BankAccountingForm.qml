@@ -16,8 +16,8 @@ ScrollView {
     readonly property bool credit: !!entry && entry.signed_amount_minor > 0
     readonly property string mode: modeChoice.currentValue || ""
     readonly property var targetAccounts: accounts.filter(row => !row.archived_at && row.accounting_start_date &&
-        (row.account_type === "expense" || row.account_type === "asset" ||
-            (mode === "allocate" && row.account_type === "liability")))
+        (row.account_type === "asset" || (mode === "allocate" && row.account_type === "liability") ||
+            (credit && mode === "allocate" ? row.account_type === "income" : row.account_type === "expense")))
 
     function reset() {
         split.clear()
@@ -78,7 +78,8 @@ ScrollView {
             textRole: "title"
             valueRole: "id"
             model: form.credit
-                ? [{id:"refund", title:qsTr("Подтвердить возврат")}, {id:"start", title:qsTr("Перенести начало учёта")}]
+                ? [{id:"allocate", title:qsTr("Разнести зачисление")}, {id:"refund", title:qsTr("Подтвердить возврат")},
+                   {id:"start", title:qsTr("Перенести начало учёта")}]
                 : [{id:"allocate", title:qsTr("Разнести списание")}, {id:"transfer", title:qsTr("Собственный перевод")},
                    {id:"start", title:qsTr("Перенести начало учёта")}]
             onActivated: {

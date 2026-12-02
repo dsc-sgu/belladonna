@@ -73,9 +73,6 @@ async fn apply_bank_allocation(
     draft: &BankAllocationDraft,
 ) -> Result<BankAllocationOutcome> {
     let payment = posted_bank_entry(db, book, entry).await?;
-    if payment.signed_amount_minor >= 0 {
-        return Err(Error::Invalid("Для разнесения нужно банковское списание"));
-    }
     let revision: i64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(revision), 0) FROM bank_allocations WHERE book_id = ? AND bank_entry_id = ?",
     ).bind(book).bind(entry).fetch_one(&mut *db).await?;
@@ -94,14 +91,14 @@ async fn apply_bank_allocation(
     check_refunded_basis(db, book, entry, &draft.parts).await?;
     let previous = allocation_parts(db, book, entry, revision).await?;
     let consumed = other_bank_entry_uses(db, book, entry, "allocation").await?;
-    let available = -payment.signed_amount_minor - consumed;
+    let available = payment.signed_amount_minor.abs() - consumed;
     let (postings, remaining) =
         allocation_delta(db, book, &payment, previous, &draft.parts, available).await?;
     let transaction_id = if postings.is_empty() {
         None
     } else {
         let description = if revision == 0 {
-            "Разнесение списания"
+            "Разнесение банковской операции"
         } else {
             "Уточнение разнесения"
         };
@@ -186,21 +183,28 @@ async fn allocation_delta(
         remaining = remaining
             .checked_sub(part.amount_minor)
             .filter(|value| *value >= 0)
-            .ok_or(Error::Invalid("Сумма частей превышает сумму списания"))?;
+            .ok_or(Error::Invalid(
+                "Сумма частей превышает доступную сумму банковской операции",
+            ))?;
         *changes.entry(part.account_id.clone()).or_default() += part.amount_minor;
     }
     changes.insert(
         payment.clearing_account_id.clone(),
         previous_total - (available - remaining),
     );
+    let target_side = if payment.signed_amount_minor.is_negative() {
+        PostingSide::Debit
+    } else {
+        PostingSide::Credit
+    };
     let postings = changes
         .into_iter()
         .filter(|(_, delta)| *delta != 0)
         .map(|(account_id, delta)| {
             let side = if delta.is_positive() {
-                PostingSide::Debit
+                target_side
             } else {
-                PostingSide::Credit
+                target_side.opposite()
             };
             PostingDraft {
                 account_id,
@@ -223,7 +227,8 @@ async fn check_allocation_account(
              WHERE a.id = ? AND a.book_id = ? AND a.currency_code = ? AND a.account_role IS NULL
                AND a.id <> ? AND a.archived_at IS NULL
                AND (a.accounting_start_date IS NULL OR a.accounting_start_date <= ?)
-               AND a.account_type IN ('asset', 'liability', 'expense')
+               AND (a.account_type IN ('asset', 'liability')
+                    OR a.account_type = CASE WHEN ? < 0 THEN 'expense' ELSE 'income' END)
                AND NOT EXISTS (SELECT 1 FROM bank_account_mappings m
                                WHERE m.book_id = a.book_id AND m.ledger_account_id = a.id))",
     )
@@ -232,10 +237,13 @@ async fn check_allocation_account(
     .bind(&payment.currency_code)
     .bind(&payment.ledger_account_id)
     .bind(&payment.accounting_date)
+    .bind(payment.signed_amount_minor)
     .fetch_one(&mut *db)
     .await?;
     if !valid {
-        return Err(Error::Invalid("Счёт не подходит для разнесения списания"));
+        return Err(Error::Invalid(
+            "Счёт не соответствует направлению банковской операции",
+        ));
     }
     Ok(())
 }

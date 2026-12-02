@@ -1065,3 +1065,35 @@ async fn csv_enriches_only_an_unambiguous_ofx_entry_and_keeps_both_sources() {
     std::fs::write(csv, "некорректный заголовок").unwrap();
     assert_eq!(reopened.sync_run().await.unwrap().state, "partial");
 }
+
+#[tokio::test]
+async fn income_recognition_clears_a_bank_credit_at_the_date_received() {
+    let (dir, app, book, bank, _, _) = posted_payment().await;
+    let salary = ledger_account(&app, &book, "Зарплата", AccountType::Income).await;
+    let entry = import_additional_entry(&app, dir.path(), "20260415", "500.00", "salary").await;
+    app.post_saved_bank_entries(&book, std::slice::from_ref(&entry))
+        .await
+        .unwrap();
+    let draft = allocation_draft("recognize-income", 0, &[(&salary, 50_000)]);
+    let result = app
+        .confirm_bank_allocation(&book, &entry, &draft)
+        .await
+        .unwrap();
+    assert_eq!(result.accounting_date, "2026-04-15");
+    assert_eq!(result.unallocated_minor, 0);
+    assert_eq!(
+        app.account_balance(&salary, "2026-04-15").await.unwrap(),
+        50_000
+    );
+    assert_eq!(
+        app.account_balance(&bank, "2026-04-15").await.unwrap(),
+        125_000
+    );
+    assert_eq!(
+        app.get_book_expense_report(&book, "2026-04-01", "2026-04-30")
+            .await
+            .unwrap()
+            .total_minor,
+        0
+    );
+}
