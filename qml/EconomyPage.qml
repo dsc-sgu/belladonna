@@ -16,6 +16,10 @@ Item {
     property string obligationId: ""
     property var document: null
     property var selectedItems: []
+    property var books: []
+    property string recognitionBook: ""
+    property var recognitionAccounts: []
+    property var settlementPeriods: []
     property var settlementDraft: null
     property var settlementPreview: null
     readonly property var purchase: purchases.find(row => row.id === purchaseId) || null
@@ -66,11 +70,12 @@ Item {
         request("economy_preview", {
             payment:payment.id, payment_revision:payment.revision,
             obligation:obligation.id, obligation_revision:obligation.revision,
-            amount_minor:amount
+            amount_minor:amount, book:recognitionBook, account:recognitionChoice.currentValue || ""
         })
     }
 
     function resetSettlement() {
+        settlementPeriods = []
         settlementDraft = null
         settlementPreview = null
     }
@@ -90,18 +95,26 @@ Item {
             page.pending = ""
             if (error) {
                 page.notice = error
+                if (data && data.period_ids)
+                    page.settlementPeriods = data.period_ids
                 return
             }
             if (request.endsWith("-economy_state")) {
                 page.purchases = data.purchases
                 page.payments = data.payments
                 page.obligations = data.obligations
+                page.books = data.books || []
                 page.purchaseId = page.existingSelection(page.purchases, page.purchaseId)
                 page.paymentId = page.existingSelection(page.payments, page.paymentId)
                 page.obligationId = page.existingSelection(page.obligations, page.obligationId)
+            } else if (request.endsWith("-economy_accounts")) {
+                page.recognitionAccounts = data
+            } else if (request.endsWith("-economy_reopen")) {
+                page.previewSettlement(repayment.text)
             } else if (request.endsWith("-economy_preview")) {
                 page.settlementPreview = data
                 page.settlementDraft = data.draft
+                page.settlementPeriods = data.closed_period_ids || []
             } else if (request.endsWith("-economy_confirm")) {
                 page.resetSettlement()
                 page.reload()
@@ -203,6 +216,34 @@ Item {
                     Accessible.name: qsTr("Обязательство")
                 }
                 RowLayout {
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: [{id:"", name:qsTr("Учесть только погашение")}].concat(page.books)
+                        textRole: "name"
+                        valueRole: "id"
+                        enabled: !page.pending
+                        onActivated: {
+                            page.recognitionBook = currentValue
+                            page.recognitionAccounts = []
+                            page.resetSettlement()
+                            if (currentValue)
+                                page.request("economy_accounts", {book:currentValue})
+                        }
+                        Accessible.name: qsTr("Книга для признания")
+                    }
+                    ComboBox {
+                        id: recognitionChoice
+                        Layout.fillWidth: true
+                        visible: !!page.recognitionBook
+                        enabled: !page.pending
+                        model: page.recognitionAccounts.filter(row => row.accounting_start_date)
+                        textRole: "name"
+                        valueRole: "id"
+                        onActivated: page.resetSettlement()
+                        Accessible.name: qsTr("Счёт признания")
+                    }
+                }
+                RowLayout {
                     TextField {
                         id: repayment
                         placeholderText: qsTr("Сумма в копейках")
@@ -217,13 +258,29 @@ Item {
                     }
                     Button {
                         text: qsTr("Подтвердить")
-                        enabled: !!page.settlementDraft && !page.pending
+                        enabled: !!page.settlementDraft && !page.pending && page.settlementPeriods.length === 0
                         onClicked: page.confirmSettlement()
                     }
                 }
                 Label {
                     visible: !!page.settlementPreview
                     text: page.settlementPreview ? qsTr("Остаток платежа после погашения: %1 коп.").arg(page.settlementPreview.remaining_payment_minor) : ""
+                }
+                Repeater {
+                    model: page.settlementPreview ? page.settlementPreview.obligations || [] : []
+                    Label {
+                        required property var modelData
+                        text: qsTr("Остаток обязательства после погашения: %1 коп.").arg(modelData.remaining_minor)
+                    }
+                }
+                Repeater {
+                    model: page.settlementPeriods
+                    Button {
+                        required property string modelData
+                        text: qsTr("Переоткрыть период %1").arg(modelData)
+                        enabled: !page.pending
+                        onClicked: page.request("economy_reopen", {book:page.recognitionBook, period:modelData})
+                    }
                 }
                 Item { Layout.fillHeight: true }
             }

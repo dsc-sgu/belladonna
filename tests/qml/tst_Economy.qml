@@ -24,7 +24,7 @@ Item {
                     savedLinks = args.evidence
                     reply(request, {id:"purchase", revision:2, evidence:savedLinks}, "")
                 } else if (action === "economy_preview")
-                    reply(request, {draft:{command_id:"once", payment_revision:1}, remaining_payment_minor:50000, payment_id:"payment"}, "")
+                    reply(request, {draft:"once", remaining_payment_minor:50000, payment_id:"payment"}, "")
                 else if (action === "economy_confirm") {
                     ++confirms
                     reply(request, null, "Запись изменилась после открытия")
@@ -47,7 +47,7 @@ Item {
             page.confirmSettlement()
             tryCompare(app, "confirms", 1)
             tryCompare(page, "notice", "Запись изменилась после открытия")
-            compare(page.settlementDraft.command_id, "once")
+            compare(page.settlementDraft, "once")
         }
 
         function test_links_selected_document_positions() {
