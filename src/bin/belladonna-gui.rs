@@ -1,3 +1,5 @@
+#[path = "desktop/bank_workflow.rs"]
+mod bank_workflow;
 #[path = "desktop/economy.rs"]
 mod economy;
 #[path = "desktop/ledger.rs"]
@@ -147,7 +149,7 @@ impl Desktop {
             handle.invoke_mut(move |desktop| {
                 let (data, error) = match result {
                     Ok(value) => (value, String::new()),
-                    Err(error) => (Value::Null, error.to_string()),
+                    Err(error) => (error.response()["details"].clone(), error.to_string()),
                 };
                 if action == "report"
                     && error.is_empty()
@@ -305,6 +307,7 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
             .await?;
             Ok(Value::Null)
         }
+        _ if action.starts_with("ledger_bank_") => bank_workflow::perform(app, action, input).await,
         _ if action.starts_with("ledger_") => ledger::perform(app, action, input).await,
         _ if action.starts_with("economy_") => economy::perform(app, action, input).await,
         _ => connection_command(app, action, input).await,

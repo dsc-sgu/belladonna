@@ -10,6 +10,7 @@
     <file>ExpensesPage.qml</file>
     <file>EconomyPage.qml</file>
     <file>LedgerPage.qml</file>
+    <file>LedgerBankDialog.qml</file>
     <file alias="coin_purse.svg">../assets/icons/coin_purse.svg</file>
   </qresource>
 </RCC>

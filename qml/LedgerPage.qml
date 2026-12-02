@@ -49,6 +49,11 @@ Item {
         request("ledger_sources", {transaction:transactionId})
     }
 
+    function openBankEntry() {
+        if (bankEntry)
+            bankDetail.start(bankEntry)
+    }
+
     function reconcile(source) {
         request("ledger_reconcile", {posting:source.posting_id, entry:source.entry.id})
     }
@@ -157,6 +162,11 @@ Item {
                         Accessible.name: qsTr("Строка выписки")
                     }
                     Button {
+                        text: qsTr("Подробнее")
+                        enabled: !!page.bankEntry && !page.pending
+                        onClicked: page.openBankEntry()
+                    }
+                    Button {
                         text: qsTr("Провести")
                         enabled: page.bookId.length > 0 && !!page.bankEntry && !page.pending
                         onClicked: page.request("ledger_post", {entry:page.bankEntryId})
@@ -239,6 +249,16 @@ Item {
         }
 
         Label { visible: text.length > 0; text: page.notice; wrapMode: Text.Wrap; Layout.fillWidth: true }
+    }
+
+    LedgerBankDialog {
+        id: bankDetail
+        objectName: "ledgerBankDetail"
+        desktop: page.desktop
+        bookId: page.bookId
+        hostWidth: page.width
+        hostHeight: page.height
+        onChanged: page.reload()
     }
 
     ModalDialog {

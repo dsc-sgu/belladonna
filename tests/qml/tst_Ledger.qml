@@ -9,6 +9,7 @@ Item {
     QtObject {
         id: app
         property int reconciled: 0
+        property string matchDecision: ""
         signal reply(string request, var data, string error)
 
         function command(request, action, args) {
@@ -18,9 +19,19 @@ Item {
                 else if (action === "ledger_state")
                     reply(request, {
                         accounts:[{id:"cash", name:"Банк"}],
-                        bank_entries:[],
+                        bank_entries:[{id:"row", bank_account_id:"account", accounting_date:"2026-03-28", signed_amount_minor:-25000}],
                         journal:[{id:"tx", description:"Покупка", accounting_date:"2026-03-28", postings:[]}]
                     }, "")
+                else if (action === "ledger_bank_review")
+                    reply(request, {origins:[], cards:[], allocations:[], matches: matchDecision ? [] : [{
+                        manual_transaction_id:"manual", manual_date:"2026-03-28", manual_signed_minor:-24000,
+                        statement_date:"2026-03-28", statement_signed_minor:-25000
+                    }]}, "")
+                else if (action === "ledger_bank_resolve") {
+                    if (args.entry === "row" && args.transaction === "manual")
+                        matchDecision = args.decision
+                    reply(request, null, "")
+                }
                 else if (action === "ledger_sources")
                     reply(request, [{
                         posting_id:"posting", reconciled_at:reconciled || null,
@@ -40,6 +51,17 @@ Item {
     TestCase {
         name: "Книга"
         when: windowShown
+
+        function test_keeps_the_manual_payment_separate() {
+            tryCompare(page, "bankEntryId", "row")
+            page.openBankEntry()
+            const dialog = findChild(page, "ledgerBankDetail")
+            tryVerify(() => dialog.matches.length === 1)
+            dialog.resolve("separate")
+            tryCompare(app, "matchDecision", "separate")
+            tryVerify(() => dialog.matches.length === 0)
+            dialog.close()
+        }
 
         function test_reconciles_source_and_retains_selected_transaction() {
             tryVerify(() => page.journal.length === 1)
