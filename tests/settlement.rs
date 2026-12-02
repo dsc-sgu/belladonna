@@ -207,6 +207,7 @@ async fn advances_are_reserved_once_and_used_without_a_second_payment() {
         payment_revision: 1,
         counterparty_id: debt.counterparty_id,
         amount_minor: 100_000,
+        recognition: None,
     };
     let advance = app.reserve_advance(&payment, &reserve).await.unwrap();
     assert_eq!(advance.remaining_minor, 100_000);
@@ -218,6 +219,7 @@ async fn advances_are_reserved_once_and_used_without_a_second_payment() {
         obligation_revision: debt.revision,
         amount_minor: 40_000,
         applied_on: "2026-04-06".into(),
+        recognition_account_id: None,
     };
     let applied = app.apply_advance(&advance.id, &allocation).await.unwrap();
     assert_eq!(applied.advance.remaining_minor, 60_000);
@@ -266,6 +268,160 @@ async fn advances_are_reserved_once_and_used_without_a_second_payment() {
         other.get_payment(&payment).await.unwrap().remaining_minor,
         0
     );
+}
+
+#[tokio::test]
+async fn applying_a_booked_advance_reclassifies_it_on_the_application_date() {
+    use belladonna::application::AdvanceApplicationDraft;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (app, obligation) = purchase_with_debt(dir.path()).await;
+    let (book, accounts) = settlement_book(&app).await;
+    let debt = app.get_obligation(&obligation).await.unwrap();
+    let advance = book_advance(&app, &book.id, &accounts[0], debt.counterparty_id).await;
+    let advance_account = advance.advance_account_id.as_deref().unwrap();
+    assert!(advance.reserve_transaction_id.is_some());
+    assert_eq!(
+        app.account_balance(advance_account, "2026-04-30")
+            .await
+            .unwrap(),
+        100_000
+    );
+    let draft = AdvanceApplicationDraft {
+        command_id: "reclassify-advance".into(),
+        advance_revision: advance.revision,
+        obligation_id: obligation.clone(),
+        obligation_revision: debt.revision,
+        amount_minor: 40_000,
+        applied_on: "2026-05-04".into(),
+        recognition_account_id: Some(accounts[1].clone()),
+    };
+    let period = app
+        .close_accounting_period(&book.id, "2026-05-01", "2026-05-31")
+        .await
+        .unwrap();
+    assert!(matches!(app.apply_advance(&advance.id, &draft).await,
+        Err(belladonna::Error::ClosedPeriods(ids)) if ids == [period.clone()]));
+    assert_eq!(app.get_advance(&advance.id).await.unwrap(), advance);
+    assert_eq!(
+        app.get_obligation(&obligation)
+            .await
+            .unwrap()
+            .remaining_minor,
+        100_000
+    );
+    app.reopen_accounting_period(&book.id, &period)
+        .await
+        .unwrap();
+    let applied = app.apply_advance(&advance.id, &draft).await.unwrap();
+    let reopened = Application::open(dir.path(), false).await.unwrap();
+    assert_eq!(
+        reopened.apply_advance(&advance.id, &draft).await.unwrap(),
+        applied
+    );
+    assert_eq!(applied.advance.remaining_minor, 60_000);
+    assert_eq!(applied.obligation.as_ref().unwrap().remaining_minor, 60_000);
+    assert_eq!(
+        reopened
+            .account_balance(advance_account, "2026-05-04")
+            .await
+            .unwrap(),
+        60_000
+    );
+    assert_eq!(
+        reopened
+            .account_balance(&accounts[0], "2026-05-04")
+            .await
+            .unwrap(),
+        -100_000
+    );
+    let journal = reopened.book_journal(&book.id).await.unwrap();
+    let reclassification = journal
+        .iter()
+        .find(|row| Some(&row.id) == applied.transaction_id.as_ref())
+        .unwrap();
+    assert_eq!(reclassification.accounting_date, "2026-05-04");
+    assert_eq!(
+        journal
+            .iter()
+            .filter(|row| row
+                .postings
+                .iter()
+                .any(|posting| posting.account_id == accounts[0]))
+            .count(),
+        1
+    );
+    assert_eq!(
+        reopened
+            .get_book_expense_report(&book.id, "2026-04-01", "2026-04-30")
+            .await
+            .unwrap()
+            .total_minor,
+        0
+    );
+    assert_eq!(
+        reopened
+            .get_book_expense_report(&book.id, "2026-05-01", "2026-05-31")
+            .await
+            .unwrap()
+            .total_minor,
+        40_000
+    );
+}
+
+async fn book_advance(
+    app: &Application,
+    book: &str,
+    money_account: &str,
+    counterparty: String,
+) -> belladonna::application::AdvanceView {
+    use belladonna::application::{
+        AccountDraft, AccountType, AdvanceReserveDraft, AdvanceReserveRecognition,
+        ManualPaymentPostingDraft, PaymentFunding,
+    };
+
+    let advance_account = app
+        .configure_account(AccountDraft {
+            book_id: book.to_owned(),
+            name: "Авансы поставщикам".into(),
+            account_type: AccountType::Asset,
+            starts_on: "2026-03-01".into(),
+            opening_minor: None,
+        })
+        .await
+        .unwrap();
+    let payment = pay(app, 100_000).await;
+    let revision = app
+        .set_payment_funding(&payment, 1, &PaymentFunding::Cash)
+        .await
+        .unwrap();
+    app.post_manual_payment(
+        book,
+        &payment,
+        &ManualPaymentPostingDraft {
+            command_id: "advance-payment".into(),
+            expected_revision: revision,
+            money_account_id: money_account.to_owned(),
+            parts: vec![],
+        },
+    )
+    .await
+    .unwrap();
+    app.reserve_advance(
+        &payment,
+        &AdvanceReserveDraft {
+            command_id: "recognize-advance".into(),
+            payment_revision: revision + 1,
+            counterparty_id: counterparty,
+            amount_minor: 100_000,
+            recognition: Some(AdvanceReserveRecognition {
+                book_id: book.to_owned(),
+                account_id: advance_account.id.clone(),
+            }),
+        },
+    )
+    .await
+    .unwrap()
 }
 
 #[tokio::test]

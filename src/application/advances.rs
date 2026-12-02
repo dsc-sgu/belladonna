@@ -9,6 +9,15 @@ pub struct AdvanceReserveDraft {
     pub payment_revision: i64,
     pub counterparty_id: String,
     pub amount_minor: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recognition: Option<AdvanceReserveRecognition>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdvanceReserveRecognition {
+    pub book_id: String,
+    pub account_id: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -20,6 +29,8 @@ pub struct AdvanceApplicationDraft {
     pub obligation_revision: i64,
     pub amount_minor: i64,
     pub applied_on: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recognition_account_id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -43,6 +54,12 @@ pub struct AdvanceView {
     pub amount_minor: i64,
     pub remaining_minor: i64,
     pub revision: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub book_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub advance_account_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reserve_transaction_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -50,6 +67,8 @@ pub struct AdvanceOutcome {
     pub advance: AdvanceView,
     pub obligation: Option<ObligationView>,
     pub allocation_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transaction_id: Option<String>,
 }
 
 impl Application {

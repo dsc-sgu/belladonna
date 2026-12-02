@@ -65,16 +65,12 @@ impl SqliteStore {
     }
 }
 
-async fn recognition_plan(
+pub(super) async fn payment_clearing_accounts(
     db: &mut SqliteConnection,
     id: &str,
-    draft: &SettlementDraft,
-    recognition: &SettlementRecognitionDraft,
-) -> Result<SettlementBookPreview> {
-    let settlement = repayment_preview(db, id, draft).await?;
-    let payment = read_payment(&mut *db, id).await?;
-    let book = &recognition.book_id;
-    let (clearing, money): (String, String) = sqlx::query_as(
+    book: &str,
+) -> Result<(String, String)> {
+    sqlx::query_as(
         "SELECT a.id, p.account_id FROM manual_payment_postings m
          JOIN ledger_accounts a ON a.book_id = m.book_id AND a.account_role = 'unallocated'
          JOIN postings p ON p.transaction_id = m.transaction_id AND p.line_no = 0
@@ -93,7 +89,19 @@ async fn recognition_plan(
     .await?
     .ok_or(Error::Invalid(
         "Сначала проведите денежную сторону платежа в выбранной книге",
-    ))?;
+    ))
+}
+
+async fn recognition_plan(
+    db: &mut SqliteConnection,
+    id: &str,
+    draft: &SettlementDraft,
+    recognition: &SettlementRecognitionDraft,
+) -> Result<SettlementBookPreview> {
+    let settlement = repayment_preview(db, id, draft).await?;
+    let payment = read_payment(&mut *db, id).await?;
+    let book = &recognition.book_id;
+    let (clearing, money) = payment_clearing_accounts(db, id, book).await?;
     let side = match payment.direction {
         PaymentDirection::Outgoing => PostingSide::Debit,
         PaymentDirection::Incoming => PostingSide::Credit,

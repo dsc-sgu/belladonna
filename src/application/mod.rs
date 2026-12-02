@@ -45,7 +45,8 @@ mod advances;
 mod settlement;
 mod settlement_recognition;
 pub use advances::{
-    AdvanceApplicationDraft, AdvanceOutcome, AdvanceRefundDraft, AdvanceReserveDraft, AdvanceView,
+    AdvanceApplicationDraft, AdvanceOutcome, AdvanceRefundDraft, AdvanceReserveDraft,
+    AdvanceReserveRecognition, AdvanceView,
 };
 pub use settlement::{
     CounterpartyView, ObligationDirection, ObligationDraft, ObligationView, PaymentDirection,

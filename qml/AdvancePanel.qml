@@ -11,6 +11,7 @@ ColumnLayout {
     property var balances: ({advances:[], counterparties:[], payments:[], obligations:[]})
     property var result: null
     property string advanceId: ""
+    property var recognitionAccounts: []
     readonly property string mode: action.currentValue || "reserve"
     readonly property var advance: balances.advances.find(row => row.id === advanceId) || null
     readonly property var eligiblePayments: balances.payments.filter(row => row.remaining_minor > 0 &&
@@ -18,6 +19,15 @@ ColumnLayout {
     readonly property var eligibleObligations: balances.obligations.filter(row => advance &&
         row.counterparty_id === advance.counterparty_id && row.currency_code === advance.currency_code &&
         row.remaining_minor > 0 && row.direction === (advance.direction === "outgoing" ? "payable" : "receivable"))
+    readonly property var reservePayment: eligiblePayments[paymentChoice.currentIndex] || null
+    readonly property var accountChoices: recognitionAccounts.filter(row => {
+        if (row.account_role || !row.accounting_start_date)
+            return false
+        if (mode === "reserve")
+            return row.account_type === (reservePayment?.direction === "incoming" ? "liability" : "asset")
+        return row.id !== advance?.advance_account_id
+            && ["asset", "liability", advance?.direction === "incoming" ? "income" : "expense"].includes(row.account_type)
+    })
 
     function request(command, args) {
         pending = "advance-panel-" + (++serial) + "-" + command
@@ -29,18 +39,27 @@ ColumnLayout {
         request("economy_advance_state", {})
     }
 
+    function loadRecognitionAccounts() {
+        recognitionAccounts = []
+        const book = mode === "reserve" ? bookChoice.currentValue : (mode === "apply" ? advance?.book_id : "")
+        if (book)
+            request("economy_advance_accounts", {book:book})
+    }
+
     function submit() {
         if (mode === "reserve") {
-            const payment = eligiblePayments[paymentChoice.currentIndex]
+            const payment = reservePayment
             if (payment && party.currentValue)
                 request("economy_advance_reserve", {payment:payment.id, payment_revision:String(payment.revision),
-                    counterparty:party.currentValue, amount_minor:amount.text})
+                    counterparty:party.currentValue, amount_minor:amount.text,
+                    recognition:bookChoice.currentValue ? {book_id:bookChoice.currentValue, account_id:recognitionChoice.currentValue} : null})
         } else if (mode === "apply" && advance) {
             const debt = eligibleObligations[obligation.currentIndex]
             if (debt)
                 request("economy_advance_apply", {advance:advance.id, advance_revision:String(advance.revision),
                     obligation:debt.id, obligation_revision:String(debt.revision),
-                    applied_on:date.text, amount_minor:amount.text})
+                    applied_on:date.text, amount_minor:amount.text,
+                    recognition_account_id:advance.book_id ? recognitionChoice.currentValue : null})
         } else if (mode === "refund" && advance) {
             const payment = eligiblePayments[paymentChoice.currentIndex]
             if (payment)
@@ -68,6 +87,9 @@ ColumnLayout {
                 panel.balances = value
                 if (!panel.balances.advances.some(row => row.id === panel.advanceId))
                     panel.advanceId = panel.balances.advances.length ? panel.balances.advances[0].id : ""
+                panel.loadRecognitionAccounts()
+            } else if (request.endsWith("-economy_advance_accounts")) {
+                panel.recognitionAccounts = value
             } else {
                 panel.result = value
                 panel.advanceId = value.advance.id
@@ -87,7 +109,10 @@ ColumnLayout {
             textRole: "title"
             valueRole: "id"
             enabled: !panel.pending
-            onActivated: panel.result = null
+            onActivated: {
+                panel.result = null
+                panel.loadRecognitionAccounts()
+            }
             Accessible.name: qsTr("Действие с авансом")
         }
         Button { text: qsTr("Обновить авансы"); enabled: !panel.pending; onClicked: panel.reload() }
@@ -103,7 +128,10 @@ ColumnLayout {
         textRole: "title"
         valueRole: "id"
         currentIndex: panel.balances.advances.findIndex(row => row.id === panel.advanceId)
-        onActivated: panel.advanceId = currentValue
+        onActivated: {
+            panel.advanceId = currentValue
+            panel.loadRecognitionAccounts()
+        }
         Accessible.name: qsTr("Аванс")
     }
     ComboBox {
@@ -140,12 +168,39 @@ ColumnLayout {
     }
     TextField { id: date; objectName: "advanceDate"; visible: panel.mode === "apply"; Layout.fillWidth: true; placeholderText: qsTr("Дата зачёта, ГГГГ-ММ-ДД") }
     RowLayout {
+        visible: panel.mode === "reserve" || (panel.mode === "apply" && !!panel.advance?.book_id)
+        Layout.fillWidth: true
+        ComboBox {
+            id: bookChoice
+            visible: panel.mode === "reserve"
+            enabled: !panel.pending
+            Layout.fillWidth: true
+            model: [{id:"", name:qsTr("Учесть без проводки")}].concat(panel.balances.books || [])
+            textRole: "name"
+            valueRole: "id"
+            onActivated: panel.loadRecognitionAccounts()
+            Accessible.name: qsTr("Книга для аванса")
+        }
+        ComboBox {
+            id: recognitionChoice
+            visible: panel.mode === "reserve" ? !!bookChoice.currentValue : !!panel.advance?.book_id
+            enabled: !panel.pending
+            Layout.fillWidth: true
+            model: panel.accountChoices
+            textRole: "name"
+            valueRole: "id"
+            Accessible.name: panel.mode === "reserve" ? qsTr("Счёт аванса") : qsTr("Счёт зачёта аванса")
+        }
+    }
+    RowLayout {
         TextField { id: amount; objectName: "advanceAmount"; Layout.fillWidth: true; inputMethodHints: Qt.ImhDigitsOnly; placeholderText: qsTr("Сумма в копейках") }
         Button {
             text: qsTr("Подтвердить")
             enabled: !panel.pending && !!amount.text && (panel.mode === "reserve"
-                ? !!paymentChoice.currentValue && !!party.currentValue
-                : !!panel.advance && (panel.mode === "apply" ? !!obligation.currentValue && !!date.text : !!paymentChoice.currentValue))
+                ? !!paymentChoice.currentValue && !!party.currentValue && (!bookChoice.currentValue || !!recognitionChoice.currentValue)
+                : !!panel.advance && (panel.mode === "apply"
+                    ? !!obligation.currentValue && !!date.text && (!panel.advance.book_id || !!recognitionChoice.currentValue)
+                    : !!paymentChoice.currentValue))
             onClicked: panel.submit()
         }
     }

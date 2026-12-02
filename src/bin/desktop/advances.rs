@@ -7,14 +7,21 @@ use serde_json::{Value, json};
 
 pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value> {
     if action == "economy_advance_state" {
-        let (advances, counterparties, payments, obligations) = tokio::try_join!(
+        let (advances, counterparties, payments, obligations, books) = tokio::try_join!(
             app.get_advances(),
             app.get_counterparties(),
             app.get_payments(),
             app.get_obligations(),
+            app.get_books(),
         )?;
         return Ok(json!({"advances":advances, "counterparties":counterparties,
-            "payments":payments, "obligations":obligations}));
+            "payments":payments, "obligations":obligations, "books":books}));
+    }
+    if action == "economy_advance_accounts" {
+        return Ok(serde_json::to_value(
+            app.get_ledger_accounts(required(input, "book")?, false)
+                .await?,
+        )?);
     }
     let amount = required(input, "amount_minor")?
         .trim()
@@ -28,6 +35,7 @@ pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> R
                 amount_minor: amount,
                 payment_revision: required_revision(input, "payment_revision")?,
                 counterparty_id: required(input, "counterparty")?.to_owned(),
+                recognition: serde_json::from_value(input["recognition"].clone())?,
             };
             let advance = app
                 .reserve_advance(required(input, "payment")?, &draft)
@@ -42,6 +50,7 @@ pub(super) async fn perform(app: &Application, action: &str, input: &Value) -> R
                 obligation_id: required(input, "obligation")?.to_owned(),
                 obligation_revision: required_revision(input, "obligation_revision")?,
                 applied_on: required(input, "applied_on")?.to_owned(),
+                recognition_account_id: input["recognition_account_id"].as_str().map(str::to_owned),
             };
             serde_json::to_value(
                 app.apply_advance(required(input, "advance")?, &draft)
