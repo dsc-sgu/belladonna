@@ -289,7 +289,16 @@ async fn execute(cli: Cli) -> Result<Value> {
             *count,
         )?)?);
     }
-    let app = Application::open(&directory, matches!(cli.command, Command::Init)).await?;
+    let app = if matches!(
+        cli.command,
+        Command::Ledger {
+            command: ledger_cli::Ledger::SavingsRate(_),
+        }
+    ) {
+        Application::open_read_only(&directory).await?
+    } else {
+        Application::open(&directory, matches!(cli.command, Command::Init)).await?
+    };
     match cli.command {
         Command::Gui { .. } => Err(Error::DesktopUnavailable),
         #[cfg(target_os = "windows")]

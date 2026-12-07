@@ -59,9 +59,11 @@ pub use settlement_recognition::{
     SettlementRecognitionPart,
 };
 mod ledger;
+pub(crate) use ledger::BookFlowLine;
 pub use ledger::{
     AccountDraft, AccountType, AccountView, BookExpenseLine, BookExpenseReport, BookView,
     JournalEntry, ManualTransactionDraft, PostingDraft, PostingSide, PostingView,
+    SavingsRateComparison, SavingsRateExpense, SavingsRatePeriod,
 };
 mod reminders;
 pub use reminders::{NotificationSink, ReminderSchedule, SchedulePreview, system_timezone};
@@ -189,8 +191,20 @@ impl Application {
     /// # Errors
     /// Returns an error if the database cannot be opened or initialized.
     pub async fn open(directory: &Path, initialize: bool) -> Result<Self> {
+        Self::with_store(directory, SqliteStore::open(directory, initialize).await?)
+    }
+
+    /// Opens an existing database without applying migrations or allowing writes.
+    ///
+    /// # Errors
+    /// Returns an error if the database cannot be opened.
+    pub async fn open_read_only(directory: &Path) -> Result<Self> {
+        Self::with_store(directory, SqliteStore::open_read_only(directory).await?)
+    }
+
+    fn with_store(directory: &Path, store: SqliteStore) -> Result<Self> {
         Ok(Self {
-            store: SqliteStore::open(directory, initialize).await?,
+            store,
             directory: std::path::absolute(directory)?,
             json_writer: Arc::new(crate::drivers::json_file::JsonFile),
             active: Arc::new(Mutex::new(None)),

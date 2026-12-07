@@ -76,6 +76,96 @@ pub struct BookExpenseReport {
     pub accounts: Vec<BookExpenseLine>,
 }
 
+#[derive(Serialize)]
+pub struct SavingsRateComparison {
+    pub currency_code: String,
+    pub base: SavingsRatePeriod,
+    pub comparison: SavingsRatePeriod,
+    pub change_pp: Option<f64>,
+    pub income_contribution_pp: Option<f64>,
+    pub expense_accounts: Vec<SavingsRateExpense>,
+}
+
+#[derive(Serialize)]
+pub struct SavingsRatePeriod {
+    pub from: String,
+    pub to: String,
+    pub income_minor: i64,
+    pub expense_minor: i64,
+    /// A fraction (0.25 means 25%). Absent for nonpositive net income.
+    pub savings_rate: Option<f64>,
+}
+
+#[derive(Serialize)]
+pub struct SavingsRateExpense {
+    pub account_id: String,
+    pub account_name: String,
+    pub base_minor: i64,
+    pub comparison_minor: i64,
+    pub contribution_pp: Option<f64>,
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct BookFlowLine {
+    pub account_id: String,
+    pub account_name: String,
+    pub account_type: AccountType,
+    pub base_minor: i64,
+    pub comparison_minor: i64,
+}
+
+fn check_report_period([from, to]: [&str; 2]) -> Result<()> {
+    for date in [from, to] {
+        if date.len() != 10 {
+            return Err(Error::Invalid("Укажите дату в формате ГГГГ-ММ-ДД"));
+        }
+        check_date(date)?;
+    }
+    if from > to {
+        return Err(Error::Invalid(
+            "Начало периода должно предшествовать его концу",
+        ));
+    }
+    Ok(())
+}
+
+#[allow(clippy::cast_precision_loss)] // Only ratios are approximate; amounts and their differences are integers.
+fn ratio(numerator: i128, denominator: i64) -> f64 {
+    numerator as f64 / denominator as f64
+}
+
+fn savings_period(
+    [from, to]: [&str; 2],
+    income_minor: i64,
+    expense_minor: i64,
+) -> SavingsRatePeriod {
+    SavingsRatePeriod {
+        from: from.to_owned(),
+        to: to.to_owned(),
+        income_minor,
+        expense_minor,
+        savings_rate: (income_minor > 0).then(|| {
+            ratio(
+                i128::from(income_minor) - i128::from(expense_minor),
+                income_minor,
+            )
+        }),
+    }
+}
+
+fn flow_totals(lines: &[BookFlowLine], kind: AccountType) -> Result<(i64, i64)> {
+    lines
+        .iter()
+        .filter(|line| line.account_type == kind)
+        .try_fold((0_i64, 0_i64), |(base, comparison), line| {
+            Some((
+                base.checked_add(line.base_minor)?,
+                comparison.checked_add(line.comparison_minor)?,
+            ))
+        })
+        .ok_or(Error::Invalid("Переполнение суммы доходов или расходов"))
+}
+
 pub(super) fn check_date(date: &str) -> Result<()> {
     let format = time::macros::format_description!("[year]-[month]-[day]");
     time::Date::parse(date, format)
@@ -208,5 +298,55 @@ impl Application {
             ));
         }
         self.store.book_expense_report(book, from, to).await
+    }
+
+    /// Compares the savings rate over two inclusive ranges of accounting dates.
+    /// Opening balances and own-transfer principal do not affect either period.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid range, unknown book, overflow or failed read.
+    pub async fn get_book_savings_rate(
+        &self,
+        book: &str,
+        base: [&str; 2],
+        comparison: [&str; 2],
+    ) -> Result<SavingsRateComparison> {
+        check_report_period(base)?;
+        check_report_period(comparison)?;
+        let (currency_code, flows) = self.store.book_flows(book, base, comparison).await?;
+        let (i0, i1) = flow_totals(&flows, AccountType::Income)?;
+        let (e0, e1) = flow_totals(&flows, AccountType::Expense)?;
+        let base = savings_period(base, i0, e0);
+        let comparison = savings_period(comparison, i1, e1);
+        let comparable = i0 > 0 && i1 > 0;
+        // 100 * E0 * (1/I0 - 1/I1), subtracting the incomes before conversion.
+        let income_contribution_pp = comparable
+            .then(|| ratio(100 * i128::from(e0), i0) * ratio(i128::from(i1) - i128::from(i0), i1));
+        let change_pp = income_contribution_pp
+            .map(|income_pp| income_pp + ratio(100 * (i128::from(e0) - i128::from(e1)), i1));
+        let expense_accounts = flows
+            .into_iter()
+            .filter(|flow| flow.account_type == AccountType::Expense)
+            .map(|flow| SavingsRateExpense {
+                account_id: flow.account_id,
+                account_name: flow.account_name,
+                base_minor: flow.base_minor,
+                comparison_minor: flow.comparison_minor,
+                contribution_pp: comparable.then(|| {
+                    ratio(
+                        100 * (i128::from(flow.base_minor) - i128::from(flow.comparison_minor)),
+                        i1,
+                    )
+                }),
+            })
+            .collect();
+        Ok(SavingsRateComparison {
+            currency_code,
+            base,
+            comparison,
+            change_pp,
+            income_contribution_pp,
+            expense_accounts,
+        })
     }
 }

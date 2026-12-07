@@ -1,7 +1,7 @@
 use super::{SqliteStore, new_id, timestamp};
 use crate::application::{
-    AccountDraft, AccountType, AccountView, BookExpenseLine, BookExpenseReport, BookView,
-    JournalEntry, ManualTransactionDraft, PostingDraft, PostingSide, PostingView,
+    AccountDraft, AccountType, AccountView, BookExpenseLine, BookExpenseReport, BookFlowLine,
+    BookView, JournalEntry, ManualTransactionDraft, PostingDraft, PostingSide, PostingView,
 };
 use crate::domain::ledger::validate_postings;
 use crate::{Error, Result};
@@ -246,11 +246,7 @@ impl SqliteStore {
         to: &str,
     ) -> Result<BookExpenseReport> {
         let mut tx = self.pool.begin().await?;
-        let currency_code = sqlx::query_scalar("SELECT currency_code FROM books WHERE id = ?")
-            .bind(book)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(Error::Invalid("Книга не найдена"))?;
+        let currency_code = book_currency(&mut tx, book).await?;
         let accounts: Vec<BookExpenseLine> = sqlx::query_as(
             "SELECT a.id AS account_id, a.name AS account_name,
                     SUM(CASE p.side WHEN 'debit' THEN p.amount_minor ELSE -p.amount_minor END) AS amount_minor
@@ -271,6 +267,51 @@ impl SqliteStore {
             accounts,
         })
     }
+
+    pub(crate) async fn book_flows(
+        &self,
+        book: &str,
+        [base_from, base_to]: [&str; 2],
+        [comparison_from, comparison_to]: [&str; 2],
+    ) -> Result<(String, Vec<BookFlowLine>)> {
+        let mut tx = self.pool.begin().await?;
+        let currency_code = book_currency(&mut tx, book).await?;
+        // Use the journal date of each entry, including each reversal. Own transfers
+        // post principal to balance-sheet accounts; a separately posted fee is an expense.
+        let lines = sqlx::query_as(
+            "WITH flows AS (
+                SELECT a.id AS account_id, a.name AS account_name, a.account_type, t.accounting_date,
+                       CASE WHEN p.side = CASE a.account_type WHEN 'income' THEN 'credit' ELSE 'debit' END
+                            THEN p.amount_minor ELSE -p.amount_minor END AS amount_minor
+                FROM ledger_transactions t JOIN postings p ON t.id = p.transaction_id
+                JOIN ledger_accounts a ON p.account_id = a.id
+                WHERE t.book_id = ?1 AND t.transaction_kind <> 'opening_balance'
+                  AND a.account_type IN ('income', 'expense')
+                  AND (t.accounting_date BETWEEN ?2 AND ?3 OR t.accounting_date BETWEEN ?4 AND ?5)
+             )
+             SELECT account_id, account_name, account_type,
+                    SUM(CASE WHEN accounting_date BETWEEN ?2 AND ?3 THEN amount_minor ELSE 0 END) AS base_minor,
+                    SUM(CASE WHEN accounting_date BETWEEN ?4 AND ?5 THEN amount_minor ELSE 0 END) AS comparison_minor
+             FROM flows GROUP BY account_id, account_name, account_type ORDER BY account_name, account_id",
+        )
+        .bind(book)
+        .bind(base_from)
+        .bind(base_to)
+        .bind(comparison_from)
+        .bind(comparison_to)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok((currency_code, lines))
+    }
+}
+
+async fn book_currency(db: &mut SqliteConnection, book: &str) -> Result<String> {
+    sqlx::query_scalar("SELECT currency_code FROM books WHERE id = ?")
+        .bind(book)
+        .fetch_optional(db)
+        .await?
+        .ok_or(Error::Invalid("Книга не найдена"))
 }
 
 pub(super) async fn check_book(db: &mut SqliteConnection, id: &str) -> Result<()> {

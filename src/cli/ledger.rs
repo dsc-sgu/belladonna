@@ -48,6 +48,28 @@ pub(super) enum Ledger {
         #[arg(long)]
         to: String,
     },
+    /// Сравнить долю сбережений за два периода по проведённым операциям.
+    ///
+    /// `savings_rate` выражена долей (0,25 = 25 %), изменение и вклады в процентных пунктах.
+    SavingsRate(SavingsRateArgs),
+}
+
+#[derive(clap::Args)]
+pub(super) struct SavingsRateArgs {
+    #[arg(long)]
+    book: String,
+    /// Начало базового периода (ГГГГ-ММ-ДД, включительно).
+    #[arg(long)]
+    base_from: String,
+    /// Конец базового периода (ГГГГ-ММ-ДД, включительно).
+    #[arg(long)]
+    base_to: String,
+    /// Начало сравниваемого периода (ГГГГ-ММ-ДД, включительно).
+    #[arg(long)]
+    comparison_from: String,
+    /// Конец сравниваемого периода (ГГГГ-ММ-ДД, включительно).
+    #[arg(long)]
+    comparison_to: String,
 }
 
 #[derive(Subcommand)]
@@ -323,7 +345,19 @@ pub(super) async fn execute(app: &Application, command: Ledger) -> Result<Value>
         Ledger::Report { book, from, to } => {
             value(app.get_book_expense_report(&book, &from, &to).await?)
         }
+        Ledger::SavingsRate(args) => savings_rate(app, args).await,
     }
+}
+
+async fn savings_rate(app: &Application, args: SavingsRateArgs) -> Result<Value> {
+    value(
+        app.get_book_savings_rate(
+            &args.book,
+            [&args.base_from, &args.base_to],
+            [&args.comparison_from, &args.comparison_to],
+        )
+        .await?,
+    )
 }
 
 async fn accounts(app: &Application, command: Accounts) -> Result<Value> {

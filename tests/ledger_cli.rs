@@ -116,6 +116,30 @@ fn cli_posts_a_saved_statement_and_opens_its_reconciled_source() {
         ],
     );
     assert_eq!(report["total_minor"], 0);
+
+    let savings = run(
+        data,
+        &[
+            "ledger",
+            "savings-rate",
+            "--book",
+            book,
+            "--base-from",
+            "2026-03-01",
+            "--base-to",
+            "2026-03-31",
+            "--comparison-from",
+            "2026-04-01",
+            "--comparison-to",
+            "2026-04-30",
+        ],
+    );
+    assert_eq!(savings["base"]["income_minor"], 0);
+    assert_eq!(savings["base"]["expense_minor"], 0);
+    assert_eq!(savings["comparison"]["from"], "2026-04-01");
+    assert_eq!(savings["base"].get("savings_rate"), Some(&Value::Null));
+    assert_eq!(savings.get("change_pp"), Some(&Value::Null));
+    assert_eq!(savings.get("income_contribution_pp"), Some(&Value::Null));
 }
 
 fn import_statement(data: &Path) {

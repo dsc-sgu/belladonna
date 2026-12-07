@@ -331,10 +331,100 @@ async fn amended_manual_transaction_can_be_cancelled_in_a_later_period_with_hist
             .total_minor,
         -13_000
     );
+    let rates = reopened
+        .get_book_savings_rate(
+            &book,
+            ["2026-03-01", "2026-03-31"],
+            ["2026-04-04", "2026-04-04"],
+        )
+        .await
+        .unwrap();
+    assert_eq!(rates.base.expense_minor, 13_000);
+    assert_eq!(rates.comparison.expense_minor, -13_000);
     reopened
         .reopen_accounting_period(&book, &march)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn savings_rate_requires_positive_net_income_and_valid_ranges() {
+    use belladonna::application::{ManualTransactionDraft, PostingDraft};
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let book = app.create_book("Дом").await.unwrap().id;
+    let bank = book_account(&app, &book, "Банк", AccountType::Asset).await;
+    let income = app
+        .configure_account(AccountDraft {
+            book_id: book.clone(),
+            name: "Зарплата".into(),
+            account_type: AccountType::Income,
+            starts_on: "2026-03-01".into(),
+            opening_minor: Some(5_000),
+        })
+        .await
+        .unwrap()
+        .id;
+    for (date, debit, credit) in [
+        ("2026-03-01", &bank, &income),
+        ("2026-04-01", &bank, &income),
+        ("2026-04-02", &income, &bank),
+        ("2026-05-01", &income, &bank),
+    ] {
+        app.create_manual_transaction(ManualTransactionDraft {
+            book_id: book.clone(),
+            accounting_date: date.into(),
+            description: "Расчёт зарплаты".into(),
+            postings: vec![
+                PostingDraft {
+                    account_id: debit.clone(),
+                    side: PostingSide::Debit,
+                    amount_minor: 1_000,
+                },
+                PostingDraft {
+                    account_id: credit.clone(),
+                    side: PostingSide::Credit,
+                    amount_minor: 1_000,
+                },
+            ],
+        })
+        .await
+        .unwrap();
+    }
+    let base = ["2026-03-01", "2026-03-01"];
+    for (comparison, income_minor) in [
+        (["2026-03-02", "2026-03-02"], 0), // No income postings.
+        (["2026-04-01", "2026-04-30"], 0), // Income postings net to zero.
+        (["2026-05-01", "2026-05-31"], -1_000),
+    ] {
+        let rates = app
+            .get_book_savings_rate(&book, base, comparison)
+            .await
+            .unwrap();
+        assert_eq!(rates.base.income_minor, 1_000);
+        assert_eq!(rates.comparison.income_minor, income_minor);
+        assert!(rates.base.savings_rate.is_some());
+        assert!(rates.comparison.savings_rate.is_none());
+        assert!(rates.change_pp.is_none());
+        assert!(rates.income_contribution_pp.is_none());
+    }
+    for invalid in [
+        ["2026-02-29", "2026-03-01"],
+        ["2026-03-01", "2026-3-31"],
+        ["2026-03-31", "2026-03-01"],
+    ] {
+        assert!(
+            app.get_book_savings_rate(&book, base, invalid)
+                .await
+                .is_err()
+        );
+        assert!(
+            app.get_book_savings_rate(&book, invalid, base)
+                .await
+                .is_err()
+        );
+    }
 }
 
 async fn book_account(

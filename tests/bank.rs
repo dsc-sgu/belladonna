@@ -1272,6 +1272,66 @@ async fn bank_refund_reduces_the_original_accounts_in_the_credit_month() {
             .id,
         bank_entry
     );
+
+    assert_savings_rate_after_refund(&reopened, &book, &bank, &food, &home).await;
+}
+
+async fn assert_savings_rate_after_refund(
+    app: &Application,
+    book: &str,
+    bank: &str,
+    food: &str,
+    home: &str,
+) {
+    use belladonna::application::{ManualTransactionDraft, PostingDraft, PostingSide};
+
+    let salary = ledger_account(app, book, "Зарплата", AccountType::Income).await;
+    for (date, amount_minor) in [("2026-03-31", 100_000), ("2026-04-01", 200_000)] {
+        app.create_manual_transaction(ManualTransactionDraft {
+            book_id: book.into(),
+            accounting_date: date.into(),
+            description: "Зарплата".into(),
+            postings: vec![
+                PostingDraft {
+                    account_id: bank.into(),
+                    side: PostingSide::Debit,
+                    amount_minor,
+                },
+                PostingDraft {
+                    account_id: salary.clone(),
+                    side: PostingSide::Credit,
+                    amount_minor,
+                },
+            ],
+        })
+        .await
+        .unwrap();
+    }
+    let rates = app
+        .get_book_savings_rate(
+            book,
+            ["2026-03-01", "2026-03-31"],
+            ["2026-04-01", "2026-04-30"],
+        )
+        .await
+        .unwrap();
+    assert_eq!(rates.base.income_minor, 100_000);
+    assert_eq!(rates.comparison.income_minor, 200_000);
+    assert_eq!(rates.base.expense_minor, 25_000);
+    assert_eq!(rates.comparison.expense_minor, -5_000);
+    assert!((rates.base.savings_rate.unwrap() - 0.75).abs() < 1e-10);
+    assert!((rates.comparison.savings_rate.unwrap() - 1.025).abs() < 1e-10);
+    assert!((rates.change_pp.unwrap() - 27.5).abs() < 1e-10);
+    assert!((rates.income_contribution_pp.unwrap() - 12.5).abs() < 1e-10);
+    assert_eq!(rates.expense_accounts.len(), 2);
+    for (account, expected_pp) in [(food, 9.0), (home, 6.0)] {
+        let expense = rates
+            .expense_accounts
+            .iter()
+            .find(|line| line.account_id == account)
+            .unwrap();
+        assert!((expense.contribution_pp.unwrap() - expected_pp).abs() < 1e-10);
+    }
 }
 
 async fn import_additional_entry(
@@ -1380,6 +1440,20 @@ async fn own_transfer_carries_principal_until_the_other_statement_arrives() {
     );
     assert!(completed.incoming_transaction_id.is_some());
     assert_transfer_balances(&reopened, &book, &to, &first.transit_account_id).await;
+    let rates = reopened
+        .get_book_savings_rate(
+            &book,
+            ["2026-03-27", "2026-03-29"],
+            ["2026-03-30", "2026-03-30"],
+        )
+        .await
+        .unwrap();
+    assert_eq!(rates.base.income_minor, 0);
+    assert_eq!(rates.base.expense_minor, 1_000);
+    assert_eq!(rates.comparison.income_minor, 0);
+    assert_eq!(rates.comparison.expense_minor, 0);
+    assert!(rates.income_contribution_pp.is_none());
+    assert!(rates.expense_accounts[0].contribution_pp.is_none());
 }
 
 async fn assert_transfer_balances(app: &Application, book: &str, to: &str, transit: &str) {
