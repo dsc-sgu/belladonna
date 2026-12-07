@@ -2,6 +2,8 @@
 mod economy_cli;
 #[path = "cli/ledger.rs"]
 mod ledger_cli;
+#[path = "cli/prices.rs"]
+mod prices_cli;
 
 use belladonna::application::Application;
 use belladonna::{Error, Result};
@@ -55,6 +57,8 @@ enum Command {
         #[command(subcommand)]
         command: Purchases,
     },
+    /// История цен по точному названию позиции чека.
+    Prices(prices_cli::Prices),
     Counterparties {
         #[command(subcommand)]
         command: Counterparties,
@@ -289,9 +293,13 @@ async fn execute(cli: Cli) -> Result<Value> {
             *count,
         )?)?);
     }
+    if let Command::Prices(args) = cli.command {
+        return prices_cli::execute(&directory, args).await;
+    }
     let app = Application::open(&directory, matches!(cli.command, Command::Init)).await?;
     match cli.command {
         Command::Gui { .. } => Err(Error::DesktopUnavailable),
+        Command::Prices(_) => unreachable!(),
         #[cfg(target_os = "windows")]
         Command::ReminderOpen { .. } => Err(Error::DesktopUnavailable),
         #[cfg(target_os = "linux")]

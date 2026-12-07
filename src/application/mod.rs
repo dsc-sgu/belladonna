@@ -35,6 +35,12 @@ mod evidence;
 pub use evidence::{
     DocumentSourceView, ReceiptDocumentView, ReceiptItemView, ReceiptSettlementView,
 };
+mod receipt_prices;
+pub(crate) use receipt_prices::ReceiptPriceRow;
+pub use receipt_prices::{
+    ReceiptPriceCoverage, ReceiptPriceHistory, ReceiptPriceObservation, ReceiptPricePeriod,
+    ReceiptPriceRequest, ReceiptQuantityUnit,
+};
 mod purchase_identity;
 mod purchases;
 pub use purchase_identity::{
