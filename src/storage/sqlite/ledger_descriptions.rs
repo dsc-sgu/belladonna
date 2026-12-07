@@ -1,12 +1,18 @@
 use super::{SqliteStore, settlement::check_revision};
-use crate::application::{AnytypeMapping, TransactionDescriptionConflict};
+#[cfg(feature = "anytype")]
+use crate::application::AnytypeMapping;
+use crate::application::TransactionDescriptionConflict;
+#[cfg(feature = "anytype")]
 use crate::drivers::anytype::reader::RemoteObject;
 use crate::{Error, Result};
+#[cfg(feature = "anytype")]
 use serde_json::{Value, value::RawValue};
 use sqlx::SqliteConnection;
+#[cfg(feature = "anytype")]
 use std::collections::BTreeSet;
 
 impl SqliteStore {
+    #[cfg(feature = "anytype")]
     pub(crate) async fn assign_transaction_description_owner(
         &self,
         id: &str,
@@ -69,6 +75,7 @@ impl SqliteStore {
         ).bind(id).fetch_all(&self.pool).await?)
     }
 
+    #[cfg(feature = "anytype")]
     pub(crate) async fn import_ledger_descriptions(
         &self,
         connection: &str,
@@ -122,6 +129,7 @@ impl SqliteStore {
     }
 }
 
+#[cfg(feature = "anytype")]
 #[derive(sqlx::FromRow)]
 struct DescriptionBinding {
     external_type: String,
@@ -131,6 +139,7 @@ struct DescriptionBinding {
     fields: sqlx::types::Json<Value>,
 }
 
+#[cfg(feature = "anytype")]
 async fn description_binding(
     db: &mut SqliteConnection,
     connection: &str,
@@ -151,6 +160,7 @@ async fn description_binding(
     .await?)
 }
 
+#[cfg(feature = "anytype")]
 async fn apply_remote_description(
     db: &mut SqliteConnection,
     connection: &str,

@@ -170,9 +170,14 @@ impl Application {
             self.publish_sync_status(id, updates).await?;
             let mut resolved_id = source.id.clone();
             let result = match source.provider_key.as_str() {
+                #[cfg(feature = "anytype")]
                 "anytype" => self.read_anytype(source, cancel).await,
                 "ofx" => self.read_ofx(source, cancel).await,
-                _ => self.read_fns(source, id, &mut resolved_id, cancel).await,
+                "fns" => self.read_fns(source, id, &mut resolved_id, cancel).await,
+                _ => Err(super::fns::SourceFailure {
+                    error: Error::Invalid("Провайдер чтения недоступен"),
+                    applied: false,
+                }),
             };
             let (status, error) = match &result {
                 Ok(()) => ("succeeded", None),
@@ -216,6 +221,7 @@ impl Application {
             if cancel.is_cancelled() {
                 break;
             }
+            #[cfg(feature = "anytype")]
             if destination.read_enabled
                 && destination.provider_key == "anytype"
                 && !self.store.read_succeeded(id, &destination.id).await?

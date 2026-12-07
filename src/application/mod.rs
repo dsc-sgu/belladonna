@@ -65,16 +65,18 @@ pub use ledger::{
 };
 mod reminders;
 pub use reminders::{NotificationSink, ReminderSchedule, SchedulePreview, system_timezone};
+#[cfg(feature = "anytype")]
 mod anytype_sync;
 pub(crate) mod connections;
 mod expenses;
 pub use crate::drivers::fns::http::FnsHttpReader;
 pub use crate::platform::firefox::FirefoxAuthenticator;
+#[cfg(feature = "anytype")]
 pub use connections::{
     AnytypeCredential, AnytypeDraft, AnytypeField, AnytypeFieldMapping, AnytypeMapping,
-    AnytypeSpace, AnytypeType, ConnectionSettings, FieldDirection, ProviderDescription,
-    SavedConnection, SecretStore,
+    AnytypeSpace, AnytypeType, FieldDirection,
 };
+pub use connections::{ConnectionSettings, ProviderDescription, SavedConnection, SecretStore};
 pub(crate) mod fns;
 pub use fns::{
     FnsAuthenticator, FnsAuxiliary, FnsPage, FnsReader, FnsRecord, FnsSession, FnsSourceRecord,
@@ -324,19 +326,25 @@ impl Application {
         self.store.connections().await
     }
 
-    /// Replaces the selected connections in one transaction.
+    /// Replaces the selected connections in one transaction, preserving selections
+    /// for providers disabled in this build.
     ///
     /// # Errors
     /// Returns an error if an ID is unknown or the update fails.
     pub async fn set_selected_connections(&self, ids: &[String]) -> Result<()> {
         let mut tx = self.store.pool.begin_with("BEGIN IMMEDIATE").await?;
-        sqlx::query("UPDATE connections SET selected = 0 WHERE selected = 1")
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE connections SET selected = 0 WHERE selected = 1 AND (? OR provider_key <> 'anytype')",
+        )
+        .bind(cfg!(feature = "anytype"))
+        .execute(&mut *tx)
+        .await?;
         for id in ids {
             let result = sqlx::query(
-                "UPDATE connections SET selected = 1 WHERE id = ? AND removed_at IS NULL",
+                "UPDATE connections SET selected = CASE WHEN ? OR provider_key <> 'anytype' THEN 1 ELSE selected END
+                 WHERE id = ? AND removed_at IS NULL",
             )
+            .bind(cfg!(feature = "anytype"))
             .bind(id)
             .execute(&mut *tx)
             .await?;
