@@ -1,0 +1,13 @@
+[package]
+name = "ozon"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Разбор выписок Ozon Банка"
+license-file = "../../LICENSE"
+
+[dependencies]
+statement-pdf = { version = "0.1.0", path = "../statement-pdf" }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+regex = "1"
+thiserror = "2"
