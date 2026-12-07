@@ -1,5 +1,5 @@
 use super::{RECEIPT_VIEW, SqliteStore};
-use crate::application::ReceiptDocumentView;
+use crate::application::{ReceiptDocumentView, ReceiptPriceRow};
 use crate::{Error, Result};
 
 impl SqliteStore {
@@ -29,6 +29,36 @@ impl SqliteStore {
             ));
         }
         Ok(())
+    }
+
+    pub(crate) async fn receipt_price_rows(
+        &self,
+        product: &str,
+        from: &str,
+        to: &str,
+        baseline: Option<(&str, &str)>,
+    ) -> Result<Vec<ReceiptPriceRow>> {
+        let (baseline_from, baseline_to) = baseline.unzip();
+        Ok(sqlx::query_as(
+            "SELECT r.id AS receipt_id, i.position, r.occurred_at, i.amount_minor,
+                    i.quantity_decimal,
+                    COALESCE(r.item_total_cents = r.reported_total_cents, 0) AS reconciled,
+                    substr(r.occurred_at, 1, 10) < ?2 AS in_baseline
+             FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
+             JOIN entities document ON document.id = r.id
+             WHERE i.title = ?1 AND i.archived_at IS NULL AND document.archived_at IS NULL
+               AND r.fiscal_operation = 'sale' AND r.currency_code = 'RUB'
+               AND (substr(r.occurred_at, 1, 10) BETWEEN ?2 AND ?3
+                    OR substr(r.occurred_at, 1, 10) BETWEEN ?4 AND ?5)
+             ORDER BY r.occurred_at, r.id, i.position, i.id",
+        )
+        .bind(product)
+        .bind(from)
+        .bind(to)
+        .bind(baseline_from)
+        .bind(baseline_to)
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     pub(crate) async fn receipt_document(&self, id: &str) -> Result<ReceiptDocumentView> {

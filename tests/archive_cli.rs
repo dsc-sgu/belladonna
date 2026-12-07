@@ -374,6 +374,96 @@ async fn the_report_subtracts_refunds_from_expenses() {
 }
 
 #[test]
+fn receipt_prices_compare_medians_and_report_coverage() {
+    let fixture = Fixture::new();
+    let product = "Яблоки весовые";
+    fixture.import(&json!({
+        "version": 1,
+        "receipts": {
+            "base": {"createdDate": "2026-01-31T23:59:59", "totalSum": "40.00"},
+            "current": {"createdDate": "2026-02-28T23:59:59", "totalSum": "76.00"},
+            "mismatch": {"createdDate": "2026-02-01T00:00:00", "totalSum": "29.99"},
+            "refund": {"createdDate": "2026-02-28T12:00:00", "totalSum": "20.00"},
+            "outside": {"createdDate": "2026-03-01T00:00:00", "totalSum": "10.00"}
+        },
+        "fiscalData": {
+            "base": {"operationType": 1, "totalSum": 4000, "items": [
+                {"name": product, "quantity": 500, "price": 100, "sum": 1500},
+                {"name": product, "quantity": 500, "price": 100, "sum": 2500}
+            ]},
+            "current": {"operationType": 1, "totalSum": 7600, "items": [
+                {"name": product, "quantity": "500", "price": 100, "sum": 2500},
+                {"name": product, "quantity": "500.0", "price": 100, "sum": 3500},
+                {"name": product, "sum": 600},
+                {"name": product, "quantity": 0, "sum": 900},
+                {"name": "яблоки весовые", "quantity": 500, "sum": 100}
+            ]},
+            "mismatch": {"operationType": 1, "totalSum": 2999, "items": [
+                {"name": product, "quantity": 500, "sum": 3000}
+            ]},
+            "refund": {"operationType": 2, "totalSum": 2000, "items": [
+                {"name": product, "quantity": 500, "sum": 2000}
+            ]},
+            "outside": {"operationType": 1, "totalSum": 1000, "items": [
+                {"name": product, "quantity": 500, "sum": 1000}
+            ]}
+        }
+    }));
+
+    let history_args = [
+        "prices",
+        "--product",
+        product,
+        "--quantity-unit",
+        "g",
+        "--from",
+        "2026-02-01",
+        "--to",
+        "2026-02-28",
+    ];
+    let history = fixture.run(&history_args);
+    assert!(history["baseline"].is_null());
+    assert!(history["change_percent"].is_null());
+
+    let report = fixture.run(
+        &[
+            &history_args[..],
+            &[
+                "--baseline-from",
+                "2026-01-01",
+                "--baseline-to",
+                "2026-01-31",
+            ],
+        ]
+        .concat(),
+    );
+    assert_eq!(report["unit"], "kg");
+    assert_eq!(report["period"], history["period"]);
+    assert_eq!(
+        report["period"]["coverage"],
+        json!({
+            "candidate_lines": 5, "observed_lines": 2,
+            "candidate_amount_minor": 10500, "observed_amount_minor": 6000
+        })
+    );
+    assert_eq!(report["baseline"]["coverage"]["observed_lines"], 2);
+    assert_eq!(report["period"]["observations"][0]["quantity"], json!(0.5));
+    assert_eq!(
+        report["period"]["observations"][0]["price_minor_per_unit"],
+        json!(5000.0)
+    );
+    assert_eq!(
+        report["baseline"]["median_price_minor_per_unit"],
+        json!(4000.0)
+    );
+    assert_eq!(
+        report["period"]["median_price_minor_per_unit"],
+        json!(6000.0)
+    );
+    assert_eq!(report["change_percent"], json!(50.0));
+}
+
+#[test]
 fn reordered_receipt_items_keep_their_ids() {
     let fixture = Fixture::new();
     let mut input = archive();
