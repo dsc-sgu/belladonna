@@ -20,6 +20,23 @@ impl WriteDriver for PausedWriter {
 }
 
 #[tokio::test]
+async fn provider_list_contains_anytype_only_when_enabled() {
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::open(directory.path(), true).await.unwrap();
+    let keys: Vec<_> = app
+        .list_providers()
+        .into_iter()
+        .map(|row| row.key)
+        .collect();
+    let expected: &[&str] = if cfg!(feature = "anytype") {
+        &["fns", "anytype", "ofx", "json"]
+    } else {
+        &["fns", "ofx", "json"]
+    };
+    assert_eq!(keys.as_slice(), expected);
+}
+
+#[tokio::test]
 async fn a_second_process_observes_the_active_run_and_gets_a_busy_exit_code() {
     let directory = tempfile::tempdir().unwrap();
     let writer = Arc::new(PausedWriter::default());

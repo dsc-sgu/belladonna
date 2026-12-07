@@ -1,7 +1,11 @@
 use super::{SqliteStore, new_id, timestamp};
-use crate::application::{AnytypeDraft, ConnectionSettings, SavedConnection};
+use crate::application::ConnectionSettings;
+#[cfg(feature = "anytype")]
+use crate::application::{AnytypeDraft, SavedConnection};
 use crate::{Error, Result};
+#[cfg(feature = "anytype")]
 use serde_json::json;
+#[cfg(feature = "anytype")]
 use sqlx::{Sqlite, Transaction};
 
 impl SqliteStore {
@@ -29,6 +33,7 @@ impl SqliteStore {
         Ok(())
     }
 
+    #[cfg(feature = "anytype")]
     pub(crate) async fn anytype_credential(&self, id: &str) -> Result<(String, String)> {
         sqlx::query_as(
             "SELECT json_extract(settings_json, '$.base_url'), credential_ref
@@ -41,6 +46,7 @@ impl SqliteStore {
         .ok_or(Error::SecretUnavailable)
     }
 
+    #[cfg(feature = "anytype")]
     pub(crate) async fn save_anytype(
         &self,
         draft: &AnytypeDraft,
@@ -113,6 +119,7 @@ impl SqliteStore {
     }
 }
 
+#[cfg(feature = "anytype")]
 async fn store_mappings(
     tx: &mut Transaction<'_, Sqlite>,
     id: &str,
