@@ -37,7 +37,7 @@ use serde_json::value::RawValue;
 use sha2::{Digest, Sha256};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::{Sqlite, SqlitePool, Transaction};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[derive(Clone)]
@@ -69,19 +69,21 @@ const RECEIPT_VIEW: &str = "SELECT r.id, r.reported_total_cents, r.item_total_ce
              LEFT JOIN stores s ON s.id = r.store_id
              WHERE e.archived_at IS NULL AND (?1 IS NULL OR r.id = ?1) ORDER BY r.occurred_at, r.id";
 
+async fn database_path(directory: &Path) -> Result<PathBuf> {
+    let current = directory.join("belladonna.sqlite");
+    let legacy = directory.join("belladona.sqlite");
+    if !tokio::fs::try_exists(&current).await? && tokio::fs::try_exists(&legacy).await? {
+        return Ok(legacy);
+    }
+    Ok(current)
+}
+
 impl SqliteStore {
     pub(crate) async fn open(directory: &Path, initialize: bool) -> Result<Self> {
         if initialize {
             tokio::fs::create_dir_all(directory).await?;
         }
-        let current = directory.join("belladonna.sqlite");
-        let legacy = directory.join("belladona.sqlite");
-        let filename =
-            if !tokio::fs::try_exists(&current).await? && tokio::fs::try_exists(&legacy).await? {
-                legacy
-            } else {
-                current
-            };
+        let filename = database_path(directory).await?;
         let pool = SqlitePoolOptions::new()
             .max_connections(4)
             .acquire_timeout(Duration::from_secs(8))
@@ -95,6 +97,19 @@ impl SqliteStore {
             )
             .await?;
         sqlx::migrate!().run(&pool).await?;
+        Ok(Self { pool })
+    }
+
+    pub(crate) async fn open_read_only(directory: &Path) -> Result<Self> {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(database_path(directory).await?)
+                    .read_only(true)
+                    .busy_timeout(Duration::from_secs(5)),
+            )
+            .await?;
         Ok(Self { pool })
     }
 
