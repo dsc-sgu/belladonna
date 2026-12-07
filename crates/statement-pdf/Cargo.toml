@@ -1,0 +1,10 @@
+[package]
+name = "statement-pdf"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Извлечение строк и колонок из текстовых банковских PDF-выписок"
+license-file = "../../LICENSE"
+
+[dependencies]
+pdf-extract = "0.12.1"
