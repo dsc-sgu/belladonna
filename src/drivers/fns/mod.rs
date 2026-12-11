@@ -1,3 +1,5 @@
+mod evidence;
+pub(crate) use evidence::document_fields;
 pub(crate) mod http;
 
 use crate::domain::{
@@ -184,21 +186,25 @@ fn amount_cents<E: serde::de::Error>(value: Value) -> std::result::Result<i64, E
 
 impl Detail {
     fn electronic_amount(&self) -> Option<MoneyCents> {
-        let text = match self.ecash_total_sum.as_ref()? {
-            Value::Number(number) => number.as_str(),
-            Value::String(text) => text,
-            _ => return None,
-        };
-        // Older archives can contain integer kopecks, while fiscal responses use rubles.
-        if text == "0"
-            || text
-                .split_once('.')
-                .is_some_and(|(_, fraction)| !fraction.is_empty())
-        {
-            MoneyCents::rubles(text).ok()
-        } else {
-            None
-        }
+        self.ecash_total_sum.as_ref().and_then(decimal_rubles)
+    }
+}
+
+fn decimal_rubles(value: &Value) -> Option<MoneyCents> {
+    let text = match value {
+        Value::Number(number) => number.as_str(),
+        Value::String(text) => text,
+        _ => return None,
+    };
+    // Older archives can contain integer kopecks, while fiscal responses use rubles.
+    if text == "0"
+        || text
+            .split_once('.')
+            .is_some_and(|(_, fraction)| !fraction.is_empty())
+    {
+        MoneyCents::rubles(text).ok()
+    } else {
+        None
     }
 }
 

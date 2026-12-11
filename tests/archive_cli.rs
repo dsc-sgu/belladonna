@@ -737,3 +737,43 @@ fn a_fiscal_return_has_document_items_with_their_original_amounts() {
     assert_eq!(document["sources"].as_array().unwrap().len(), 2);
     assert_eq!(snapshot["expenses"][0]["amount_cents"], -19999);
 }
+
+#[test]
+fn document_reports_payment_parts_and_item_evidence_without_private_identifiers() {
+    let fixture = Fixture::new();
+    let mut input = archive();
+    let d = &mut input["fiscalData"]["receipt-1"];
+    d["prepaidSum"] = json!("200.00");
+    d["ecashTotalSum"] = json!("50.00");
+    d["retailPlace"] = json!("Онлайн");
+    d.as_object_mut().unwrap().remove("retailPlaceAddress");
+    d["correctionType"] = json!(0);
+    d["correctionBase"] = json!({"correctionDocumentDate":"2026-01-02"});
+    let i = &mut d["items"][0];
+    i["unit"] = json!("кг");
+    i["itemsQuantityMeasure"] = json!(11);
+    i["productType"] = json!(1);
+    i["paymentType"] = json!(4);
+    i["providerData"] = json!({"providerName":"Поставщик", "providerPhone":["private-phone"]});
+    i["providerInn"] = json!("0000000000");
+    i["productCodeNew"] = json!({"code":{"gtin":"00000000000000","sernum":"private-serial"}});
+    i["ndsSum"] = json!("1.23");
+    fixture.import(&input);
+    fixture.run(&["sync", "run"]);
+    let snapshot = fixture.published();
+    let id = snapshot["receipts"][0]["id"].as_str().unwrap();
+    let doc = fixture.run(&["documents", "show", "--id", id]);
+    assert_eq!(
+        doc["settlements"],
+        json!([{"method":"advance","amount_minor":20000},{"method":"electronic","amount_minor":5000}])
+    );
+    assert_eq!(doc["fiscal"]["retail_place"], "Онлайн");
+    assert_eq!(doc["fiscal"]["correction_type"], 0);
+    assert_eq!(doc["fiscal"]["correction_document_date"], "2026-01-02");
+    let f = &doc["items"][0]["fiscal"];
+    assert_eq!(f["quantity_measure_code"], 11);
+    assert_eq!(f["gtin"], "00000000000000");
+    assert_eq!(f["vat_amount_minor"], 123);
+    assert_eq!(f["supplier_name"], "Поставщик");
+    assert!(!doc.to_string().contains("private-"));
+}

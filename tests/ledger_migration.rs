@@ -75,7 +75,7 @@ async fn upgrading_preserves_history_and_records_only_proven_currency_and_paymen
     }
 
     let app = Application::open(directory.path(), false).await.unwrap();
-    assert_eq!(app.schema_version().await.unwrap(), 35);
+    assert_eq!(app.schema_version().await.unwrap(), 36);
     assert_eq!(
         app.get_expense_report(None, None)
             .await
@@ -239,4 +239,41 @@ async fn new_fns_import_preserves_exact_electronic_amounts_and_purchase_currency
         .await
         .unwrap();
     assert_eq!(currency, "RUB");
+}
+
+#[tokio::test]
+async fn settlement_backfill_and_replacement_use_only_proven_minor_units() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = previous_database(dir.path(), 35).await;
+    raw_sql(r#"INSERT INTO entities(id,kind) VALUES ('doc','receipt');
+        INSERT INTO receipts(id,occurred_at,reported_total_cents,detail_state,currency_code,fiscal_json,electronic_amount_minor)
+        VALUES ('doc','2026-01-01T00:00:00',1000,'available','RUB',
+        '{"cashTotalSum":1.01,"prepaidSum":"8.99","creditSum":0,"provisionSum":42,"ecashTotalSum":0}',0)"#).execute(&pool).await.unwrap();
+    pool.close().await;
+    let app = Application::open(dir.path(), false).await.unwrap();
+    let methods = || async {
+        app.get_document("doc")
+            .await
+            .unwrap()
+            .settlements
+            .into_iter()
+            .map(|s| (s.method, s.amount_minor))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        methods().await,
+        [
+            ("advance".into(), 899),
+            ("cash".into(), 101),
+            ("credit".into(), 0),
+            ("electronic".into(), 0)
+        ]
+    );
+    let pool = SqlitePool::connect_with(
+        SqliteConnectOptions::new().filename(dir.path().join("belladona.sqlite")),
+    )
+    .await
+    .unwrap();
+    sqlx::query(r#"UPDATE receipts SET fiscal_json='{"cashTotalSum":"92233720368547758.08","provisionSum":10.00,"prepaidSum":null}', electronic_amount_minor=NULL WHERE id='doc'"#).execute(&pool).await.unwrap();
+    assert_eq!(methods().await, [("other".into(), 1000)]);
 }

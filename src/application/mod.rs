@@ -33,7 +33,8 @@ pub use bank::{
 pub use bank_cards::{BankCardDraft, BankCardOrigin, BankCardStatus, BankCardView};
 mod evidence;
 pub use evidence::{
-    DocumentSourceView, ReceiptDocumentView, ReceiptItemView, ReceiptSettlementView,
+    DocumentSourceView, ReceiptDocumentView, ReceiptFiscalView, ReceiptItemFiscalView,
+    ReceiptItemView, ReceiptSettlementView,
 };
 mod purchase_identity;
 mod purchases;
