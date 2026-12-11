@@ -1,6 +1,8 @@
 use super::{RECEIPT_VIEW, SqliteStore};
-use crate::application::ReceiptDocumentView;
+use crate::application::{ReceiptDocumentView, ReceiptItemView};
+use crate::drivers::fns::document_fields;
 use crate::{Error, Result};
+use serde_json::Value;
 
 impl SqliteStore {
     pub(crate) async fn link_receipt_shop_counterparty(
@@ -38,20 +40,25 @@ impl SqliteStore {
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(Error::Invalid("Чек не найден"))?;
-        let currency_code = sqlx::query_scalar("SELECT currency_code FROM receipts WHERE id = ?")
+        let (currency_code, detail, header): (Option<String>, Option<sqlx::types::Json<Value>>, Option<sqlx::types::Json<Value>>) = sqlx::query_as(
+            "SELECT r.currency_code, r.fiscal_json,
+                    (SELECT s.payload_json FROM source_entity_links l JOIN source_records s ON s.id=l.source_record_id
+                     WHERE l.entity_id=r.id AND s.record_kind='receipt_header' ORDER BY s.observed_at DESC, s.id DESC LIMIT 1)
+             FROM receipts r WHERE r.id=?")
             .bind(id)
             .fetch_one(&mut *tx)
             .await?;
         let shop_counterparty_id = sqlx::query_scalar(
             "SELECT c.counterparty_id FROM receipts r JOIN shop_counterparties c ON c.store_id = r.store_id WHERE r.id = ?",
         ).bind(id).fetch_optional(&mut *tx).await?;
-        let items = sqlx::query_as(
+        let mut items: Vec<ReceiptItemView> = sqlx::query_as(
             "SELECT id, position, title, amount_minor, quantity_decimal, unit_price_minor
              FROM receipt_items WHERE receipt_id = ? AND archived_at IS NULL ORDER BY position, id",
         )
         .bind(id)
         .fetch_all(&mut *tx)
         .await?;
+        let fiscal = document_fields(detail.as_deref(), header.as_deref(), &mut items);
         let settlements = sqlx::query_as(
             "SELECT method, amount_minor FROM receipt_settlements WHERE receipt_id = ? ORDER BY method",
         )
@@ -70,6 +77,7 @@ impl SqliteStore {
         .await?;
         tx.commit().await?;
         Ok(ReceiptDocumentView {
+            fiscal,
             receipt,
             currency_code,
             shop_counterparty_id,

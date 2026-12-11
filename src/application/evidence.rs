@@ -10,6 +10,32 @@ pub struct ReceiptItemView {
     pub amount_minor: i64,
     pub quantity_decimal: Option<String>,
     pub unit_price_minor: Option<i64>,
+    #[sqlx(skip)]
+    pub fiscal: ReceiptItemFiscalView,
+}
+
+/// Дополнительные реквизиты ФНС. Коды берутся из документа, не из классификатора приложения.
+#[derive(Default, Debug, Serialize)]
+pub struct ReceiptItemFiscalView {
+    pub unit: Option<String>,
+    pub quantity_measure_code: Option<i64>,
+    pub payment_type_code: Option<i64>,
+    pub product_type_code: Option<i64>,
+    pub supplier_inn: Option<String>,
+    pub supplier_name: Option<String>,
+    pub gtin: Option<String>,
+    pub vat_code: Option<i64>,
+    pub vat_amount_minor: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ReceiptFiscalView {
+    pub retail_place: Option<String>,
+    pub correction_type: Option<i64>,
+    pub correction_document_date: Option<String>,
+    /// Сообщённые реквизиты, а не подтверждённый ключ для объединения документов.
+    pub reported_drive_number: Option<String>,
+    pub reported_document_number: Option<String>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -28,6 +54,7 @@ pub struct DocumentSourceView {
 
 #[derive(Serialize)]
 pub struct ReceiptDocumentView {
+    pub fiscal: ReceiptFiscalView,
     pub receipt: ReceiptView,
     pub currency_code: Option<String>,
     pub shop_counterparty_id: Option<String>,
