@@ -3,11 +3,13 @@ use crate::OperationKind;
 
 const CREDIT: &str = "Справка о движении средств
 Номер договора: TEST-01
-Итого зачислений за период: 0,00
-Итого списаний за период: 1 200,50
+Дата операции    Документ    Назначение платежа
+Российские рубли    Валюта
 02.03.2026 10:11:12 0007 Перевод №test-1
 Получатель: Анна Алексеевна Т.
--1 200,50 ₽   -1 200,50 ₽";
+-1 200,50 ₽   -1 200,50 ₽
+Итого зачислений за период: 0,00
+Итого списаний за период: 1 200,50";
 
 #[test]
 fn transfer_in_credit_statement() {
@@ -45,7 +47,10 @@ fn preserves_rejected_records_and_resumes_at_the_next_operation() {
     let no_amount = "02.03.2026 10:12:00 0008 текст\nнет суммы";
     let duplicate = "02.03.2026 10:13:00 0007 дубль +1,00 ₽";
     let purchase = "02.03.2026 10:14:00 0009 ещё одна операция -1,00 ₽";
-    let text = format!("{CREDIT}\n{malformed}\n{no_amount}\n{duplicate}\n{purchase}");
+    let text = CREDIT.replace(
+        "Итого зачислений",
+        &format!("{malformed}\n{no_amount}\n{duplicate}\n{purchase}\nИтого зачислений"),
+    );
     let report = parse_text(&text.replace(
         "Итого списаний за период: 1 200,50",
         "Итого списаний за период: 1 201,50",
@@ -56,7 +61,12 @@ fn preserves_rejected_records_and_resumes_at_the_next_operation() {
     };
     assert_eq!(
         first.raw,
-        CREDIT.lines().skip(4).collect::<Vec<_>>().join("\n")
+        CREDIT
+            .lines()
+            .skip(4)
+            .take(3)
+            .collect::<Vec<_>>()
+            .join("\n")
     );
     assert_eq!(last.raw, purchase);
     assert_eq!(last.kind, OperationKind::Other);
@@ -97,4 +107,16 @@ fn rejects_documents_without_statement_identifiers() {
         parse_text(&CREDIT.replace("Номер договора: TEST-01", "")),
         Err(FileError::Invalid(_))
     ));
+}
+
+#[test]
+fn keeps_wrapped_reference_and_end_of_accrual_period_inside_the_row() {
+    let input = CREDIT.replace("02.03.2026 10:11:12 0007 Перевод №test-1\nПолучатель: Анна Алексеевна Т.", "02.03.2026 10:11:12 0007 Выплата процентов по счёту 0000 за период с 01.01.2026 по\n31.01.2026. Без НДС.\nДоговор TEST-\n01-02-\nEND");
+    let report = parse_text(&format!("Служебная шапка\n{input}\nПодпись документа")).unwrap();
+    assert!(report.is_complete());
+    assert_eq!(
+        report.parsed[0].accrual_period.unwrap().1.to_string(),
+        "2026-01-31"
+    );
+    assert!(!report.parsed[0].raw.contains("Подпись"));
 }

@@ -68,7 +68,27 @@ fn parse_text(text: &str) -> Result<ParseReport<Operation>, FileError> {
         balance("Итого зачислений за период:")?.ok_or(FileError::Invalid("итог зачислений"))?;
     let outgoing =
         balance("Итого списаний за период:")?.ok_or(FileError::Invalid("итог списаний"))?;
+    let date_field = |pattern: &Regex| {
+        pattern
+            .captures(text)
+            .map(|c| {
+                NaiveDate::parse_from_str(&c[1], "%d.%m.%Y")
+                    .map_err(|_| FileError::Invalid("дата реквизита"))
+            })
+            .transpose()
+    };
     let statement = Statement {
+        document_number: identifier(regex!(r"(?m)^№\s*([^\s]+)\s+от"))?,
+        currency_label: identifier(regex!(r"(?m)^Валюта:[ \t]*(.+)$"))?,
+        generated_at: regex!(r"Дата и время формирования документа:\s*([\d.]+ [\d:]+)")
+            .captures(text)
+            .map(|c| {
+                NaiveDateTime::parse_from_str(&c[1], "%d.%m.%Y %H:%M:%S")
+                    .map_err(|_| FileError::Invalid("дата формирования"))
+            })
+            .transpose()?,
+        account_opened_on: date_field(regex!(r"открыт\s+([\d.]+)"))?,
+        contract_date: date_field(regex!(r"Номер договора:[^\n]+? от ([\d.]+)"))?,
         account,
         contract,
         period,
@@ -77,7 +97,7 @@ fn parse_text(text: &str) -> Result<ParseReport<Operation>, FileError> {
         opening_balance: balance("Входящий остаток:")?,
         closing_balance: balance("Исходящий остаток:")?,
     };
-    let (parsed, unparsed) = parse_operations(text);
+    let (parsed, unparsed) = parse_operations(text)?;
     Ok(ParseReport {
         statement,
         parsed,
@@ -85,17 +105,19 @@ fn parse_text(text: &str) -> Result<ParseReport<Operation>, FileError> {
     })
 }
 
-fn parse_operations(text: &str) -> (Vec<Operation>, Vec<RowError>) {
+fn parse_operations(text: &str) -> Result<(Vec<Operation>, Vec<RowError>), FileError> {
     let mut parsed = Vec::new();
     let mut unparsed = Vec::new();
     let mut documents = HashSet::new();
     // Границы записи распознаём мягче, чем её поля: испорченное время или номер
     // не должны превращать следующую операцию в описание предыдущей.
-    let candidate =
-        regex!(r"^(?:\d{1,2}[./-]\d{1,2}[./-]|(?:\S+\s+)?\d{1,2}:\d{2}(?::\d{2})?\s+\d+\b)");
-    let layout = regex!(
-        r"^(?:(?:ООО|ИНН|Лицензия|Справка|Дата|Период|Валюта|Владелец|Номер (?:лицевого сч[её]та|договора)|Входящий|Итого|Исходящий|С уважением|Руководитель|клиентского|обработкой|формирования|Сумма операции|Российские рубли)\b|\d+$)"
+    let candidate = regex!(
+        r"^(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}[ \t]+\S|(?:\S+\s+)?\d{1,2}:\d{2}(?::\d{2})?\s+\d+\b)"
     );
+    let mut lines = text.split_inclusive('\n').enumerate();
+    lines
+        .find(|(_, l)| l.contains("Дата операции") && l.contains("Назначение платежа"))
+        .ok_or(FileError::Invalid("нет таблицы операций"))?;
     let mut current = String::new();
     let mut first_line = 0;
     let mut finish = |line, block: &str| {
@@ -116,9 +138,13 @@ fn parse_operations(text: &str) -> (Vec<Operation>, Vec<RowError>) {
             }),
         }
     };
-    for (index, line) in text.split_inclusive('\n').enumerate() {
+    for (index, line) in lines {
         let trimmed = line.trim();
-        if layout.is_match(trimmed) {
+        if trimmed.starts_with("Итого зачислений за период:") {
+            break;
+        }
+        if trimmed.starts_with("Российские рубли") && trimmed.ends_with("Валюта")
+        {
             continue;
         }
         if candidate.is_match(trimmed) && !current.is_empty() {
@@ -136,7 +162,7 @@ fn parse_operations(text: &str) -> (Vec<Operation>, Vec<RowError>) {
     if !current.is_empty() {
         finish(first_line, &current);
     }
-    (parsed, unparsed)
+    Ok((parsed, unparsed))
 }
 
 fn kopecks(s: &str) -> Result<i64, &'static str> {
@@ -154,9 +180,21 @@ fn operation(source: &str) -> Result<Operation, &'static str> {
         .captures(source.trim())
         .ok_or("начало операции")?
         .extract();
-    let amounts = regex!(r"[-+]\s?[\d\s]+[.,]\d{2}\s?₽");
+    let amounts =
+        regex!(r"([-+][ \t\x{a0}]*[\d \t\x{a0}]+[.,]\d{2})[ \t\x{a0}]*(₽|USD|EUR|CNY|RUB|[$€¥])");
     // Банк печатает сумму в двух колонках. Одна строка соответствует одной операции.
-    let amount = amounts.find(raw).ok_or("нет суммы операции")?;
+    let mut columns = amounts.captures_iter(raw);
+    let amount = columns.next().ok_or("нет суммы операции")?;
+    if !matches!(&amount[2], "₽" | "RUB") {
+        return Err("валюта рублёвой колонки");
+    }
+    let original_amount = columns
+        .next()
+        .map(|c| Ok::<_, &'static str>((kopecks(&c[1])?, c[2].to_owned())))
+        .transpose()?;
+    if columns.next().is_some() {
+        return Err("неоднозначные денежные колонки");
+    }
     let description = amounts
         .replace_all(raw, "")
         .split_whitespace()
@@ -167,7 +205,10 @@ fn operation(source: &str) -> Result<Operation, &'static str> {
         document: doc.to_owned(),
         time: NaiveDateTime::parse_from_str(&format!("{date} {time}"), "%d.%m.%Y %H:%M:%S")
             .map_err(|_| "дата операции")?,
-        amount: kopecks(amount.as_str().trim_end_matches('₽'))?,
+        amount: kopecks(&amount[1])?,
+        original_amount,
+        purchased_at: None,
+        accrual_period: None,
         counterparty: regex!(
             r"(?:Получатель|Отправитель):\s*([А-ЯЁ][а-яё]+)(?:\s+[А-ЯЁ][а-яё]+)*\s+([А-ЯЁ])\."
         )
@@ -181,6 +222,27 @@ fn operation(source: &str) -> Result<Operation, &'static str> {
         channel: None,
     };
     classify(&mut op);
+    if matches!(op.kind, OperationKind::Card | OperationKind::CardRefund)
+        && let Some(c) =
+            regex!(r"дата\s*(\d{4}\s*-\s*\d{2}\s*-\s*\d{2})\s*время\s*(\d{2}:\d{2}:\d{2})")
+                .captures(&op.description)
+    {
+        op.purchased_at = Some(
+            NaiveDateTime::parse_from_str(
+                &format!("{} {}", c[1].replace(' ', ""), &c[2]),
+                "%Y-%m-%d %H:%M:%S",
+            )
+            .map_err(|_| "время покупки")?,
+        );
+    }
+    if matches!(op.kind, OperationKind::Interest | OperationKind::Cashback)
+        && let Some(c) = regex!(r"за период с\s*(\d{2}\.\d{2}\.\d{4})\s*по\s*(\d{2}\.\d{2}\.\d{4})")
+            .captures(&op.description)
+    {
+        let date =
+            |s: &str| NaiveDate::parse_from_str(s, "%d.%m.%Y").map_err(|_| "период начисления");
+        op.accrual_period = Some((date(&c[1])?, date(&c[2])?));
+    }
     Ok(op)
 }
 
@@ -249,3 +311,6 @@ fn classify(op: &mut Operation) {
 
 #[cfg(test)]
 mod tests;
+
+mod closures;
+pub use closures::{ClosureReport, parse_closures};
