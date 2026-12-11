@@ -82,6 +82,11 @@ fn parse_bytes(bytes: &[u8]) -> Result<ParseReport<Operation>, FileError> {
     let mcc = find("MCC");
     let card = find("Номер карты");
 
+    let message = find("Сообщение");
+    let rounding = find("Округление");
+    let rounded = find("Сумма операции с округлением");
+    let bonuses = find("Бонусы (включая кэшбэк)");
+    let analytics = find("Учёт в аналитике");
     let parse_row = |row: &StringRecord| -> Result<Operation, String> {
         if row.len() != width {
             return Err(format!("Ожидалось полей: {width}, получено: {}", row.len()));
@@ -105,6 +110,24 @@ fn parse_bytes(bytes: &[u8]) -> Result<ParseReport<Operation>, FileError> {
         let description = squash(field(row, description).unwrap_or(""));
         let bank_category = field(row, category).map(squash);
         Ok(Operation {
+            message: field(row, message).map(str::to_owned),
+            rounding: field(row, rounding)
+                .map(|s| money(s, &amount.currency).ok_or_else(|| invalid("Округление")))
+                .transpose()?,
+            rounded_amount: field(row, rounded)
+                .map(|s| {
+                    money(s, &amount.currency)
+                        .ok_or_else(|| invalid("Сумма операции с округлением"))
+                })
+                .transpose()?,
+            bonuses: field(row, bonuses).map(str::to_owned),
+            analytics: field(row, analytics)
+                .map(|s| match s.to_lowercase().as_str() {
+                    "да" | "true" => Ok(true),
+                    "нет" | "false" => Ok(false),
+                    _ => Err(invalid("Учёт в аналитике")),
+                })
+                .transpose()?,
             status: row[status].to_owned(),
             account: row[account].to_owned(),
             time,
@@ -121,6 +144,14 @@ fn parse_bytes(bytes: &[u8]) -> Result<ParseReport<Operation>, FileError> {
         })
     };
 
+    collect_rows(reader, &text, parse_row)
+}
+
+fn collect_rows(
+    mut reader: ::csv::Reader<&[u8]>,
+    text: &str,
+    parse_row: impl Fn(&StringRecord) -> Result<Operation, String>,
+) -> Result<ParseReport<Operation>, FileError> {
     let mut report = ParseReport {
         parsed: Vec::new(),
         unparsed: Vec::new(),
@@ -178,7 +209,7 @@ fn parse_time(s: &str) -> Option<NaiveDateTime> {
         })
 }
 
-fn money(value: &str, currency: &str) -> Option<Money> {
+pub(crate) fn money(value: &str, currency: &str) -> Option<Money> {
     let compact: String = value.split_whitespace().collect();
     let (whole, fraction) = compact.split_once([',', '.']).unwrap_or((&compact, ""));
     let digits = whole.strip_prefix(['+', '-']).unwrap_or(whole);

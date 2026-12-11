@@ -3,6 +3,7 @@
 use chrono::NaiveDateTime;
 
 pub mod csv;
+pub mod pdf;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Money {
@@ -25,6 +26,12 @@ pub struct Operation {
     pub user_category: Option<String>,
     pub mcc: Option<String>,
     pub card: Option<String>,
+    pub message: Option<String>,
+    pub rounding: Option<Money>,
+    pub rounded_amount: Option<Money>,
+    /// Значение банка без предположения о валюте или виде бонусных единиц.
+    pub bonuses: Option<String>,
+    pub analytics: Option<bool>,
 }
 
 #[derive(Debug, PartialEq, Eq)]

@@ -3443,6 +3443,8 @@ dependencies = [
  "chrono",
  "csv",
  "encoding_rs",
+ "regex",
+ "statement-pdf",
  "thiserror 2.0.21",
 ]
 

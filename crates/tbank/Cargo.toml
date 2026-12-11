@@ -3,7 +3,7 @@ name = "tbank"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Разбор CSV-выгрузок операций Т-Банка"
+description = "Разбор CSV-выгрузок и PDF-выписок Т-Банка"
 license-file = "../../LICENSE"
 
 [dependencies]
@@ -11,3 +11,5 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 csv = "1.4"
 encoding_rs = "0.8"
 thiserror = "2"
+regex = "1"
+statement-pdf = { path = "../statement-pdf" }
