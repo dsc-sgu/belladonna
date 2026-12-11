@@ -6,6 +6,11 @@ pub mod pdf;
 
 #[derive(Debug)]
 pub struct Statement {
+    pub document_number: Option<String>,
+    pub generated_at: Option<NaiveDateTime>,
+    pub currency_label: Option<String>,
+    pub account_opened_on: Option<NaiveDate>,
+    pub contract_date: Option<NaiveDate>,
     pub account: Option<String>,
     pub contract: Option<String>,
     pub period: Option<(NaiveDate, NaiveDate)>,
@@ -40,6 +45,16 @@ impl ParseReport<Operation> {
         })
     }
 
+    /// Независимая проверка напечатанных остатков и оборотов (не критерий полноты разбора).
+    #[must_use]
+    pub fn balances_match(&self) -> Option<bool> {
+        let s = &self.statement;
+        Some(
+            i128::from(s.opening_balance?) + i128::from(s.incoming) - i128::from(s.outgoing)
+                == i128::from(s.closing_balance?),
+        )
+    }
+
     /// Все записи разобраны и оба итога совпадают с напечатанными.
     #[must_use]
     pub fn is_complete(&self) -> bool {
@@ -57,6 +72,10 @@ pub struct Operation {
     pub document: String,
     pub time: NaiveDateTime,
     pub amount: i64,
+    /// Сумма из второй колонки, если она напечатана (не подставляется из первой).
+    pub original_amount: Option<(i64, String)>,
+    pub purchased_at: Option<NaiveDateTime>,
+    pub accrual_period: Option<(NaiveDate, NaiveDate)>,
     pub description: String,
     /// Строка операции до разбора полей, включая продолжения со следующих строк.
     pub raw: String,
@@ -83,4 +102,16 @@ pub enum OperationKind {
     AccountClose,
     Transfer,
     Other,
+}
+
+/// Сведения о закрытии счёта, не банковская проводка.
+#[derive(Debug)]
+pub struct ClosedAccount {
+    pub account: String,
+    pub product: String,
+    pub opened_on: NaiveDate,
+    pub closed_on: NaiveDate,
+    pub interest_paid_minor: i64,
+    pub currency_label: String,
+    pub reason: String,
 }
