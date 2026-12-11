@@ -45,3 +45,16 @@ fn keeps_raw_multiline_records_and_parses_bank_refusals() {
         [(3, raw), (6, "короткая")]
     );
 }
+
+#[test]
+fn keeps_csv_annotations_separate_from_transaction_amount() {
+    let s = "Имя счёта;Дата операции;Статус;Сумма в валюте счёта;Валюта счёта;Сообщение;Округление;Сумма операции с округлением;Бонусы (включая кэшбэк);Учёт в аналитике\nТест;01.02.2026;Ок;-9,50;RUB;текст;0,50;-10;2;Нет";
+    let r = parse_bytes(s.as_bytes()).unwrap();
+    let op = &r.parsed[0];
+    assert_eq!(op.amount.minor, -950);
+    assert_eq!(op.rounding.as_ref().unwrap().minor, 50);
+    assert_eq!(op.rounded_amount.as_ref().unwrap().minor, -1000);
+    assert_eq!(op.message.as_deref(), Some("текст"));
+    assert_eq!(op.bonuses.as_deref(), Some("2"));
+    assert_eq!(op.analytics, Some(false));
+}
