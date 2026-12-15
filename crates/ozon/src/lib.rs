@@ -1,8 +1,14 @@
 //! Выписки Ozon Банка. Все денежные поля выражены в копейках.
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{FixedOffset, NaiveDate, NaiveDateTime};
 
+mod builder;
 pub mod pdf;
+
+pub use bank_statement::{BankOperation, Money, OperationKind};
+pub use builder::{BuildError, Builder};
+
+const MSK: FixedOffset = FixedOffset::east_opt(3 * 3600).expect("МСК = UTC+03:00");
 
 #[derive(Debug)]
 pub struct Statement {
@@ -14,6 +20,8 @@ pub struct Statement {
     pub account: Option<String>,
     pub contract: Option<String>,
     pub period: Option<(NaiveDate, NaiveDate)>,
+    /// Смещение времени операции, только если пояс указан в заголовке таблицы.
+    pub operation_offset: Option<FixedOffset>,
     pub opening_balance: Option<i64>,
     pub closing_balance: Option<i64>,
     pub incoming: i64,
@@ -55,6 +63,21 @@ impl ParseReport<Operation> {
         )
     }
 
+    /// Сверяет остатки расширенной формы в порядке проводок (новые сверху).
+    /// Без напечатанных остатков или операций сверка недоступна.
+    #[must_use]
+    pub fn running_balances_match(&self) -> Option<bool> {
+        let mut balance = i128::from(self.statement.opening_balance?);
+        self.parsed.first()?.balance_after?;
+        for op in self.parsed.iter().rev() {
+            balance += i128::from(op.amount);
+            if balance != i128::from(op.balance_after?) {
+                return Some(false);
+            }
+        }
+        Some(balance == i128::from(self.statement.closing_balance?))
+    }
+
     /// Все записи разобраны и оба итога совпадают с напечатанными.
     #[must_use]
     pub fn is_complete(&self) -> bool {
@@ -70,7 +93,12 @@ impl ParseReport<Operation> {
 #[derive(Debug)]
 pub struct Operation {
     pub document: String,
+    /// Местное время в выписке, см. [`Statement::operation_offset`].
     pub time: NaiveDateTime,
+    /// Дата и время обработки из второй строки расширенной формы.
+    pub processed_at: Option<NaiveDateTime>,
+    /// Остаток после операции в копейках.
+    pub balance_after: Option<i64>,
     pub amount: i64,
     /// Сумма из второй колонки, если она напечатана (не подставляется из первой).
     pub original_amount: Option<(i64, String)>,
@@ -86,22 +114,6 @@ pub struct Operation {
     pub card: Option<String>,
     pub reference: Option<String>,
     pub channel: Option<String>,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum OperationKind {
-    Card,
-    CardRefund,
-    OzonOrder,
-    Cashback,
-    Atm,
-    CreditRepay,
-    Fee,
-    Interest,
-    OwnTransfer,
-    AccountClose,
-    Transfer,
-    Other,
 }
 
 /// Сведения о закрытии счёта, не банковская проводка.

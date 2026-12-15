@@ -299,6 +299,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "bank-statement"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2154,6 +2161,7 @@ dependencies = [
 name = "ozon"
 version = "0.1.0"
 dependencies = [
+ "bank-statement",
  "chrono",
  "regex",
  "statement-pdf",

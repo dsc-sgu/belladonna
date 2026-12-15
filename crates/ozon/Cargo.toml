@@ -7,6 +7,7 @@ description = "Разбор выписок Ozon Банка"
 license-file = "../../LICENSE"
 
 [dependencies]
+bank-statement = { version = "0.1.0", path = "../bank-statement" }
 statement-pdf = { version = "0.1.0", path = "../statement-pdf" }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 regex = "1"

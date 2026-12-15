@@ -11,13 +11,22 @@ use pdf_extract::{Document, MediaBox, OutputDev, Transform};
 /// # Errors
 /// Возвращает ошибку, если файл не удалось открыть, расшифровать или разобрать.
 pub fn read_text(path: impl AsRef<Path>) -> Result<String, Error> {
+    Ok(read_pages(path)?.concat())
+}
+
+/// Извлекает текст как [`read_text`], сохраняя границы страниц и пустые страницы.
+/// Это позволяет отличить колонтитулы от продолжения ячейки.
+///
+/// # Errors
+/// Возвращает ошибку, если файл не удалось открыть, расшифровать или разобрать.
+pub fn read_pages(path: impl AsRef<Path>) -> Result<Vec<String>, Error> {
     let mut document = Document::load(path)?;
     if document.is_encrypted() {
         document.decrypt("")?;
     }
     let mut layout = Layout::default();
     pdf_extract::output_doc(&document, &mut layout)?;
-    Ok(layout.text)
+    Ok(layout.pages)
 }
 
 struct Glyph {
@@ -31,7 +40,7 @@ struct Glyph {
 #[derive(Default)]
 struct Layout {
     page: Vec<Glyph>,
-    text: String,
+    pages: Vec<String>,
 }
 
 impl OutputDev for Layout {
@@ -84,6 +93,7 @@ impl OutputDev for Layout {
 
     fn end_page(&mut self) -> Result<(), Error> {
         self.page.sort_by(|a, b| a.y.total_cmp(&b.y));
+        let mut text = String::new();
         let mut rest = self.page.as_mut_slice();
         while let Some(first) = rest.first() {
             // Базовые линии символов одной строки могут не совпадать.
@@ -91,9 +101,10 @@ impl OutputDev for Layout {
             let count = rest.partition_point(|g| g.y <= bottom);
             let (line, next) = rest.split_at_mut(count);
             line.sort_by(|a, b| a.x.total_cmp(&b.x));
-            write_line(&mut self.text, line);
+            write_line(&mut text, line);
             rest = next;
         }
+        self.pages.push(text);
         self.page.clear();
         Ok(())
     }
