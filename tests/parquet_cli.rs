@@ -32,3 +32,52 @@ fn cli_reports_from_parquet_only() {
     assert!(!root.join("belladona.sqlite").exists());
     assert!(!root.join("belladonna.sqlite").exists());
 }
+
+#[test]
+fn period_commands_count_a_receipt_once_and_validate_filters() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let store = belladonna::Store::new(root);
+    store.init().unwrap();
+    fs::write(
+        root.join("raw/tbank/bank.ofx"),
+        include_bytes!("../crates/tbank/tests/fixtures/operations.ofx"),
+    )
+    .unwrap();
+    fs::write(root.join("raw/tbank/bank.csv"), "Имя счёта;Статус;Дата операции;Сумма в валюте счёта;Валюта счёта;MCC\nКарта;Ок;02.03.2026 00:11:12;-250,50;RUB;0742\n").unwrap();
+    fs::write(root.join("raw/fns/receipt.json"), r#"{"version":1,"receipts":{"1":{"createdDate":"2026-03-02T00:11:50","totalSum":"250.50"}},"fiscalData":{"1":{"operationType":1,"items":[{"sum":10000},{"sum":15050}]}}}"#).unwrap();
+    store.rebuild().unwrap();
+    fs::rename(root.join("raw"), root.join("archived")).unwrap();
+    let run = |args: &[&str], end: &str, success: bool| {
+        let output = Command::new(env!("CARGO_BIN_EXE_belladonna"))
+            .arg("--data-dir")
+            .arg(root)
+            .args(["--format", "json"])
+            .args(args)
+            .args(["--from", "2026-03-02", "--to", end])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.success(), success, "{output:?}");
+        let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+        json[if success { "data" } else { "error" }].clone()
+    };
+    let end = "2026-03-11";
+    let groups = run(&["mcc"], end, true);
+    assert_eq!(groups[0]["mcc"], "0742");
+    assert_eq!(groups[0]["purchases"], 1);
+    let purchases = run(&["purchases", "--mcc", "0742"], end, true);
+    assert_eq!(purchases.as_array().unwrap().len(), 1);
+    assert_eq!(purchases[0]["has_receipt"], true);
+    assert_eq!(purchases[0]["amount"], groups[0]["spent"]);
+    let flow = run(&["cashflow"], end, true);
+    assert_eq!(flow[0]["income"], "10");
+    assert_eq!(flow[0]["expenses"], "250.5");
+    assert_eq!(flow[0]["savings"], "-240.5");
+    assert!(run(&["savings"], "2026-03-02", true)[0]["savings_rate_percent"].is_null());
+    assert_eq!(
+        run(&["purchases", "--mcc", "none"], end, true),
+        serde_json::json!([])
+    );
+    assert!(run(&["purchases", "--mcc", "742"], end, false)["message"].is_string());
+    assert!(run(&["mcc"], "2026-03-01", false)["message"].is_string());
+}
