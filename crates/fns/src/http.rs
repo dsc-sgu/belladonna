@@ -136,10 +136,7 @@ impl Client {
                     .await
                     .map_err(http_error)?;
             let images = if key == "partners" {
-                Some(crate::archive::decode::<Partners>(
-                    &raw,
-                    "список партнёров",
-                )?)
+                Some(crate::header::decode::<Partners>(&raw, "список партнёров")?)
             } else {
                 None
             };
@@ -257,7 +254,7 @@ struct ReceiptDate {
 }
 
 fn receipt_date(raw: &RawValue) -> Result<NaiveDate> {
-    let header: ReceiptDate = crate::archive::decode(raw, "дата заголовка чека")?;
+    let header: ReceiptDate = crate::header::decode(raw, "дата заголовка чека")?;
     let date = header.created_date.split('T').next().unwrap_or_default();
     NaiveDate::parse_from_str(date, "%Y-%m-%d")
         .map_err(|_| Error::Invalid("Некорректная дата заголовка чека ФНС"))
@@ -328,7 +325,7 @@ impl Client {
                 has_more = false;
                 continue;
             }
-            keys.push(super::Archive::receipt_key(&record)?);
+            keys.push(super::receipt_key(&record)?);
             receipts.push(record);
         }
         metadata.push(metadata_record("receiptPageMetadata", offset.to_string(),
@@ -402,16 +399,8 @@ fn parse_detail(bytes: &[u8]) -> std::result::Result<Option<Box<RawValue>>, Stri
     if raw.get() == "null" {
         return Ok(None);
     }
-    let value: Value = serde_json::from_str(raw.get()).map_err(|error| error.to_string())?;
-    if !value.is_object()
-        || (value.get("items").and_then(Value::as_array).is_none()
-            && value.get("fiscalDriveNumber").is_none()
-            && value.get("fiscalDocumentNumber").is_none())
-    {
-        return Err("Ответ не содержит массива позиций или фискальных реквизитов".into());
-    }
     let mut deserializer = serde_json::Deserializer::from_str(raw.get());
-    serde_path_to_error::deserialize::<_, crate::archive::Detail>(&mut deserializer)
+    serde_path_to_error::deserialize::<_, crate::Receipt>(&mut deserializer)
         .map_err(|error| error.to_string())?;
     Ok(Some(raw))
 }

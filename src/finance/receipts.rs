@@ -15,20 +15,39 @@ pub struct Receipt {
     pub time_zone: Option<Tz>,
     /// Момент расчёта известен только для однозначного местного времени кассы.
     pub occurred_at: Option<DateTime<FixedOffset>>,
-    pub operation_type: Option<u8>,
+    pub operation_type: u8,
+    pub fiscal_drive_number: String,
+    pub fiscal_document_number: u64,
+    pub correction_type: Option<u8>,
+    pub correction_document_date: Option<String>,
     pub total: Decimal,
     pub electronic_amount: Option<Decimal>,
+    pub cash_amount: Option<Decimal>,
+    pub advance_amount: Option<Decimal>,
+    pub credit_amount: Option<Decimal>,
+    pub other_amount: Option<Decimal>,
     pub seller_name: Option<String>,
     pub seller_inn: Option<String>,
     pub retail_place: Option<String>,
     pub retail_place_address: Option<String>,
-    pub items: Option<Vec<Item>>,
+    pub items: Vec<Item>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Item {
     pub title: Option<String>,
     pub amount: Decimal,
+    pub quantity: Decimal,
+    pub unit_price: Decimal,
+    pub unit: Option<String>,
+    pub quantity_measure_code: Option<u16>,
+    pub payment_type_code: Option<u8>,
+    pub product_type_code: Option<u8>,
+    pub supplier_inn: Option<String>,
+    pub supplier_name: Option<String>,
+    pub gtin: Option<String>,
+    pub vat_code: Option<u8>,
+    pub vat_amount: Option<Decimal>,
     pub purchase_class: Option<PurchaseClass>,
 }
 
@@ -70,17 +89,9 @@ fn register_zone(address: &str) -> Option<Tz> {
 }
 
 impl Receipt {
-    fn from_fns(source: fns::Receipt<'_>, rules: &Rules) -> Result<Self> {
-        let time = source.occurred_at;
-        let local_date = NaiveDate::from_yo_opt(time.year(), time.ordinal().into())
-            .ok_or(Error::Invalid("Дата чека вне диапазона"))?;
-        let local_time = NaiveTime::from_hms_nano_opt(
-            time.hour().into(),
-            time.minute().into(),
-            time.second().into(),
-            time.nanosecond(),
-        )
-        .ok_or(Error::Invalid("Время чека вне диапазона"))?;
+    fn from_fns(source: fns::Receipt, rules: &Rules) -> Result<Self> {
+        let local_date = source.date_time.date();
+        let local_time = source.date_time.time();
         let time_zone = source
             .retail_place_address
             .as_deref()
@@ -93,27 +104,39 @@ impl Receipt {
                     .single()
             })
             .map(|t| t.fixed_offset());
-        let id = source
-            .identity
-            .map_or_else(
-                || format!("fns:{}", source.key),
-                |f| format!("{}:{}:{}", f.drive, f.document, f.sign),
-            )
-            .into();
-        let items = source.items.map(|items| {
-            items
-                .into_iter()
-                .map(|item| Item {
+        let id = source.id().into();
+        let items = source
+            .items
+            .into_iter()
+            .map(|item| {
+                if !super::decimal::fits(item.quantity) {
+                    return Err(super::decimal::PRECISION);
+                }
+                Ok(Item {
                     purchase_class: item
                         .name
                         .as_ref()
                         .and_then(|title| rules.purchases.get(title.trim()))
                         .cloned(),
                     title: item.name,
-                    amount: Decimal::new(item.sum, 2),
+                    amount: item.sum,
+                    quantity: item.quantity,
+                    unit_price: item.price,
+                    unit: item.unit,
+                    quantity_measure_code: item.items_quantity_measure,
+                    payment_type_code: item.payment_type,
+                    product_type_code: item.product_type,
+                    supplier_inn: item.provider_inn,
+                    supplier_name: item.provider_data.and_then(|p| p.provider_name),
+                    gtin: item
+                        .product_code_new
+                        .and_then(|p| p.code)
+                        .and_then(|c| c.gtin),
+                    vat_code: item.nds,
+                    vat_amount: item.nds_sum,
                 })
-                .collect()
-        });
+            })
+            .collect::<Result<_>>()?;
         Ok(Self {
             id,
             local_date,
@@ -121,10 +144,20 @@ impl Receipt {
             time_zone,
             occurred_at,
             operation_type: source.operation_type,
-            total: Decimal::new(source.reported_total, 2),
-            electronic_amount: source.electronic_amount.map(|value| Decimal::new(value, 2)),
-            seller_name: source.seller_name,
-            seller_inn: source.seller_inn,
+            fiscal_drive_number: source.fiscal_drive_number,
+            fiscal_document_number: source.fiscal_document_number,
+            correction_type: source.correction_type,
+            correction_document_date: source
+                .correction_base
+                .and_then(|c| c.correction_document_date),
+            total: source.total_sum,
+            electronic_amount: source.ecash_total_sum,
+            cash_amount: source.cash_total_sum,
+            advance_amount: source.prepaid_sum,
+            credit_amount: source.credit_sum,
+            other_amount: source.provision_sum,
+            seller_name: source.user,
+            seller_inn: source.user_inn,
             retail_place: source.retail_place,
             retail_place_address: source.retail_place_address,
             items,
@@ -132,12 +165,21 @@ impl Receipt {
     }
 
     fn payment_minute(&self) -> Option<i64> {
-        if self.operation_type != Some(1)
+        if self.operation_type != 1
             || self.total <= Decimal::ZERO
             || self
                 .electronic_amount
                 .is_some_and(|value| value != self.total)
-            || self.items.as_ref().is_none_or(Vec::is_empty)
+            || [
+                self.cash_amount,
+                self.advance_amount,
+                self.credit_amount,
+                self.other_amount,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|value| !value.is_zero())
+            || self.items.is_empty()
         {
             return None;
         }
@@ -149,7 +191,7 @@ impl Receipt {
 pub(super) struct Receipts(BTreeMap<ReceiptId, Receipt>);
 
 impl Receipts {
-    pub(super) fn add(&mut self, source: fns::Receipt<'_>, rules: &Rules) -> Result<()> {
+    pub(super) fn add(&mut self, source: fns::Receipt, rules: &Rules) -> Result<()> {
         let receipt = Receipt::from_fns(source, rules)?;
         if let Some(old) = self.0.get(&receipt.id) {
             if *old != receipt {

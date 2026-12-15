@@ -17,10 +17,12 @@ fn fixture() -> (tempfile::TempDir, Store) {
     (dir, store)
 }
 
-fn archive(key: &str, second: i64) -> String {
-    json!({"version":1,"receipts":{(key):{"createdDate":"2026-03-02T00:11:50","totalSum":"250.50"}},
-        "fiscalData":{(key):{"operationType":1,"retailPlaceAddress":"г. Москва","ecashTotalSum":"250.50","items":[
-            {"name":"Чай","sum":10000},{"name":"Пирог","sum":second}]}}})
+fn archive(number: u64, second: f64) -> String {
+    json!([{"fiscalDriveNumber":"001", "fiscalDocumentNumber":number,"fiscalSign":"003",
+        "dateTime":"2026-03-02T00:11:50","totalSum":250.50,
+        "operationType":1,"retailPlaceAddress":"г. Москва","ecashTotalSum":250.50,"items":[
+            {"name":"Чай","quantity":1,"price":100,"sum":100},
+            {"name":"Пирог","quantity":1,"price":second,"sum":second}]}])
     .to_string()
 }
 
@@ -44,7 +46,7 @@ fn late_receipt_replaces_the_mcc_fallback_without_changing_spending() {
     )
     .unwrap();
     for path in ["raw/fns/a.json", "raw/fns/b.json"] {
-        fs::write(dir.path().join(path), archive("a", 15050)).unwrap();
+        fs::write(dir.path().join(path), archive(1, 150.5)).unwrap();
     }
     store.rebuild().unwrap();
     let later = Store::new(dir.path()).report().unwrap();
@@ -94,11 +96,11 @@ fn conflicts_and_broken_inputs_keep_the_previous_snapshot() {
 #[test]
 fn mismatched_items_never_inflate_the_debit_and_ambiguous_receipts_are_not_attached() {
     let (dir, store) = fixture();
-    fs::write(dir.path().join("raw/fns/a.json"), archive("a", 17000)).unwrap();
+    fs::write(dir.path().join("raw/fns/a.json"), archive(1, 170.0)).unwrap();
     let mismatch = store.rebuild().unwrap();
     assert_eq!(mismatch.unreconciled, 1);
     assert_eq!(mismatch.by_class[0].spent, Decimal::new(2505, 1));
-    fs::write(dir.path().join("raw/fns/b.json"), archive("b", 15050)).unwrap();
+    fs::write(dir.path().join("raw/fns/b.json"), archive(2, 150.5)).unwrap();
     let ambiguous = store.rebuild().unwrap();
     assert_eq!(ambiguous.receipts, 0);
     assert_eq!(ambiguous.by_class.len(), 1);
@@ -139,24 +141,35 @@ fn ofx_only_excludes_transfers_and_separates_currencies() {
 fn one_receipt_cannot_cover_two_accounts_or_a_partial_card_payment() {
     let (dir, store) = fixture();
     let receipt = dir.path().join("raw/fns/a.json");
-    fs::write(&receipt, archive("a", 15050)).unwrap();
+    fs::write(&receipt, archive(1, 150.5)).unwrap();
     let second_account = dir.path().join("raw/tbank/second.ofx");
     fs::write(&second_account, OFX.replace("test-", "second-")).unwrap();
     let ambiguous = store.rebuild().unwrap();
     assert_eq!(ambiguous.receipts, 0);
     assert_eq!(ambiguous.by_class[0].spent, Decimal::from(501));
     fs::remove_file(second_account).unwrap();
-    let mut partial: serde_json::Value = serde_json::from_str(&archive("a", 15050)).unwrap();
-    partial["fiscalData"]["a"]["ecashTotalSum"] = json!("100.00");
+    let mut partial: serde_json::Value = serde_json::from_str(&archive(1, 150.5)).unwrap();
+    partial[0]["ecashTotalSum"] = json!(100);
+    partial[0]["cashTotalSum"] = json!(150.50);
     fs::write(receipt, partial.to_string()).unwrap();
     let summary = store.rebuild().unwrap();
     assert_eq!((summary.total_receipts, summary.receipts), (1, 0));
+    let payments: (i64, bool) = store
+        .connection()
+        .unwrap()
+        .query_row(
+            "SELECT count(*), sum(amount) = 250.50 FROM receipt_settlements",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(payments, (2, true));
 }
 
 #[test]
 fn fractional_purchase_never_rounds_to_the_amount_of_another_receipt() {
     let (dir, store) = fixture();
-    fs::write(dir.path().join("raw/fns/a.json"), archive("a", 15050)).unwrap();
+    fs::write(dir.path().join("raw/fns/a.json"), archive(1, 150.5)).unwrap();
     let extra = serde_json::from_value(json!({
         "accounts": [{"id":"cash", "kind":"cash"}],
         "operations": [{

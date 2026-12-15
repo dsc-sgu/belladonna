@@ -82,9 +82,8 @@ pub(super) fn load(root: &Path, extra: Portfolio) -> Result<Snapshot> {
     }
     let mut receipts = Receipts::default();
     for path in files(&root.join("raw/fns"), "json")? {
-        let archive = fns::Archive::parse(&fs::read_to_string(path)?)?;
-        for receipt in archive.receipts() {
-            receipts.add(receipt?, &rules)?;
+        for receipt in fns::parse(&fs::read_to_string(path)?)? {
+            receipts.add(receipt, &rules)?;
         }
     }
     let receipts = receipts.attach(&mut portfolio.operations);

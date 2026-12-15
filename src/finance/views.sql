@@ -17,8 +17,15 @@ CREATE TEMP VIEW positions AS SELECT * FROM positions_at(current_timestamp);
 
 -- Не привязанные к банку чеки видны здесь, но не создают расходов.
 CREATE TEMP VIEW receipt_items AS
-SELECT r.id AS receipt_id, item.title, item.amount, item.purchase_class
-FROM receipts r, UNNEST(r.items) AS positions(item);
+SELECT r.id AS receipt_id, positions.ordinality AS position, item.*
+FROM receipts r, UNNEST(r.items) WITH ORDINALITY AS positions(item, ordinality);
+
+CREATE TEMP VIEW receipt_settlements AS
+SELECT id AS receipt_id, method, amount
+FROM receipts UNPIVOT (amount FOR method IN (
+    electronic_amount AS electronic, cash_amount AS cash, advance_amount AS advance,
+    credit_amount AS credit, other_amount AS other
+));
 
 CREATE TEMP VIEW purchase_debits AS
 SELECT m.*, -m.quantity AS amount, r.items AS receipt_items,

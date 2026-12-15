@@ -1,14 +1,16 @@
-//! «Мои чеки онлайн»: чтение HTTP API и архивов без зависимости от хранилища.
+//! «Мои чеки онлайн»: чтение HTTP API и фискальных документов без зависимости от хранилища.
 //! Для HTTP клиенту нужна уже подтверждённая [`Session`].
 
-mod archive;
 #[cfg(feature = "firefox")]
 pub mod firefox;
+mod header;
 mod http;
+mod receipt;
 mod session;
 
-pub use archive::{Archive, FiscalIdentity, Item, Receipt};
+pub use header::receipt_key;
 pub use http::Client;
+pub use receipt::{Code, Correction, Item, ProductCode, Provider, Receipt, parse};
 use serde_json::{Value, value::RawValue};
 pub use session::{Session, account_id};
 

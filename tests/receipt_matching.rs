@@ -2,19 +2,26 @@ use belladonna::finance::{Mcc, Period, Store};
 use serde_json::{Value, json};
 use std::fs;
 
-fn fixture(rows: &[(&str, &str, &str)]) -> (tempfile::TempDir, Store) {
+fn fixture(rows: &[(&str, &str)]) -> (tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path());
     store.init().unwrap();
-    let mut archive = json!({"version":1,"receipts":{},"fiscalData":{}});
-    for &(key, local, address) in rows {
-        archive["receipts"][key] = json!({"createdDate":local,"totalSum":"150.50"});
-        archive["fiscalData"][key] = json!({
-            "operationType":1, "retailPlaceAddress":address,
-            "items":[{"name":"Чай","sum":15050}]
-        });
-    }
-    fs::write(dir.path().join("raw/fns/list.json"), archive.to_string()).unwrap();
+    let archive: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, (local, address))| {
+            json!({
+                "fiscalDriveNumber":"001", "fiscalDocumentNumber":i+1,"fiscalSign":"003",
+                "dateTime":local,"totalSum":150.50,"operationType":1,"retailPlaceAddress":address,
+                "items":[{"name":"Чай","sum":150.50,"quantity":1,"price":150.50}]
+            })
+        })
+        .collect();
+    fs::write(
+        dir.path().join("raw/fns/list.json"),
+        serde_json::to_vec(&archive).unwrap(),
+    )
+    .unwrap();
     (dir, store)
 }
 
@@ -41,16 +48,11 @@ fn purchases(times: &[&str]) -> belladonna::finance::Portfolio {
 fn register_and_bank_use_different_calendar_days_but_match_in_utc() {
     let (_dir, store) = fixture(&[
         (
-            "sar",
             "2026-09-02T00:01:00",
             "410000, Саратовская обл., г.Саратов, ул. Московская",
         ),
-        (
-            "kzn",
-            "2026-09-02T10:58:00",
-            "Республика Татарстан, г. Казань",
-        ),
-        ("far", "2026-09-02T17:03:00", "г. Москва"),
+        ("2026-09-02T10:58:00", "Республика Татарстан, г. Казань"),
+        ("2026-09-02T17:03:00", "г. Москва"),
     ]);
     let r = store
         .rebuild_with(purchases(&[
@@ -67,7 +69,7 @@ fn register_and_bank_use_different_calendar_days_but_match_in_utc() {
             Some(&Mcc::from("5812")),
         )
         .unwrap();
-    assert_eq!(rows[0].receipt_id.as_ref().unwrap().as_str(), "fns:sar");
+    assert_eq!(rows[0].receipt_id.as_ref().unwrap().as_str(), "001:1:003");
     assert_eq!(
         rows.iter()
             .map(|r| r.receipt_delta_seconds)
@@ -79,7 +81,7 @@ fn register_and_bank_use_different_calendar_days_but_match_in_utc() {
             .connection()
             .unwrap()
             .query_row(
-                "SELECT time_zone FROM receipts WHERE id='fns:sar'",
+                "SELECT time_zone FROM receipts WHERE id='001:1:003'",
                 [],
                 |row| row.get::<_, String>(0)
             )
@@ -91,13 +93,9 @@ fn register_and_bank_use_different_calendar_days_but_match_in_utc() {
 #[test]
 fn an_hour_difference_is_not_a_match_without_the_correct_zone() {
     let (_dir, store) = fixture(&[
-        (
-            "sar",
-            "2026-09-02T13:00:00",
-            "Саратовская область, г Саратов",
-        ),
-        ("unknown", "2026-09-02T13:00:00", "ул. Московская, 1"),
-        ("conflict", "2026-09-02T13:00:00", "г. Саратов, г. Москва"),
+        ("2026-09-02T13:00:00", "Саратовская область, г Саратов"),
+        ("2026-09-02T13:00:00", "ул. Московская, 1"),
+        ("2026-09-02T13:00:00", "г. Саратов, г. Москва"),
     ]);
     let r = store
         .rebuild_with(purchases(&["2026-09-02T13:00:00+03:00"]))
@@ -112,8 +110,8 @@ fn an_hour_difference_is_not_a_match_without_the_correct_zone() {
 #[test]
 fn overlapping_windows_require_uniqueness_in_both_directions() {
     let (_dir, store) = fixture(&[
-        ("one", "2026-09-02T12:00:00", "г. Москва"),
-        ("two", "2026-09-02T12:03:00", "г. Москва"),
+        ("2026-09-02T12:00:00", "г. Москва"),
+        ("2026-09-02T12:03:00", "г. Москва"),
     ]);
     // У первого списания только один кандидат, но у этого чека два списания.
     for times in [
@@ -127,11 +125,11 @@ fn overlapping_windows_require_uniqueness_in_both_directions() {
 
 #[test]
 fn standalone_receipts_survive_without_banking_data_and_do_not_create_movements() {
-    let (dir, store) = fixture(&[("one", "2026-09-01T19:00:00", "")]);
-    let archive = json!({"version":1,"receipts":{
-        "two":{"createdDate":"2026-09-01T18:00:00","totalSum":"50.00"},
-        "three":{"createdDate":"2026-09-01T17:00:00","totalSum":"90.00"}},
-        "fiscalData":{"two":{"operationType":2,"items":[{"name":"Хлеб","sum":5000}]}}});
+    let (dir, store) = fixture(&[("2026-09-01T19:00:00", "")]);
+    let archive = json!([
+        {"fiscalDriveNumber":"001","fiscalDocumentNumber":2,"fiscalSign":"003","dateTime":"2026-09-01T18:00:00","totalSum":50,"operationType":2,"items":[{"name":"Хлеб","sum":50,"price":50,"quantity":1}]},
+        {"fiscalDriveNumber":"001","fiscalDocumentNumber":3,"fiscalSign":"003","dateTime":"2026-09-01T17:00:00","totalSum":90,"operationType":1,"items":[]}
+    ]);
     fs::write(dir.path().join("raw/fns/more.json"), archive.to_string()).unwrap();
     store.rebuild().unwrap();
     fs::rename(dir.path().join("raw"), dir.path().join("archive")).unwrap();

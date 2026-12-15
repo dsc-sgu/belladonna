@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SNAPSHOT_PREFIX: &str = "snapshot-v3-";
+const SNAPSHOT_PREFIX: &str = "snapshot-v4-";
 const FILES: [&str; 5] = ["accounts", "assets", "operations", "prices", "receipts"];
 
 #[derive(Serialize)]
@@ -93,14 +93,7 @@ fn write(dir: &Path, snapshot: &Snapshot) -> Result<()> {
     )?;
     copy(
         "receipts",
-        r#"COPY (SELECT r.* FROM UNNEST(from_json_strict($1, '[{
-            "id":"VARCHAR", "local_date":"DATE", "local_time":"TIME",
-            "time_zone":"VARCHAR", "occurred_at":"TIMESTAMPTZ", "operation_type":"UTINYINT",
-            "total":"DECIMAL(38,18)", "electronic_amount":"DECIMAL(38,18)",
-            "seller_name":"VARCHAR", "seller_inn":"VARCHAR",
-            "retail_place":"VARCHAR", "retail_place_address":"VARCHAR",
-            "items":[{"title":"VARCHAR", "amount":"DECIMAL(38,18)", "purchase_class":"VARCHAR"}]
-        }]')) AS rows(r)) TO $2 (FORMAT PARQUET, COMPRESSION ZSTD)"#,
+        include_str!("receipts.sql"),
         serde_json::to_string(&snapshot.receipts)?,
     )?;
     copy(
