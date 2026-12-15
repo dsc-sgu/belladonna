@@ -3,6 +3,7 @@
 use chrono::NaiveDateTime;
 
 pub mod csv;
+pub mod ofx;
 pub mod pdf;
 
 #[derive(Debug, PartialEq, Eq)]

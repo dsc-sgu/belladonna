@@ -210,17 +210,7 @@ fn parse_time(s: &str) -> Option<NaiveDateTime> {
 }
 
 pub(crate) fn money(value: &str, currency: &str) -> Option<Money> {
-    let compact: String = value.split_whitespace().collect();
-    let (whole, fraction) = compact.split_once([',', '.']).unwrap_or((&compact, ""));
-    let digits = whole.strip_prefix(['+', '-']).unwrap_or(whole);
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let fraction = fraction.trim_end_matches('0');
-    if fraction.len() > 2 || !fraction.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let minor = format!("{whole}{fraction:0<2}").parse().ok()?;
+    let minor = minor_units(&value.split_whitespace().collect::<String>())?;
     let currency = match currency {
         "" | "₽" => "RUB",
         code => code,
@@ -229,6 +219,19 @@ pub(crate) fn money(value: &str, currency: &str) -> Option<Money> {
         minor,
         currency: currency.to_owned(),
     })
+}
+
+pub(crate) fn minor_units(compact: &str) -> Option<i64> {
+    let (whole, fraction) = compact.split_once([',', '.']).unwrap_or((compact, ""));
+    let digits = whole.strip_prefix(['+', '-']).unwrap_or(whole);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let fraction = fraction.trim_end_matches('0');
+    if fraction.len() > 2 || !fraction.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    format!("{whole}{fraction:0<2}").parse().ok()
 }
 
 fn classify(category: &str, description: &str) -> OperationKind {
