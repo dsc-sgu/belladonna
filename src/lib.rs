@@ -1,24 +1,6 @@
 //! Банковские операции, чеки ФНС и локальные отчёты `DuckDB`.
 pub mod finance;
-pub use finance::Store;
-
-#[cfg(not(feature = "legacy-sqlite"))]
-pub use finance::{Error, Result};
-
-#[cfg(feature = "legacy-sqlite")]
-pub mod application;
-#[cfg(feature = "legacy-sqlite")]
-mod domain;
-#[cfg(feature = "legacy-sqlite")]
-mod integrations;
-#[cfg(feature = "legacy-sqlite")]
-mod legacy;
-#[cfg(feature = "legacy-sqlite")]
-mod platform;
-#[cfg(feature = "legacy-sqlite")]
-mod storage;
-#[cfg(feature = "legacy-sqlite")]
-pub use legacy::{Error, FnsDetailDiagnostic, Result};
+pub use finance::{Error, Result, Store};
 
 use std::path::PathBuf;
 

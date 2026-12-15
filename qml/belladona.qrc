@@ -1,23 +1,6 @@
 <RCC>
   <qresource prefix="/belladona">
-    <file>Main.qml</file>
     <file>Parquet.qml</file>
     <file>SpendingReport.qml</file>
-    <file>SyncPage.qml</file>
-    <file>ModalDialog.qml</file>
-    <file>FnsDiagnosticsWindow.qml</file>
-    <file>AnytypeDeliveryWindow.qml</file>
-    <file>ScheduleDialog.qml</file>
-    <file>ConnectionDialog.qml</file>
-    <file>ExpensesPage.qml</file>
-    <file>EconomyPage.qml</file>
-    <file>AdvancePanel.qml</file>
-    <file>PurchaseReviewDialog.qml</file>
-    <file>PaymentFundingDialog.qml</file>
-    <file>LedgerPage.qml</file>
-    <file>LedgerBankDialog.qml</file>
-    <file>BankAccountingForm.qml</file>
-    <file>ManualTransactionDialog.qml</file>
-    <file alias="coin_purse.svg">../assets/icons/coin_purse.svg</file>
   </qresource>
 </RCC>

@@ -13,27 +13,9 @@ rust-version.workspace = true
 
 [features]
 default = []
-anytype = ["dep:anytype"]
-cli = ["dep:clap", "tokio?/signal"]
+cli = ["dep:clap"]
 desktop = ["dep:clap", "dep:qtbridge"]
-
-legacy-sqlite = [
-  "dep:async-trait",
-  "dep:csv",
-  "dep:encoding_rs",
-  "dep:iana-time-zone",
-  "dep:keyring",
-  "dep:playwright-rs",
-  "dep:reqwest",
-  "dep:sha2",
-  "dep:sqlx",
-  "dep:time",
-  "dep:tokio",
-  "dep:tokio-util",
-  "dep:uuid",
-  "dep:url",
-  "dep:dbus",
-]
+fns-export = ["fns/firefox"]
 
 [[bin]]
 name = "belladonna"
@@ -49,74 +31,6 @@ required-features = ["desktop"]
 name = "parquet_cli"
 required-features = ["cli"]
 
-[[example]]
-name = "install_firefox"
-required-features = ["legacy-sqlite"]
-
-[[test]]
-name = "anytype"
-required-features = ["legacy-sqlite", "anytype"]
-
-[[test]]
-name = "anytype_live"
-required-features = ["legacy-sqlite", "anytype"]
-
-[[test]]
-name = "archive_cli"
-required-features = ["legacy-sqlite", "cli"]
-
-[[test]]
-name = "bank"
-required-features = ["legacy-sqlite"]
-
-[[test]]
-name = "book"
-required-features = ["legacy-sqlite"]
-
-[[test]]
-name = "delivery"
-required-features = ["legacy-sqlite"]
-
-[[test]]
-name = "fns_firefox"
-required-features = ["legacy-sqlite"]
-
-[[test]]
-name = "fns_http"
-required-features = ["legacy-sqlite"]
-
-[[test]]
-name = "fns_live"
-required-features = ["legacy-sqlite"]
-
-[[test]]
-name = "ledger_cli"
-required-features = ["legacy-sqlite", "cli"]
-
-[[test]]
-name = "ledger_migration"
-required-features = ["legacy-sqlite"]
-
-[[test]]
-name = "purchase_economy"
-required-features = ["legacy-sqlite"]
-
-[[test]]
-name = "purchases_cli"
-required-features = ["legacy-sqlite", "cli"]
-
-[[test]]
-name = "reminders"
-required-features = ["legacy-sqlite"]
-
-[[test]]
-name = "settlement"
-required-features = ["legacy-sqlite"]
-
-[[test]]
-name = "sync_run"
-required-features = ["legacy-sqlite"]
-
 [dependencies]
 bank-statement = { path = "crates/bank-statement" }
 ozon = { path = "crates/ozon" }
@@ -126,66 +40,17 @@ rust_decimal = { version = "1.43", default-features = false, features = ["serde"
 duckdb = "=1.20001.0"
 # Прямая зависимость даёт build.rs путь DEP_DUCKDB_INCLUDE к релизу DuckDB.
 libduckdb-sys = "=1.20001.0"
-anytype = { path = "crates/anytype", optional = true }
-async-trait = { version = "0.1", optional = true }
 fns = { path = "crates/fns" }
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = { version = "0.10", features = ["serde"] }
-csv = { version = "1.4", optional = true }
-encoding_rs = { version = "0.8", optional = true }
-iana-time-zone = { version = "0.1", optional = true }
 clap = { version = "4.5", optional = true, features = ["derive"] }
 fs2 = "0.4"
-keyring = { version = "3.6", optional = true, features = [
-  "apple-native",
-  "windows-native",
-  "sync-secret-service",
-  "crypto-rust",
-] }
-playwright-rs = { version = "=0.18.0", optional = true }
 qtbridge = { version = "=0.4.1", optional = true, features = ["serde_json"] }
-reqwest = { version = "0.12", optional = true, default-features = false, features = [
-  "json",
-  "rustls-tls",
-] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
-sha2 = { version = "0.10", optional = true }
-sqlx = { version = "=0.8.6", optional = true, default-features = false, features = [
-  "runtime-tokio",
-  "sqlite",
-  "migrate",
-  "macros",
-  "json",
-] }
 tbank = { path = "crates/tbank" }
 tempfile = "3"
 thiserror = "2"
-time = { version = "0.3", optional = true, features = ["formatting", "parsing", "macros"] }
-tokio = { version = "1", optional = true, features = [
-  "macros",
-  "rt-multi-thread",
-  "fs",
-  "sync",
-  "time",
-  "net",
-  "process",
-  "io-util",
-] }
-tokio-util = { version = "0.7", optional = true }
-uuid = { version = "1", optional = true, features = ["v4"] }
-url = { version = "2", optional = true }
-
-[dev-dependencies]
-base64 = "0.22"
-axum = "0.8"
-rstest = "0.26"
-
-[target.'cfg(target_os = "linux")'.dependencies]
-dbus = { version = "0.9", optional = true }
-
-[build-dependencies]
-cc = "1"
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0"

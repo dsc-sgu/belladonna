@@ -1,5 +1,5 @@
 use axum::{Router, response::Html, routing::get};
-use belladonna::application::{FirefoxAuthenticator, FnsAuthenticator};
+use fns::firefox::FirefoxAuthenticator;
 use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
@@ -22,12 +22,12 @@ async fn firefox_fills_the_phone_and_reads_the_completed_session() {
 
     let browser = FirefoxAuthenticator::new(&origin).unwrap();
     let result = browser
-        .sign_in("79000000001", &CancellationToken::new())
+        .sign_in(Some("79000000001"), &CancellationToken::new())
         .await
         .unwrap();
     assert_eq!(result.account_id(), "fixture-account");
     let next = browser
-        .sign_in("79000000001", &CancellationToken::new())
+        .sign_in(Some("79000000001"), &CancellationToken::new())
         .await
         .unwrap();
     assert_eq!(next.account_id(), "fixture-account");
@@ -66,7 +66,7 @@ async fn cancelling_an_open_login_closes_firefox_and_returns_interrupted() {
 
     let browser = FirefoxAuthenticator::new(&origin).unwrap();
     let cancel = CancellationToken::new();
-    let request = browser.sign_in("79000000001", &cancel);
+    let request = browser.sign_in(Some("79000000001"), &cancel);
     let cancel_login = async {
         tokio::time::timeout(std::time::Duration::from_secs(30), filled.notified())
             .await
@@ -74,6 +74,6 @@ async fn cancelling_an_open_login_closes_firefox_and_returns_interrupted() {
         cancel.cancel();
     };
     let (result, ()) = tokio::join!(request, cancel_login);
-    assert!(matches!(result, Err(belladonna::Error::Cancelled)));
+    assert!(matches!(result, Err(fns::Error::Cancelled)));
     server.abort();
 }

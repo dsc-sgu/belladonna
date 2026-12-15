@@ -14,8 +14,8 @@ app="$HOME/Applications/Belladona.app"
 contents="$app/Contents"
 bins="$contents/MacOS"
 resources="$contents/Resources"
-helper="$contents/Helpers/BelladonaReminder.app/Contents"
-mkdir -p "$bins" "$resources" "$helper/MacOS" "$HOME/Library/LaunchAgents"
+mkdir -p "$bins" "$resources"
+install -m755 "${DUCKDB_LIB_DIR:-$build}/libduckdb.dylib" "$bins/libduckdb.dylib"
 install -m755 "$build/belladonna" "$bins/belladonna-native"
 install -m755 "$build/belladonna-gui" "$bins/belladonna-gui"
 install -m755 "$root/packaging/macos/launch.sh" "$bins/belladonna"
@@ -35,21 +35,6 @@ write_info() {
 }
 write_info "$contents/Info.plist" local.belladonna belladonna-gui Белладона
 /usr/libexec/PlistBuddy -c 'Add :CFBundleIconFile string belladonna.icns' "$contents/Info.plist"
-write_info "$helper/Info.plist" local.belladonna.reminder BelladonaReminder Белладона
-/usr/libexec/PlistBuddy -c 'Add :LSUIElement bool true' "$helper/Info.plist"
-swiftc "$root/packaging/macos/Reminder.swift" -o "$helper/MacOS/BelladonaReminder"
 macdeployqt "$app" -qmldir="$root/qml"
 codesign --force --deep --sign - "$app"
 "$bins/belladonna" --data-dir "$data" init
-
-agent="$HOME/Library/LaunchAgents/local.belladonna.reminders.plist"
-uid=$(id -u)
-launchctl bootout "gui/$uid/local.belladonna.reminders" 2>/dev/null || true
-python3 - "$agent" "$bins/belladonna" "$data" <<'PY'
-import plistlib
-import sys
-with open(sys.argv[1], "wb") as file:
-    plistlib.dump({"Label": "local.belladonna.reminders", "StartInterval": 60,
-                  "ProgramArguments": [sys.argv[2], "--data-dir", sys.argv[3], "reminders", "tick"]}, file)
-PY
-launchctl bootstrap "gui/$uid" "$agent"

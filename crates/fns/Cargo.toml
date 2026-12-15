@@ -6,7 +6,19 @@ rust-version.workspace = true
 description = "Клиент и разбор архива сервиса ФНС «Мои чеки онлайн»"
 license-file = "../../LICENSE"
 
+[features]
+firefox = ["dep:playwright-rs"]
+
+[[example]]
+name = "install_firefox"
+required-features = ["firefox"]
+
+[[test]]
+name = "firefox"
+required-features = ["firefox"]
+
 [dependencies]
+playwright-rs = { version = "=0.18.0", optional = true }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
@@ -18,3 +30,7 @@ time = { version = "0.3", features = ["parsing", "macros"] }
 tokio = { version = "1", features = ["macros", "time"] }
 tokio-util = "0.7"
 url = "2"
+
+[dev-dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "net"] }

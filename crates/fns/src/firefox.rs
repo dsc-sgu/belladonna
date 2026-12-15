@@ -1,6 +1,5 @@
-use crate::application::{FnsAuthenticator, FnsSession};
-use crate::integrations::fns::account_id;
-use crate::{Error, Result};
+//! Интерактивный вход в «Мои чеки онлайн» в отдельном контексте Firefox.
+use crate::{Error, Result, Session, account_id};
 use playwright_rs::{
     Browser, BrowserContextOptions, LaunchOptions, Playwright, locator,
     protocol::WaitForFunctionOptions,
@@ -9,7 +8,7 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
-const FNS_ORIGIN: &str = "https://mco.nalog.ru";
+pub const FNS_ORIGIN: &str = "https://mco.nalog.ru";
 
 pub struct FirefoxAuthenticator {
     origin: String,
@@ -43,7 +42,7 @@ impl FirefoxAuthenticator {
         })
     }
 
-    async fn await_session(&self, browser: &Browser, phone: &str) -> Result<FnsSession> {
+    async fn await_session(&self, browser: &Browser, phone: Option<&str>) -> Result<Session> {
         let options = BrowserContextOptions::builder()
             .locale("ru-RU".into())
             .build();
@@ -55,12 +54,13 @@ impl FirefoxAuthenticator {
         page.goto(&format!("{}/login", self.origin), None)
             .await
             .map_err(browser_error)?;
-        // Locators wait for the real login form. The site handles verification and submits the form.
-        page.locator(locator!("input[type='tel'], input[autocomplete='tel']"))
-            .first()
-            .fill(&format!("+{phone}"), None)
-            .await
-            .map_err(browser_error)?;
+        if let Some(phone) = phone {
+            page.locator(locator!("input[type='tel'], input[autocomplete='tel']"))
+                .first()
+                .fill(&format!("+{phone}"), None)
+                .await
+                .map_err(browser_error)?;
+        }
         let origin = serde_json::to_string(&self.origin)?;
         let expression = format!(
             r"() => {{
@@ -85,11 +85,16 @@ impl FirefoxAuthenticator {
             serde_json::from_value(handle.json_value().await.map_err(browser_error)?)?;
         session.into_fns_session()
     }
-}
 
-#[async_trait::async_trait]
-impl FnsAuthenticator for FirefoxAuthenticator {
-    async fn sign_in(&self, phone: &str, cancel: &CancellationToken) -> Result<FnsSession> {
+    /// Открывает Firefox для подтверждения входа. Без номера пользователь заполняет форму сам.
+    ///
+    /// # Errors
+    /// Вход отменён, браузер недоступен или ФНС не подтвердила сессию.
+    pub async fn sign_in(
+        &self,
+        phone: Option<&str>,
+        cancel: &CancellationToken,
+    ) -> Result<Session> {
         let playwright = tokio::select! {
             biased;
             () = cancel.cancelled() => return Err(Error::Cancelled),
@@ -129,7 +134,7 @@ struct BrowserSession {
 }
 
 impl BrowserSession {
-    fn into_fns_session(self) -> Result<FnsSession> {
+    fn into_fns_session(self) -> Result<Session> {
         let account_id = account_id(&self.token)?;
         let device = json!({
             "sourceDeviceId": self.source_device_id,
@@ -137,7 +142,7 @@ impl BrowserSession {
             "appVersion": "1.0.0",
             "metaDetails": {"userAgent": self.user_agent}
         });
-        Ok(FnsSession::new(account_id, self.token).with_device(self.refresh_token, device))
+        Ok(Session::new(account_id, self.token).with_device(self.refresh_token, device))
     }
 }
 

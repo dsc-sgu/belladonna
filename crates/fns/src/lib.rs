@@ -2,6 +2,8 @@
 //! Для HTTP клиенту нужна уже подтверждённая [`Session`].
 
 mod archive;
+#[cfg(feature = "firefox")]
+pub mod firefox;
 mod http;
 mod session;
 
@@ -24,6 +26,9 @@ pub struct Diagnostic {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[cfg(feature = "firefox")]
+    #[error("Не удалось завершить вход в ФНС через Firefox")]
+    Browser(#[source] Box<playwright_rs::Error>),
     #[error("{0}")]
     Invalid(&'static str),
     #[error("Не удалось получить ответ от ФНС")]

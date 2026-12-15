@@ -3,19 +3,10 @@ use std::process::Command;
 
 fn main() {
     duckdb_rpath();
-    if std::env::var_os("CARGO_FEATURE_LEGACY_SQLITE").is_some() {
-        println!("cargo:rerun-if-changed=migrations");
-    }
     if std::env::var_os("CARGO_FEATURE_DESKTOP").is_none() {
         return;
     }
-    for path in [
-        "qml",
-        "assets/icons/coin_purse.svg",
-        "src/qt/window_icon.cpp",
-    ] {
-        println!("cargo:rerun-if-changed={path}");
-    }
+    println!("cargo:rerun-if-changed=qml");
     println!("cargo:rerun-if-env-changed=QMAKE");
     let output = PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo provides OUT_DIR"));
     let binary = format!("rcc{}", std::env::consts::EXE_SUFFIX);
@@ -31,8 +22,6 @@ fn main() {
         .expect("run Qt resource compiler");
     assert!(status.success(), "Qt resource compilation failed");
 
-    let headers = query_qt("QT_INSTALL_HEADERS");
-    let libs = query_qt("QT_INSTALL_LIBS");
     #[cfg(windows)]
     {
         println!("cargo:rerun-if-changed=assets/icons/coin_purse.ico");
@@ -45,19 +34,6 @@ fn main() {
         .manifest_optional()
         .expect("Windows application icon");
     }
-    let mut compiler = cc::Build::new();
-    compiler
-        .cpp(true)
-        .std("c++17")
-        .flag_if_supported("/Zc:__cplusplus")
-        .file("src/qt/window_icon.cpp")
-        .include(&headers)
-        .include(headers.join("QtCore"))
-        .include(headers.join("QtGui"));
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        compiler.flag("-F").flag(libs.as_os_str());
-    }
-    compiler.compile("belladona_window_icon");
 }
 
 fn query_qt(variable: &str) -> PathBuf {

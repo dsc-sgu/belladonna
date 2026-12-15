@@ -1,4 +1,3 @@
-#![cfg(not(feature = "legacy-sqlite"))]
 use serde_json::Value;
 use std::{fs, process::Command};
 
@@ -29,8 +28,7 @@ fn cli_reports_from_parquet_only() {
     assert_eq!(imported["by_class"][0]["spent"], "250.5");
     fs::rename(root.join("raw"), root.join("archived")).unwrap();
     assert_eq!(run("report"), imported);
-    assert!(!root.join("belladona.sqlite").exists());
-    assert!(!root.join("belladonna.sqlite").exists());
+    assert!(belladonna::Store::new(root).path().is_file());
 }
 
 #[test]
