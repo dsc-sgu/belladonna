@@ -244,14 +244,6 @@ impl Primary<'_> {
     fn operation(&self, csv: &[&Operation], pdf: &[&pdf::Entry]) -> BankOperation {
         let entry = self.entry;
         BankOperation {
-            bank_id: "T-BANK".into(),
-            account_id: self.statement.account_id.clone(),
-            external_id: entry.fitid.clone(),
-            occurred_at: self.time,
-            amount: Money {
-                minor: entry.amount_minor,
-                currency: self.statement.currency.clone(),
-            },
             account_type: self.statement.account_type.clone(),
             account_name: agreed(csv, |r| Some(&r.account)).cloned(),
             status: agreed(csv, |r| Some(&r.status)).cloned(),
@@ -279,7 +271,11 @@ impl Primary<'_> {
             exchange_rate: entry.currency.as_ref().map(|c| c.rate.clone()),
             posted_on: agreed(pdf, |r| Some(r.posted_on)),
             posted_time: agreed(pdf, |r| r.posted_time),
-            kind: agreed(csv, |r| Some(r.kind)),
+            kind: agreed(csv, |r| Some(r.kind)).or_else(|| {
+                entry.category.as_deref().map(|category| {
+                    csv::classify(category, entry.name.as_deref().unwrap_or_default())
+                })
+            }),
             card: agreed(csv, |r| r.card.as_ref())
                 .or_else(|| agreed(pdf, |r| r.card.as_ref()))
                 .cloned(),
@@ -289,6 +285,16 @@ impl Primary<'_> {
             rounded_amount: agreed(csv, |r| r.rounded_amount.as_ref()).cloned(),
             bonuses: agreed(csv, |r| r.bonuses.as_ref()).cloned(),
             analytics: agreed(csv, |r| r.analytics),
+            ..BankOperation::new(
+                "T-BANK".into(),
+                self.statement.account_id.clone(),
+                entry.fitid.clone(),
+                self.time,
+                Money {
+                    minor: entry.amount_minor,
+                    currency: self.statement.currency.clone(),
+                },
+            )
         }
     }
 }

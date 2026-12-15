@@ -250,13 +250,14 @@ pub(crate) fn minor_units(compact: &str) -> Option<i64> {
     format!("{whole}{fraction:0<2}").parse().ok()
 }
 
-fn classify(category: &str, description: &str) -> OperationKind {
+pub(crate) fn classify(category: &str, description: &str) -> OperationKind {
     let description = description.to_lowercase();
     if category == "Наличные" || description.contains("банкомат") {
         return OperationKind::Atm;
     }
     match category {
         "Бонусы" => OperationKind::Cashback,
+        "Комиссии" | "Услуги банка" => OperationKind::Fee,
         "Переводы"
             if [
                 "между свои",

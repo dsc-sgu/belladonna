@@ -207,3 +207,5 @@ impl Error {
         json!({"code": code, "message": self.to_string(), "details": details})
     }
 }
+
+pub mod finance;

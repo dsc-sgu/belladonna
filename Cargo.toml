@@ -40,6 +40,10 @@ name = "purchases_cli"
 required-features = ["cli"]
 
 [dependencies]
+bank-statement = { path = "crates/bank-statement" }
+ozon = { path = "crates/ozon" }
+toml = "1"
+duckdb = { version = "=1.20001.0", features = ["parquet", "json"] }
 anytype = { path = "crates/anytype", optional = true }
 async-trait = "0.1"
 fns = { path = "crates/fns" }
@@ -103,3 +107,6 @@ cc = "1"
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0"
+
+[profile.dev.package.libduckdb-sys]
+debug = false
