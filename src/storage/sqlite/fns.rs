@@ -1,7 +1,7 @@
 use super::{SqliteStore, insert_receipt, new_id, upsert_source};
 use crate::application::sync::SelectedConnection;
 use crate::application::{FnsRecord, FnsSourceRecord};
-use crate::drivers::fns::Archive;
+use crate::integrations::fns::Archive;
 use crate::{Error, Result};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -224,7 +224,7 @@ impl SqliteStore {
         archive: &Archive,
         extra: &[FnsRecord],
     ) -> Result<Value> {
-        let receipts = archive.receipts().collect::<Result<Vec<_>>>()?;
+        let receipts = crate::integrations::fns::receipts(archive)?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let scope: String = sqlx::query_scalar(
             "SELECT external_scope_id FROM connections

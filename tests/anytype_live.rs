@@ -1,3 +1,5 @@
+#![cfg(feature = "anytype")]
+
 use belladonna::application::{
     AnytypeCredential, AnytypeDraft, AnytypeFieldMapping, AnytypeMapping, Application,
     FieldDirection,

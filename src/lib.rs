@@ -1,6 +1,6 @@
 pub mod application;
 mod domain;
-mod drivers;
+mod integrations;
 mod platform;
 mod storage;
 
@@ -8,15 +8,7 @@ use serde_json::{Value, json};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-#[derive(Debug, serde::Serialize)]
-pub struct FnsDetailDiagnostic {
-    method: &'static str,
-    endpoint: String,
-    request: Value,
-    status: u16,
-    response: String,
-    reason: String,
-}
+pub use fns::Diagnostic as FnsDetailDiagnostic;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

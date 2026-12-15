@@ -1,19 +1,13 @@
-pub(crate) mod http;
-
-use crate::domain::{
-    FiscalIdentity, FiscalOperation, MoneyCents, Receipt, ReceiptItem, Seller, StoreLocation,
-};
 use crate::{Error, Result};
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
 use serde_json::{Number, Value, value::RawValue};
 use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Archive {
+pub struct Archive {
     version: u32,
-    pub(crate) account_id: Option<String>,
+    pub account_id: Option<String>,
     receipts: BTreeMap<String, Box<RawValue>>,
     #[serde(default)]
     fiscal_data: BTreeMap<String, Box<RawValue>>,
@@ -66,7 +60,7 @@ struct Header {
     fiscal: FiscalFields,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Detail {
     #[serde(default, deserialize_with = "optional_amount")]
@@ -123,13 +117,13 @@ impl FiscalFields {
 }
 
 #[derive(Deserialize)]
-struct Item {
-    name: Option<String>,
+pub struct Item {
+    pub name: Option<String>,
     #[serde(deserialize_with = "amount")]
-    sum: i64,
-    quantity: Option<Value>,
+    pub sum: i64,
+    pub quantity: Option<Value>,
     #[serde(default, deserialize_with = "optional_amount")]
-    price: Option<i64>,
+    pub price: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -174,8 +168,7 @@ fn amount_cents<E: serde::de::Error>(value: Value) -> std::result::Result<i64, E
     };
     // The FNS API returns decimal rubles. Older archives and clients can supply integer kopecks.
     if text.contains('.') {
-        return MoneyCents::rubles(&text)
-            .map(MoneyCents::get)
+        return rubles(&text)
             .map_err(|_| E::custom("ожидалась сумма в рублях с точностью до копейки"));
     }
     text.parse()
@@ -183,7 +176,7 @@ fn amount_cents<E: serde::de::Error>(value: Value) -> std::result::Result<i64, E
 }
 
 impl Detail {
-    fn electronic_amount(&self) -> Option<MoneyCents> {
+    fn electronic_amount(&self) -> Option<i64> {
         let text = match self.ecash_total_sum.as_ref()? {
             Value::Number(number) => number.as_str(),
             Value::String(text) => text,
@@ -195,7 +188,7 @@ impl Detail {
                 .split_once('.')
                 .is_some_and(|(_, fraction)| !fraction.is_empty())
         {
-            MoneyCents::rubles(text).ok()
+            rubles(text).ok()
         } else {
             None
         }
@@ -212,15 +205,32 @@ where
         .transpose()
 }
 
-pub(crate) struct IncomingReceipt<'a> {
-    pub(crate) electronic_amount: Option<MoneyCents>,
-    pub(crate) receipt: Receipt,
-    pub(crate) header: &'a RawValue,
-    pub(crate) detail: Option<&'a RawValue>,
+pub struct FiscalIdentity {
+    pub drive: String,
+    pub document: String,
+    pub sign: String,
+}
+
+/// Суммы в копейках. Код операции — как в ответе сервиса, включая неизвестные коды.
+pub struct Receipt<'a> {
+    pub key: &'a str,
+    pub identity: Option<FiscalIdentity>,
+    pub occurred_at: time::PrimitiveDateTime,
+    pub operation_type: Option<u8>,
+    pub seller_name: Option<String>,
+    pub seller_inn: Option<String>,
+    pub retail_place: Option<String>,
+    pub retail_place_address: Option<String>,
+    pub reported_total: i64,
+    pub electronic_amount: Option<i64>,
+    pub items: Option<Vec<Item>>,
+    pub header: &'a RawValue,
+    pub detail: Option<&'a RawValue>,
 }
 
 impl Archive {
-    pub(crate) fn from_page(
+    #[must_use]
+    pub fn from_page(
         receipts: BTreeMap<String, Box<RawValue>>,
         fiscal_data: BTreeMap<String, Box<RawValue>>,
     ) -> Self {
@@ -239,7 +249,7 @@ impl Archive {
         }
     }
 
-    pub(crate) fn metadata(&self) -> impl Iterator<Item = (&'static str, &str, &RawValue)> {
+    pub fn metadata(&self) -> impl Iterator<Item = (&'static str, &str, &RawValue)> {
         [
             ("brands", &self.brands),
             ("receiptPageMetadata", &self.receipt_page_metadata),
@@ -257,7 +267,9 @@ impl Archive {
         })
     }
 
-    pub(crate) fn receipt_key(raw: &RawValue) -> Result<String> {
+    /// # Errors
+    /// В заголовке отсутствует корректный ключ чека.
+    pub fn receipt_key(raw: &RawValue) -> Result<String> {
         let key: ReceiptKey = decode(raw, "ключ чека")?;
         key.key
             .map(ProviderReceiptKey::into_string)
@@ -265,7 +277,11 @@ impl Archive {
             .ok_or(Error::Invalid("ФНС вернула чек без ключа"))
     }
 
-    pub(crate) fn parse(text: &str) -> Result<Self> {
+    /// Читает контейнер архива. Записи проверяются по мере вызова [`Self::receipts`].
+    ///
+    /// # Errors
+    /// Некорректный JSON или неподдерживаемая версия архива.
+    pub fn parse(text: &str) -> Result<Self> {
         let archive: Self = serde_json::from_str(text)?;
         if archive.version != 1 {
             return Err(Error::Invalid("Поддерживается версия архива ФНС 1"));
@@ -273,7 +289,7 @@ impl Archive {
         Ok(archive)
     }
 
-    pub(crate) fn receipts(&self) -> impl Iterator<Item = Result<IncomingReceipt<'_>>> {
+    pub fn receipts(&self) -> impl Iterator<Item = Result<Receipt<'_>>> {
         self.receipts.iter().map(|(key, raw)| {
             let header: Header = decode(raw, "заголовок чека")?;
             if key.is_empty()
@@ -288,87 +304,25 @@ impl Archive {
             let detail: Option<Detail> = raw_detail
                 .map(|value| decode(value, "детализация чека"))
                 .transpose()?;
-            let operation = match detail.as_ref().and_then(|value| value.operation_type) {
-                Some(1) => Some(FiscalOperation::Sale),
-                Some(2) => Some(FiscalOperation::SaleReturn),
-                Some(3) => Some(FiscalOperation::Expense),
-                Some(4) => Some(FiscalOperation::ExpenseReturn),
-                _ => None,
-            };
-            let reported_total = detail
-                .as_ref()
-                .and_then(|value| value.total_sum)
-                .map_or_else(
-                    || MoneyCents::rubles(&header.total_sum),
-                    MoneyCents::nonnegative,
-                )?;
-            let date_text = detail
-                .as_ref()
-                .and_then(|value| value.date_time.as_deref())
-                .unwrap_or(&header.created_date);
-            let occurred_at = parse_date_time(date_text)?;
-            let seller = Seller {
-                name: detail
-                    .as_ref()
-                    .and_then(|value| value.user.clone())
-                    .or(header.kkt_owner),
-                inn: detail
-                    .as_ref()
-                    .and_then(|value| value.user_inn.clone())
-                    .or(header.kkt_owner_inn),
-            };
-            let store = detail.as_ref().and_then(|value| {
-                let address = value.retail_place_address.as_deref()?.trim();
-                if address.is_empty() {
-                    return None;
-                }
-                let name = value
-                    .retail_place
-                    .as_deref()
-                    .filter(|name| !name.trim().is_empty())
-                    .or(seller.name.as_deref())
-                    .unwrap_or(address);
-                Some(StoreLocation {
-                    name: name.to_owned(),
-                    address: address.to_owned(),
-                })
-            });
-            let identity = detail.as_ref().map_or_else(
-                || header.fiscal.identity(&header.fiscal),
-                |value| value.fiscal.identity(&header.fiscal),
-            );
             let electronic_amount = detail.as_ref().and_then(Detail::electronic_amount);
-            let items = detail
-                .and_then(|value| value.items)
-                .map(|items| {
-                    items
-                        .into_iter()
-                        .map(|item| {
-                            Ok(ReceiptItem {
-                                title: item
-                                    .name
-                                    .filter(|name| !name.trim().is_empty())
-                                    .unwrap_or_else(|| "Позиция без названия".into()),
-                                amount: MoneyCents::nonnegative(item.sum)?,
-                                quantity: item.quantity.map(quantity_decimal).transpose()?,
-                                price: item.price.map(MoneyCents::nonnegative).transpose()?,
-                            })
-                        })
-                        .collect::<Result<Vec<_>>>()
-                })
-                .transpose()?;
-            Ok(IncomingReceipt {
+            let detail = detail.unwrap_or_default();
+            let reported_total = detail
+                .total_sum
+                .map_or_else(|| rubles(&header.total_sum), Ok)?;
+            let occurred_at =
+                parse_date_time(detail.date_time.as_deref().unwrap_or(&header.created_date))?;
+            Ok(Receipt {
+                key,
+                identity: detail.fiscal.identity(&header.fiscal),
+                occurred_at,
+                operation_type: detail.operation_type,
+                reported_total,
                 electronic_amount,
-                receipt: Receipt {
-                    key: key.clone(),
-                    identity,
-                    occurred_at,
-                    seller,
-                    store,
-                    reported_total,
-                    detail: items,
-                    operation,
-                },
+                seller_name: detail.user.or(header.kkt_owner),
+                seller_inn: detail.user_inn.or(header.kkt_owner_inn),
+                retail_place: detail.retail_place,
+                retail_place_address: detail.retail_place_address,
+                items: detail.items,
                 header: raw,
                 detail: raw_detail,
             })
@@ -376,11 +330,11 @@ impl Archive {
     }
 }
 
-fn decode<T: serde::de::DeserializeOwned>(raw: &RawValue, record: &'static str) -> Result<T> {
-    serde_json::from_str(raw.get()).map_err(|source| Error::FnsPayload {
-        record,
-        source: Some(source),
-    })
+pub(super) fn decode<T: serde::de::DeserializeOwned>(
+    raw: &RawValue,
+    record: &'static str,
+) -> Result<T> {
+    serde_json::from_str(raw.get()).map_err(|source| Error::Payload { record, source })
 }
 
 fn parse_date_time(text: &str) -> Result<time::PrimitiveDateTime> {
@@ -393,35 +347,26 @@ fn parse_date_time(text: &str) -> Result<time::PrimitiveDateTime> {
         .map_err(|_| Error::Invalid("Некорректная дата расчёта ФНС"))
 }
 
-fn quantity_decimal(value: Value) -> Result<String> {
-    let invalid = Error::Invalid("Некорректное количество в позиции чека");
-    let text = match value {
-        Value::String(value) => value,
-        Value::Number(value) => value.to_string(),
-        _ => return Err(invalid),
-    };
-    let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
+fn rubles(value: &str) -> Result<i64> {
+    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
     if whole.is_empty()
         || !whole.bytes().all(|byte| byte.is_ascii_digit())
+        || fraction.len() > 2
         || !fraction.bytes().all(|byte| byte.is_ascii_digit())
     {
-        return Err(invalid);
+        return Err(Error::Invalid(
+            "Сумма списка ФНС должна быть указана с точностью до копейки",
+        ));
     }
-    Ok(text)
-}
-
-pub(crate) fn account_id(token: &str) -> Result<String> {
-    let invalid = || Error::Invalid("Не удалось определить ID аккаунта ФНС");
-    let payload = token.split('.').nth(1).ok_or_else(invalid)?;
-    let payload = URL_SAFE_NO_PAD.decode(payload).map_err(|_| invalid())?;
-    let payload: Value = serde_json::from_slice(&payload).map_err(|_| invalid())?;
-    let subject = match &payload["sub"] {
-        Value::String(text) => serde_json::from_str(text).map_err(|_| invalid())?,
-        value => value.clone(),
+    let fraction_cents = match fraction.len() {
+        0 => 0,
+        1 => fraction.parse::<i64>().unwrap_or_default() * 10,
+        _ => fraction.parse::<i64>().unwrap_or_default(),
     };
-    match &subject["id"] {
-        Value::String(id) if !id.trim().is_empty() => Ok(id.clone()),
-        Value::Number(id) => Ok(id.to_string()),
-        _ => Err(invalid()),
-    }
+    whole
+        .parse::<i64>()
+        .ok()
+        .and_then(|rubles| rubles.checked_mul(100))
+        .and_then(|cents| cents.checked_add(fraction_cents))
+        .ok_or(Error::Invalid("Переполнение суммы в копейках"))
 }

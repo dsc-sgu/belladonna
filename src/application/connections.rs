@@ -1,8 +1,12 @@
 use super::Application;
-use crate::drivers::anytype::AnytypeClient;
+#[cfg(feature = "anytype")]
+use crate::integrations::anytype::AnytypeClient;
 use crate::{Error, Result};
-use serde::{Deserialize, Serialize};
+#[cfg(feature = "anytype")]
+use serde::Deserialize;
+use serde::Serialize;
 use serde_json::Value;
+#[cfg(feature = "anytype")]
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -16,12 +20,14 @@ pub trait SecretStore: Send + Sync {
     async fn remove(&self, reference: &str) -> Result<()>;
 }
 
+#[cfg(feature = "anytype")]
 #[derive(Clone, Copy)]
 pub enum AnytypeCredential<'a> {
     Input(&'a str),
     Saved(&'a str),
 }
 
+#[cfg(feature = "anytype")]
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AnytypeDraft {
     pub id: Option<String>,
@@ -34,6 +40,7 @@ pub struct AnytypeDraft {
     pub mappings: Vec<AnytypeMapping>,
 }
 
+#[cfg(feature = "anytype")]
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AnytypeMapping {
     pub local_type: String,
@@ -41,6 +48,7 @@ pub struct AnytypeMapping {
     pub fields: Vec<AnytypeFieldMapping>,
 }
 
+#[cfg(feature = "anytype")]
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AnytypeFieldMapping {
     pub local_field: String,
@@ -50,6 +58,7 @@ pub struct AnytypeFieldMapping {
     pub conversion: Option<String>,
 }
 
+#[cfg(feature = "anytype")]
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldDirection {
@@ -58,6 +67,7 @@ pub enum FieldDirection {
     Both,
 }
 
+#[cfg(feature = "anytype")]
 impl FieldDirection {
     pub(crate) fn imports(self) -> bool {
         matches!(self, Self::Import | Self::Both)
@@ -72,27 +82,8 @@ impl FieldDirection {
     }
 }
 
-#[derive(Deserialize, Serialize)]
-pub struct AnytypeSpace {
-    pub id: String,
-    pub name: String,
-    pub icon: Option<Value>,
-}
-
-#[derive(Deserialize, Serialize)]
-pub struct AnytypeType {
-    pub key: String,
-    pub name: String,
-    pub icon: Option<Value>,
-}
-
-#[derive(Deserialize, Serialize)]
-pub struct AnytypeField {
-    #[serde(rename(deserialize = "property"))]
-    pub key: String,
-    pub name: String,
-    pub format: String,
-}
+#[cfg(feature = "anytype")]
+pub use ::anytype::{Field as AnytypeField, Space as AnytypeSpace, Type as AnytypeType};
 
 #[derive(Serialize)]
 pub struct SavedConnection {
@@ -136,6 +127,7 @@ impl Application {
                 can_read: true,
                 can_write: false,
             },
+            #[cfg(feature = "anytype")]
             ProviderDescription {
                 key: "anytype",
                 name: "Anytype",
@@ -222,18 +214,24 @@ impl Application {
     ///
     /// # Errors
     /// Returns an error if credentials, storage or the provider cannot be accessed.
+    #[cfg(feature = "anytype")]
     pub async fn inspect_anytype(
         &self,
         base: &str,
         credential: AnytypeCredential<'_>,
     ) -> Result<Vec<AnytypeSpace>> {
-        self.anytype_client(base, credential).await?.spaces().await
+        self.anytype_client(base, credential)
+            .await?
+            .spaces()
+            .await
+            .map_err(Into::into)
     }
 
     /// Reads type metadata for the chosen space.
     ///
     /// # Errors
     /// Returns an error if credentials, storage or the provider cannot be accessed.
+    #[cfg(feature = "anytype")]
     pub async fn list_anytype_types(
         &self,
         base: &str,
@@ -244,12 +242,14 @@ impl Application {
             .await?
             .types(space)
             .await
+            .map_err(Into::into)
     }
 
     /// Reads the fields of the chosen type.
     ///
     /// # Errors
     /// Returns an error if credentials, storage or the provider cannot be accessed.
+    #[cfg(feature = "anytype")]
     pub async fn list_anytype_fields(
         &self,
         base: &str,
@@ -261,12 +261,14 @@ impl Application {
             .await?
             .fields(space, key)
             .await
+            .map_err(Into::into)
     }
 
     /// Validates and stores an Anytype connection, including partial or empty mappings.
     ///
     /// # Errors
     /// Returns an error for invalid settings, an expired draft, a provider failure or a storage error.
+    #[cfg(feature = "anytype")]
     pub async fn save_anytype(
         &self,
         draft: &AnytypeDraft,
@@ -316,6 +318,7 @@ impl Application {
         saved
     }
 
+    #[cfg(feature = "anytype")]
     async fn anytype_client(
         &self,
         base: &str,
@@ -332,14 +335,16 @@ impl Application {
                 self.secrets.get(&reference).await?
             }
         };
-        AnytypeClient::new(base, token)
+        AnytypeClient::new(base, token).map_err(Into::into)
     }
 }
 
+#[cfg(feature = "anytype")]
 pub(crate) fn is_ledger_anytype_type(kind: &str) -> bool {
     matches!(kind, "ledger_account" | "ledger_transaction" | "posting")
 }
 
+#[cfg(feature = "anytype")]
 fn validate_draft(draft: &AnytypeDraft) -> Result<()> {
     if draft.name.trim().is_empty()
         || draft.space_id.trim().is_empty()

@@ -9,6 +9,8 @@ edition = "2024"
 rust-version = "1.88"
 
 [features]
+default = []
+anytype = ["dep:anytype"]
 desktop = ["dep:qtbridge"]
 
 [[bin]]
@@ -17,8 +19,9 @@ path = "src/bin/belladonna-gui.rs"
 required-features = ["desktop"]
 
 [dependencies]
+anytype = { path = "crates/anytype", optional = true }
 async-trait = "0.1"
-base64 = "0.22"
+fns = { path = "crates/fns" }
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 csv = "1.4"
@@ -40,7 +43,6 @@ reqwest = { version = "0.12", default-features = false, features = [
 ] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
-serde_path_to_error = "0.1"
 sha2 = "0.10"
 sqlx = { version = "=0.8.6", default-features = false, features = [
   "runtime-tokio",
@@ -69,6 +71,7 @@ uuid = { version = "1", features = ["v4"] }
 url = "2"
 
 [dev-dependencies]
+base64 = "0.22"
 axum = "0.8"
 rstest = "0.26"
 

@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1200" viewBox="0 0 1440 1200" role="img" aria-labelledby="title desc" lang="ru">
+  <title id="title">Белладонна: банковский импорт и библиотеки выписок</title>
+  <desc id="desc">Application читает OFX, затем необязательный CSV. Движения и платежи сохраняются в SQLite, бонусы хранятся отдельно. Приложение использует парсер XML Т-Банка, но не вызывает Builder Т-Банка или Ozon. Эти библиотеки возвращают разные типы операций.</desc>
+  <defs>
+    <style>
+      text { font: 19px Inter, Arial, sans-serif; fill: #222f48 }
+      .title { font-size: 40px; font-weight: 700 }
+      .label { font-weight: 700; font-size: 15px; letter-spacing: 1.6px; fill: #416078 }
+      .h { font-weight: 700; font-size: 25px }
+      .small { font-size: 17px; fill: #485c73 }
+      .code { font-family: 'Andale Mono', monospace; font-size: 17px; fill: #405b74 }
+      .call { fill: none; stroke: #49657d; stroke-width: 2.5; marker-end: url(#tip) }
+      .box { fill: white; stroke: #cddae5; stroke-width: 1.5 }
+      .white { fill: #fff }
+      .light { fill: #d4e6f3 }
+      .rule { stroke: #d8e2eb; stroke-width: 1.5 }
+      .step { font-size: 16px; font-weight: 700; fill: #b8ecde; letter-spacing: 1px }
+      .module { font-family: 'Andale Mono', monospace; font-size: 20px; fill: #153458 }
+      .lib { fill: #fff; stroke: #c7bcea; stroke-width: 1.5 }
+      .violet { fill: #6343a5 }
+    </style>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#49657d"/></marker>
+  </defs>
+  <rect width="1440" height="1200" fill="#f4f7fb"/>
+  <text class="label" x="48" y="42">БЕЛЛАДОННА   /   02   БАНКОВСКИЕ ВЫПИСКИ</text>
+  <text class="code" x="1392" y="42" text-anchor="end">src/integrations/bank</text>
+  <text class="title" x="48" y="100">Как выписка попадает в базу</text>
+  <path d="M1060 89h48" class="call"/><text x="1123" y="95" class="small">направление данных</text>
+
+  <!-- Два последовательных этапа чтения одного подключения. -->
+  <rect x="48" y="140" width="1344" height="94" rx="16" fill="#162f51"/>
+  <text class="h white" x="76" y="196">Application::read_ofx</text>
+  <text class="light" x="424" y="196">Сначала импортирует OFX. Если настроен CSV, читает его после записи OFX.</text>
+  <path d="M940 258V679" stroke="#c6d2df" stroke-width="2" stroke-dasharray="5 6"/>
+  <text class="label" x="48" y="279">01   ОСНОВНАЯ ВЫПИСКА   /   integrations::bank::ofx</text>
+  <text class="label" x="968" y="279">02   ДОПОЛНЕНИЕ   /   CSV</text>
+  <g transform="translate(48 303)">
+    <rect width="420" height="130" rx="14" fill="#e6f0ff" stroke="#a6bfe8" stroke-width="1.5"/>
+    <text class="h" x="22" y="40">OFX 2.x · XML</text>
+    <text class="module" x="22" y="76">tbank::ofx::parse_text</text>
+    <text class="small" x="22" y="106">Парсер из крейта tbank</text>
+  </g>
+  <g transform="translate(492 303)">
+    <rect width="420" height="130" rx="14" class="box"/>
+    <text class="h" x="22" y="40">OFX 1.x · SGML</text>
+    <text class="module" x="22" y="76">bank::ofx::parse_sgml</text>
+    <text class="small" x="22" y="106">Встроенный парсер приложения</text>
+  </g>
+  <g transform="translate(968 303)">
+    <rect width="424" height="130" rx="14" class="box"/>
+    <text class="h" x="22" y="40">CSV · если указан</text>
+    <text class="module" x="22" y="76">bank::csv::parse</text>
+    <text class="small" x="22" y="106">Не вызывает tbank::csv</text>
+  </g>
+  <path class="call" d="M258 433v50"/><path class="call" d="M702 433v50"/><path class="call" d="M1180 433v50"/>
+  <g transform="translate(48 487)">
+    <rect width="864" height="182" rx="14" fill="#126659"/>
+    <text class="h white" x="24" y="43">SqliteStore::save_ofx</text>
+    <text class="step" x="840" y="41" text-anchor="end">ТРАНЗАКЦИЯ 1</text>
+    <text class="white" x="24" y="83">Счёт + FITID определяют уникальное движение в bank_entries.</text>
+    <text class="white" x="24" y="119">Денежные движения связываются с платежами в payments.</text>
+    <text class="white" x="24" y="155">Бонусы без движения денег → bank_statement_bonuses, без платежа.</text>
+  </g>
+  <path class="call" d="M912 578h52"/>
+  <g transform="translate(968 487)">
+    <rect width="424" height="182" rx="14" fill="#e0f3ed" stroke="#92c9b9" stroke-width="1.5"/>
+    <text class="module" x="22" y="42">SqliteStore::save_bank_csv</text>
+    <text x="22" y="80">Отдельная транзакция.</text>
+    <text x="22" y="113">Только однозначные совпадения:</text>
+    <text x="22" y="146">MCC и категория для bank_entries.</text>
+  </g>
+  <text x="48" y="717" class="small">Проводки в книге создаются отдельно. Ошибка при чтении CSV не отменяет уже сохранённые операции OFX.</text>
+
+  <!-- Это не продолжение потока импорта: из src/ нет вызова Builder. -->
+  <rect x="48" y="758" width="1344" height="402" rx="19" fill="#ede9f9" stroke="#cec3ed" stroke-width="1.5"/>
+  <text class="label violet" x="76" y="799">БИБЛИОТЕЧНЫЕ API   /   НЕ ПОДКЛЮЧЕНЫ К ИМПОРТУ</text>
+  <text class="h" x="76" y="844">Оба Builder работают отдельно от приложения</text>
+  <text class="small" x="76" y="877">Оба банка читают PDF через statement-pdf. У типов BankOperation одинаковое имя, но разные определения.</text>
+  <g transform="translate(76 906)">
+    <rect width="282" height="90" rx="12" class="lib"/>
+    <text class="module" x="20" y="36">Т-Банк</text>
+    <text class="small" x="20" y="66">OFX · опционально CSV, PDF</text>
+    <path class="call" d="M282 45h56"/>
+    <rect x="342" width="300" height="90" rx="12" class="lib"/>
+    <text class="module violet" x="492" y="52" text-anchor="middle">tbank::Builder</text>
+    <path class="call" d="M642 45h56"/>
+    <rect x="702" width="586" height="90" rx="12" class="lib"/>
+    <text class="module" x="724" y="36">Vec&lt;tbank::BankOperation&gt;</text>
+    <text class="small" x="724" y="66">Тип определён в crates/tbank.</text>
+  </g>
+  <g transform="translate(76 1018)">
+    <rect width="282" height="90" rx="12" class="lib"/>
+    <text class="module" x="20" y="36">Ozon Банк</text>
+    <text class="small" x="20" y="66">Обе формы PDF</text>
+    <path class="call" d="M282 45h56"/>
+    <rect x="342" width="300" height="90" rx="12" class="lib"/>
+    <text class="module violet" x="492" y="52" text-anchor="middle">ozon::Builder</text>
+    <path class="call" d="M642 45h56"/>
+    <rect x="702" width="586" height="90" rx="12" class="lib"/>
+    <text class="module" x="724" y="36">Vec&lt;bank_statement::BankOperation&gt;</text>
+    <text class="small" x="724" y="66">Крейт ozon экспортирует его как ozon::BankOperation.</text>
+  </g>
+</svg>

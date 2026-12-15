@@ -1,28 +1,32 @@
-use super::{AnytypeClient, decode};
+use super::{Client, decode};
 use crate::{Error, Result};
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Map, Value, json, value::RawValue};
 
 #[derive(Deserialize)]
-pub(crate) struct ObjectPage {
-    pub(crate) data: Vec<Box<RawValue>>,
-    pub(crate) has_more: bool,
+pub struct ObjectPage {
+    pub data: Vec<Box<RawValue>>,
+    pub has_more: bool,
 }
 
 #[derive(Deserialize)]
-pub(crate) struct RemoteObject {
-    pub(crate) id: String,
+pub struct RemoteObject {
+    pub id: String,
     #[serde(rename = "type")]
-    pub(crate) kind: String,
-    pub(crate) name: Option<String>,
+    pub kind: String,
+    pub name: Option<String>,
     #[serde(default)]
-    pub(crate) properties: Map<String, Value>,
-    pub(crate) space_id: Option<String>,
+    pub properties: Map<String, Value>,
+    pub space_id: Option<String>,
 }
 
-impl AnytypeClient {
-    pub(crate) async fn search_page(
+impl Client {
+    /// Ищет объекты одного типа, сохраняя исходные записи без потерь.
+    ///
+    /// # Errors
+    /// Сбой запроса или некорректная страница результатов.
+    pub async fn search_page(
         &self,
         space: &str,
         kind: &str,
@@ -45,10 +49,23 @@ impl AnytypeClient {
         }
         Ok(page)
     }
-}
 
-impl AnytypeClient {
-    pub(crate) async fn explicitly_deleted(&self, space: &str, external_id: &str) -> Result<bool> {
+    /// Читает объект целиком по его идентификатору.
+    ///
+    /// # Errors
+    /// Ошибка HTTP или разбора JSON.
+    pub async fn object(&self, space: &str, id: &str) -> Result<Value> {
+        let response = self
+            .request(Method::GET, &["spaces", space, "objects", id], &[], None)
+            .await?;
+        decode(response).await
+    }
+
+    /// Проверяет явный признак архивации или удаления. Одного HTTP 404 недостаточно.
+    ///
+    /// # Errors
+    /// Ошибка HTTP или разбора JSON.
+    pub async fn explicitly_deleted(&self, space: &str, external_id: &str) -> Result<bool> {
         let response = self
             .request(
                 Method::GET,

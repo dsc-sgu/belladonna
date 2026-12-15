@@ -4,7 +4,7 @@ use super::{
     new_id, timestamp, upsert_source,
 };
 use crate::application::{BankEntryView, BankPostingSource, PostingDraft, PostingSide};
-use crate::drivers::ofx::{Entry, Statement};
+use crate::integrations::bank::ofx::{Entry, Statement};
 use crate::{Error, Result};
 use serde_json::{json, value::to_raw_value};
 use sha2::{Digest, Sha256};

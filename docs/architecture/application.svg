@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1050" viewBox="0 0 1440 1050" role="img" aria-labelledby="title desc" lang="ru">
+  <title id="title">Белладонна: как устроено приложение</title>
+  <desc id="desc">CLI и Qt вызывают Application в одной и той же библиотеке Rust. Application использует интеграции, платформенные адаптеры, предметные правила и SqliteStore. Часть SQL-запросов выполняется прямо из Application. Данные хранятся локально в SQLite.</desc>
+  <defs>
+    <style>
+      text { font: 19px Inter, Arial, sans-serif; fill: #222f48 }
+      .title { font-size: 40px; font-weight: 700 }
+      .label { font-weight: 700; font-size: 15px; letter-spacing: 1.6px; fill: #416078 }
+      .h { font-weight: 700; font-size: 25px }
+      .small { font-size: 17px; fill: #485c73 }
+      .code { font-family: 'Andale Mono', monospace; font-size: 17px; fill: #405b74 }
+      .call { fill: none; stroke: #49657d; stroke-width: 2.5; marker-end: url(#tip) }
+      .box { fill: white; stroke: #cddae5; stroke-width: 1.5 }
+      .white { fill: #fff }
+      .light { fill: #d4e6f3 }
+      .rule { stroke: #d8e2eb; stroke-width: 1.5 }
+    </style>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#49657d"/></marker>
+  </defs>
+  <rect width="1440" height="1050" fill="#f4f7fb"/>
+  <text class="label" x="48" y="42">БЕЛЛАДОННА   /   01   ОБЩАЯ СХЕМА</text>
+  <text class="code" x="1392" y="42" text-anchor="end">Anytype · опционально</text>
+  <text class="title" x="48" y="100">Два интерфейса, одно ядро на Rust</text>
+  <path d="M1100 89h48" class="call"/><text x="1162" y="95" class="small">кто кого вызывает</text>
+
+  <!-- Две точки входа, не клиент и сервер. -->
+  <g transform="translate(48 138)">
+    <rect width="656" height="112" rx="16" class="box"/>
+    <rect x="24" y="25" width="62" height="62" rx="14" fill="#e7f0ff"/>
+    <path d="M39 43l12 12-12 12m16 0h16" fill="none" stroke="#245eb7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="108" y="46" class="h">Консоль · belladonna</text>
+    <text x="108" y="79" class="small">clap · команды, импорт, отчёты и напоминания</text>
+  </g>
+  <g transform="translate(736 138)">
+    <rect width="656" height="112" rx="16" class="box"/>
+    <rect x="24" y="25" width="62" height="62" rx="14" fill="#e7f0ff"/>
+    <g fill="none" stroke="#245eb7" stroke-width="3"><rect x="37" y="41" width="36" height="29" rx="4"/><path d="M37 50h36m-25 0v20"/></g>
+    <text x="108" y="46" class="h">Окно · belladonna-gui</text>
+    <text x="108" y="79" class="small">Qt Quick / QML → Qt Bridge → контроллеры Rust</text>
+  </g>
+  <path class="call" d="M376 250v50"/><path class="call" d="M1064 250v50"/>
+
+  <g transform="translate(48 304)">
+    <rect width="1344" height="216" rx="18" fill="#162f51"/>
+    <text x="30" y="50" class="h white" style="font-size:32px">Application</text>
+    <text x="1314" y="47" text-anchor="end" class="code light">belladonna::application · Tokio</text>
+    <path d="M30 75H1314M458 95V190M902 95V190" stroke="#42607c" stroke-width="1.5"/>
+    <text x="30" y="118" class="white" style="font-weight:700">Синхронизация</text>
+    <text x="30" y="151" class="light">Подключения, чтение источников,</text>
+    <text x="30" y="179" class="light">затем отправка данных и статусы</text>
+    <text x="488" y="118" class="white" style="font-weight:700">Покупки и расчёты</text>
+    <text x="488" y="151" class="light">Чеки, расходы, обязательства,</text>
+    <text x="488" y="179" class="light">платежи, авансы и возвраты</text>
+    <text x="932" y="118" class="white" style="font-weight:700">Книга учёта</text>
+    <text x="932" y="151" class="light">Счета, проводки, переводы,</text>
+    <text x="932" y="179" class="light">сверка выписок и отчёты</text>
+  </g>
+  <path class="call" d="M204 520v54"/><path class="call" d="M548 520v54"/>
+  <path class="call" d="M892 520v54"/><path class="call" d="M1236 520v54"/>
+
+  <g transform="translate(48 578)">
+    <rect class="box" width="312" height="256" rx="16"/>
+    <text x="22" y="42" class="h">Интеграции</text>
+    <text x="22" y="73" class="code">src/integrations</text>
+    <path d="M22 95h268" class="rule"/>
+    <text x="22" y="131">ФНС · чеки из fns</text>
+    <text x="22" y="164">Банк · OFX и CSV</text>
+    <text x="22" y="197">Anytype · по фиче anytype</text>
+    <text x="22" y="230">JSON · экспорт</text>
+  </g>
+  <g transform="translate(392 578)">
+    <rect class="box" width="312" height="256" rx="16"/>
+    <text x="22" y="42" class="h">Платформа</text>
+    <text x="22" y="73" class="code">src/platform</text>
+    <path d="M22 95h268" class="rule"/>
+    <text x="22" y="131">Вход в ФНС через</text>
+    <text x="22" y="164">Playwright и Firefox</text>
+    <text x="22" y="197">Доступ к секретам ОС</text>
+    <text x="22" y="230">Уведомления и окно</text>
+  </g>
+  <g transform="translate(736 578)">
+    <rect class="box" width="312" height="256" rx="16"/>
+    <text x="22" y="42" class="h">Правила учёта</text>
+    <text x="22" y="73" class="code">src/domain</text>
+    <path d="M22 95h268" class="rule"/>
+    <text x="22" y="131">Деньги и чеки</text>
+    <text x="22" y="164">Лимиты расчётов</text>
+    <text x="22" y="197">Дебет = кредит</text>
+    <text x="22" y="230">Правила cron</text>
+  </g>
+  <g transform="translate(1080 578)">
+    <rect width="312" height="256" rx="16" fill="#e0f3ed" stroke="#92c9b9" stroke-width="1.5"/>
+    <text x="22" y="42" class="h">SqliteStore</text>
+    <text x="22" y="73" class="code">src/storage/sqlite</text>
+    <path d="M22 95h268" stroke="#aad5c8" stroke-width="1.5"/>
+    <text x="22" y="131">SQLx и транзакции</text>
+    <text x="22" y="164">Устранение дублей</text>
+    <text x="22" y="197">Сверка и разнесение</text>
+    <text x="22" y="230">Регистрация платежей</text>
+  </g>
+  <path class="call" d="M1080 726h-29"/>
+  <path class="call" d="M1236 834v49"/>
+  <g transform="translate(48 887)">
+    <rect width="656" height="122" rx="16" fill="#e6edf7"/>
+    <text x="24" y="39" class="label">ГРАНИЦЫ МОДУЛЕЙ</text>
+    <text x="24" y="73">Application также выполняет SQL через пул SqliteStore.</text>
+    <text x="24" y="101">Часть правил учёта работает внутри транзакций SQLite.</text>
+  </g>
+  <g transform="translate(736 887)">
+    <rect width="656" height="122" rx="16" fill="#126659"/>
+    <g fill="none" stroke="#b0ebdb" stroke-width="3"><ellipse cx="54" cy="42" rx="23" ry="8"/><path d="M31 42v40a23 8 0 0 0 46 0V42M31 62a23 8 0 0 0 46 0"/></g>
+    <text x="102" y="39" class="h white">Локальная SQLite</text>
+    <text x="102" y="72" class="code white">belladonna.sqlite · WAL · sqlx::migrate!</text>
+    <text x="102" y="99" class="small white">Исходные записи, документы, книга и состояние обмена</text>
+  </g>
+</svg>

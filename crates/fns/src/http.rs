@@ -1,8 +1,7 @@
-use crate::application::{FnsAuxiliary, FnsPage, FnsReader, FnsRecord, FnsSession};
-use crate::{Error, FnsDetailDiagnostic, Result};
+use crate::{Auxiliary, Diagnostic, Error, Page, Record, Result, Session};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::NaiveDate;
-use reqwest::{Client, Response, StatusCode, header};
+use reqwest::{Client as HttpClient, Response, StatusCode, header};
 use serde::Deserialize;
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
@@ -16,12 +15,12 @@ const DETAIL_ENDPOINT: &str = "/api/v1/receipt/fiscal_data";
 const REFRESH_ENDPOINT: &str = "/api/v1/auth/token";
 const DIAGNOSTIC_BODY_LIMIT: usize = 8_192;
 
-pub struct FnsHttpReader {
-    client: Client,
+pub struct Client {
+    client: HttpClient,
     origin: Url,
 }
 
-impl FnsHttpReader {
+impl Client {
     /// Configures the FNS endpoint used by an authenticated session.
     ///
     /// # Errors
@@ -36,7 +35,7 @@ impl FnsHttpReader {
         {
             return Err(Error::Invalid("Некорректный адрес API ФНС"));
         }
-        let client = Client::builder()
+        let client = HttpClient::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(30))
             .build()
@@ -46,7 +45,7 @@ impl FnsHttpReader {
 
     async fn request(
         &self,
-        session: &mut FnsSession,
+        session: &mut Session,
         path: &str,
         body: Option<&Value>,
     ) -> Result<Response> {
@@ -55,7 +54,7 @@ impl FnsHttpReader {
             return Ok(response);
         }
         let Some(refresh) = session.refresh_token() else {
-            return Err(Error::FnsSessionExpired);
+            return Err(Error::SessionExpired);
         };
         let request = json!({"refreshToken": refresh, "deviceInfo": session.device()});
         let updated = self
@@ -65,7 +64,7 @@ impl FnsHttpReader {
             updated.status(),
             StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
         ) {
-            return Err(Error::FnsSessionExpired);
+            return Err(Error::SessionExpired);
         }
         let updated: RefreshedToken = require_success(updated, session, Some(&Value::Null))
             .await?
@@ -78,14 +77,14 @@ impl FnsHttpReader {
         session.replace_token(updated.token, updated.refresh_token);
         let response = self.send(session, path, body, true).await?;
         if response.status() == StatusCode::UNAUTHORIZED {
-            return Err(Error::FnsSessionExpired);
+            return Err(Error::SessionExpired);
         }
         Ok(response)
     }
 
     async fn send(
         &self,
-        session: &mut FnsSession,
+        session: &mut Session,
         path: &str,
         body: Option<&Value>,
         authenticated: bool,
@@ -121,8 +120,8 @@ impl FnsHttpReader {
     }
     async fn archive_auxiliary(
         &self,
-        session: &mut FnsSession,
-        records: &mut Vec<FnsRecord>,
+        session: &mut Session,
+        records: &mut Vec<Record>,
     ) -> Result<()> {
         for (key, path) in [
             ("profile", "/api/v1/user/profile"),
@@ -137,11 +136,14 @@ impl FnsHttpReader {
                     .await
                     .map_err(http_error)?;
             let images = if key == "partners" {
-                Some(super::decode::<Partners>(&raw, "список партнёров")?)
+                Some(crate::archive::decode::<Partners>(
+                    &raw,
+                    "список партнёров",
+                )?)
             } else {
                 None
             };
-            records.push(FnsRecord {
+            records.push(Record {
                 kind: "account",
                 key: key.to_owned(),
                 json: raw,
@@ -156,8 +158,8 @@ impl FnsHttpReader {
 
     async fn archive_partner_images(
         &self,
-        session: &mut FnsSession,
-        records: &mut Vec<FnsRecord>,
+        session: &mut Session,
+        records: &mut Vec<Record>,
         partners: Partners,
     ) -> Result<()> {
         for item in partners.partners {
@@ -200,8 +202,8 @@ impl FnsHttpReader {
 
     async fn archive_notifications(
         &self,
-        session: &mut FnsSession,
-        records: &mut Vec<FnsRecord>,
+        session: &mut Session,
+        records: &mut Vec<Record>,
     ) -> Result<()> {
         let mut offset = 0usize;
         loop {
@@ -255,7 +257,7 @@ struct ReceiptDate {
 }
 
 fn receipt_date(raw: &RawValue) -> Result<NaiveDate> {
-    let header: ReceiptDate = super::decode(raw, "дата заголовка чека")?;
+    let header: ReceiptDate = crate::archive::decode(raw, "дата заголовка чека")?;
     let date = header.created_date.split('T').next().unwrap_or_default();
     NaiveDate::parse_from_str(date, "%Y-%m-%d")
         .map_err(|_| Error::Invalid("Некорректная дата заголовка чека ФНС"))
@@ -288,14 +290,17 @@ struct RefreshedToken {
     refresh_token: Option<String>,
 }
 
-#[async_trait::async_trait]
-impl FnsReader for FnsHttpReader {
-    async fn list_page(
+impl Client {
+    /// Читает одну страницу чеков, начиная с указанного смещения.
+    ///
+    /// # Errors
+    /// Ошибка сессии, запроса или данных страницы.
+    pub async fn list_page(
         &self,
-        session: &mut FnsSession,
+        session: &mut Session,
         offset: usize,
         date_from: Option<NaiveDate>,
-    ) -> Result<FnsPage> {
+    ) -> Result<Page> {
         let body = json!({
             "limit": LIMIT, "offset": offset, "dateFrom": date_from, "dateTo": null,
             "orderBy": "CREATED_DATE:DESC", "inn": null, "kktOwner": "",
@@ -328,16 +333,20 @@ impl FnsReader for FnsHttpReader {
         }
         metadata.push(metadata_record("receiptPageMetadata", offset.to_string(),
             &json!({"metadata": page.metadata, "keys": keys, "brandIds": brand_ids, "hasMore": page.has_more}))?);
-        Ok(FnsPage {
+        Ok(Page {
             receipts,
             has_more,
             metadata,
         })
     }
 
-    async fn get_detail(
+    /// Запрашивает доступные фискальные данные чека.
+    ///
+    /// # Errors
+    /// Ошибка сессии, запроса или формата детализации.
+    pub async fn get_detail(
         &self,
-        session: &mut FnsSession,
+        session: &mut Session,
         receipt_key: &str,
     ) -> Result<Option<Box<RawValue>>> {
         let body = json!({"key": receipt_key});
@@ -359,32 +368,29 @@ impl FnsReader for FnsHttpReader {
             .map_err(http_error)?;
         parse_detail(&bytes).map_err(|reason| {
             let reason = diagnostic_body(reason.as_bytes(), session);
-            eprintln!(
-                "ФНС: POST {DETAIL_ENDPOINT}, ключ чека {}, HTTP {status}: {reason}",
-                body["key"]
-            );
-            Error::FnsDetailDiagnostics(vec![FnsDetailDiagnostic {
+            Error::Detail(Box::new(Diagnostic {
                 method: "POST",
                 endpoint: DETAIL_ENDPOINT.to_owned(),
                 request: body,
                 status,
                 response: diagnostic_body(&bytes, session),
                 reason,
-            }])
+            }))
         })
     }
-    async fn read_auxiliary(
+    /// Собирает дополнительные записи до завершения, ошибки или отмены.
+    pub async fn read_auxiliary(
         &self,
-        session: &mut FnsSession,
+        session: &mut Session,
         cancel: &CancellationToken,
-    ) -> FnsAuxiliary {
+    ) -> Auxiliary {
         let mut records = Vec::new();
         let result = tokio::select! {
             biased;
             () = cancel.cancelled() => Err(Error::Cancelled),
             result = self.archive_auxiliary(session, &mut records) => result,
         };
-        FnsAuxiliary {
+        Auxiliary {
             records,
             error: result.err(),
         }
@@ -405,13 +411,13 @@ fn parse_detail(bytes: &[u8]) -> std::result::Result<Option<Box<RawValue>>, Stri
         return Err("Ответ не содержит массива позиций или фискальных реквизитов".into());
     }
     let mut deserializer = serde_json::Deserializer::from_str(raw.get());
-    serde_path_to_error::deserialize::<_, super::Detail>(&mut deserializer)
+    serde_path_to_error::deserialize::<_, crate::archive::Detail>(&mut deserializer)
         .map_err(|error| error.to_string())?;
     Ok(Some(raw))
 }
 
 fn collect_named_records(
-    records: &mut Vec<FnsRecord>,
+    records: &mut Vec<Record>,
     kind: &'static str,
     entries: Vec<Box<RawValue>>,
 ) -> Result<Vec<String>> {
@@ -424,7 +430,7 @@ fn collect_named_records(
                 Value::Number(id) => id.to_string(),
                 _ => return Err(Error::Invalid("ФНС вернула запись без ID")),
             };
-            records.push(FnsRecord {
+            records.push(Record {
                 kind,
                 key: key.clone(),
                 json,
@@ -438,8 +444,8 @@ fn metadata_record(
     kind: &'static str,
     key: String,
     data: &impl serde::Serialize,
-) -> Result<FnsRecord> {
-    Ok(FnsRecord {
+) -> Result<Record> {
+    Ok(Record {
         kind,
         key,
         json: serde_json::value::to_raw_value(data)?,
@@ -448,7 +454,7 @@ fn metadata_record(
 
 async fn require_success(
     mut response: Response,
-    session: &FnsSession,
+    session: &Session,
     body: Option<&Value>,
 ) -> Result<Response> {
     if response.status().is_success() {
@@ -475,7 +481,7 @@ async fn require_success(
             bytes.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
         }
     }
-    Err(Error::FnsHttpStatus(Box::new(FnsDetailDiagnostic {
+    Err(Error::HttpStatus(Box::new(Diagnostic {
         method: if body.is_some() { "POST" } else { "GET" },
         endpoint,
         request: body.cloned().unwrap_or(Value::Null),
@@ -489,7 +495,7 @@ async fn require_success(
     })))
 }
 
-fn diagnostic_body(bytes: &[u8], session: &FnsSession) -> String {
+fn diagnostic_body(bytes: &[u8], session: &Session) -> String {
     let mut body = String::from_utf8_lossy(bytes).into_owned();
     for token in [Some(session.token()), session.refresh_token()]
         .into_iter()
@@ -511,8 +517,5 @@ fn diagnostic_body(bytes: &[u8], session: &FnsSession) -> String {
 }
 
 fn http_error(error: reqwest::Error) -> Error {
-    Error::Http {
-        provider: "ФНС",
-        source: Box::new(error),
-    }
+    Error::Http(Box::new(error))
 }

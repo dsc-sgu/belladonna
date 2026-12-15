@@ -3,7 +3,7 @@ mod directory;
 use super::{SqliteStore, new_id, record_change, upsert_source};
 use crate::application::{AnytypeFieldMapping, AnytypeMapping};
 use crate::domain::MoneyCents;
-use crate::drivers::anytype::reader::RemoteObject;
+use crate::integrations::anytype::RemoteObject;
 use crate::{Error, Result};
 use serde_json::{Map, Value, value::RawValue};
 use sqlx::{Sqlite, Transaction};

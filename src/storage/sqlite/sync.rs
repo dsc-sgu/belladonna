@@ -12,8 +12,10 @@ impl SqliteStore {
         let selected: Vec<SelectedConnection> = sqlx::query_as(
             "SELECT id, provider_key, external_scope_id, read_enabled, write_enabled,
                     config_revision, settings_json, credential_ref
-             FROM connections WHERE selected = 1 AND removed_at IS NULL ORDER BY name, id",
+             FROM connections WHERE selected = 1 AND removed_at IS NULL
+               AND (? OR provider_key <> 'anytype') ORDER BY name, id",
         )
+        .bind(cfg!(feature = "anytype"))
         .fetch_all(&mut *tx)
         .await?;
         if selected.is_empty() {
@@ -106,6 +108,7 @@ impl SqliteStore {
         Ok(())
     }
 
+    #[cfg(feature = "anytype")]
     pub(crate) async fn read_succeeded(&self, run: &str, connection: &str) -> Result<bool> {
         Ok(sqlx::query_scalar(
             "SELECT read_status = 'succeeded' FROM sync_run_connections WHERE run_id = ? AND connection_id = ?"
@@ -170,8 +173,17 @@ impl SqliteStore {
 }
 
 async fn recover_run(tx: &mut Transaction<'_, Sqlite>) -> Result<()> {
-    sqlx::query("UPDATE delivery_operations SET state = 'unknown', updated_at = ? WHERE state = 'in_flight'")
-        .bind(timestamp()).execute(&mut **tx).await?;
+    sqlx::query(
+        "UPDATE delivery_operations SET state = 'unknown', updated_at = ?
+         WHERE state = 'in_flight' AND (? OR plan_id NOT IN (
+             SELECT p.id FROM delivery_plans p JOIN connections c ON c.id = p.connection_id
+             WHERE c.provider_key = 'anytype'
+         ))",
+    )
+    .bind(timestamp())
+    .bind(cfg!(feature = "anytype"))
+    .execute(&mut **tx)
+    .await?;
     sqlx::query(
         "UPDATE sync_run_connections SET
              read_status = CASE WHEN read_status IN ('running', 'pending') THEN 'interrupted' ELSE read_status END,

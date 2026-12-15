@@ -1,84 +1,14 @@
 use super::sync::SelectedConnection;
 use super::{Application, SavedConnection};
-use crate::drivers::fns::Archive;
+use crate::integrations::fns::Archive;
 use crate::{Error, Result};
 use chrono::{DateTime, Local, Months, NaiveDate, Utc};
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, value::RawValue};
+use serde_json::value::RawValue;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-/// A confirmed account and the credentials for one isolated reading session.
-#[derive(Serialize, Deserialize)]
-pub struct FnsSession {
-    account_id: String,
-    token: String,
-    refresh_token: Option<String>,
-    device: Value,
-    #[serde(skip)]
-    next_request: Option<Instant>,
-    #[serde(skip)]
-    refreshed: bool,
-}
-
-impl FnsSession {
-    #[must_use]
-    pub fn new(account_id: String, token: String) -> Self {
-        Self {
-            account_id,
-            token,
-            refresh_token: None,
-            device: Value::Null,
-            next_request: None,
-            refreshed: false,
-        }
-    }
-
-    #[must_use]
-    pub fn account_id(&self) -> &str {
-        &self.account_id
-    }
-
-    #[must_use]
-    pub fn token(&self) -> &str {
-        &self.token
-    }
-    /// Attaches refresh credentials and the device information issued at sign-in.
-    #[must_use]
-    pub fn with_device(mut self, refresh: Option<String>, device: Value) -> Self {
-        self.refresh_token = refresh;
-        self.device = device;
-        self
-    }
-
-    pub(crate) fn replace_token(&mut self, token: String, refresh: Option<String>) {
-        self.token = token;
-        self.refreshed = true;
-        if let Some(refresh) = refresh {
-            self.refresh_token = Some(refresh);
-        }
-    }
-
-    pub(crate) async fn pace(&mut self, interval: Duration) {
-        if let Some(next) = self.next_request {
-            tokio::time::sleep_until(next).await;
-        }
-        self.next_request = Some(Instant::now() + interval);
-    }
-
-    #[must_use]
-    pub fn refresh_token(&self) -> Option<&str> {
-        self.refresh_token.as_deref()
-    }
-
-    #[must_use]
-    pub fn device(&self) -> &Value {
-        &self.device
-    }
-}
+pub use ::fns::{Page as FnsPage, Record as FnsRecord, Session as FnsSession};
 
 #[async_trait::async_trait]
 pub trait FnsAuthenticator: Send + Sync {
@@ -112,29 +42,6 @@ pub trait FnsReader: Send + Sync {
     ) -> FnsAuxiliary {
         FnsAuxiliary::default()
     }
-}
-
-pub struct FnsPage {
-    pub receipts: Vec<Box<RawValue>>,
-    pub has_more: bool,
-    pub metadata: Vec<FnsRecord>,
-}
-
-impl FnsPage {
-    #[must_use]
-    pub fn empty() -> Self {
-        Self {
-            receipts: Vec::new(),
-            has_more: false,
-            metadata: Vec::new(),
-        }
-    }
-}
-
-pub struct FnsRecord {
-    pub kind: &'static str,
-    pub key: String,
-    pub json: Box<RawValue>,
 }
 
 #[derive(Default)]
@@ -197,7 +104,7 @@ impl Application {
         let phone = normalize_phone(phone)?;
         let token = token.trim();
         let token = token.strip_prefix("Bearer ").unwrap_or(token).trim();
-        let account = crate::drivers::fns::account_id(token)
+        let account = crate::integrations::fns::account_id(token)
             .map_err(|_| Error::Invalid("Некорректный токен доступа ФНС"))?;
         let _lock = self.acquire_sync_lock().await?;
         let session = FnsSession::new(account, token.to_owned());
@@ -299,7 +206,7 @@ impl Application {
                 .read_fns_pages(fns, &mut session, resolved_id, cancel, applied)
                 .await;
             if !matches!(result, Err(Error::FnsSessionExpired)) {
-                if session.refreshed {
+                if session.refreshed() {
                     self.save_fns_session(resolved_id, phone, &session).await?;
                 }
                 return result;
@@ -328,7 +235,7 @@ impl Application {
             .await;
         if matches!(result, Err(Error::FnsSessionExpired)) {
             self.forget_fns_session(resolved_id, phone).await?;
-        } else if session.refreshed {
+        } else if session.refreshed() {
             self.save_fns_session(resolved_id, phone, &session).await?;
         }
         result

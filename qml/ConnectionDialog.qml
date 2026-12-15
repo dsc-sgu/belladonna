@@ -217,8 +217,8 @@ ModalDialog {
                     visible: wizard.step === 0
                     textRole: "name"
                     valueRole: "key"
-                    model: [{key:"fns",name:qsTr("Мои чеки онлайн")}, {key:"anytype",name:"Anytype"},
-                        {key:"json",name:"JSON"}, {key:"ofx",name:qsTr("Банковская выписка OFX")}]
+                    objectName: "connectionProvider"
+                    model: wizard.desktop.snapshot?.providers || []
                     currentIndex: model.findIndex(row => row.key === wizard.provider)
                     onActivated: {
                         token.clear()

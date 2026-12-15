@@ -1,0 +1,20 @@
+[package]
+name = "fns"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Клиент и разбор архива сервиса ФНС «Мои чеки онлайн»"
+license-file = "../../LICENSE"
+
+[dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
+serde_path_to_error = "0.1"
+thiserror = "2"
+time = { version = "0.3", features = ["parsing", "macros"] }
+tokio = { version = "1", features = ["macros", "time"] }
+tokio-util = "0.7"
+url = "2"

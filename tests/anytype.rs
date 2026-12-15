@@ -1,3 +1,5 @@
+#![cfg(feature = "anytype")]
+
 use axum::{
     Json, Router,
     http::{HeaderMap, StatusCode},

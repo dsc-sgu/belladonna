@@ -1,5 +1,5 @@
 use crate::application::{FnsAuthenticator, FnsSession};
-use crate::drivers::fns::account_id;
+use crate::integrations::fns::account_id;
 use crate::{Error, Result};
 use playwright_rs::{
     Browser, BrowserContextOptions, LaunchOptions, Playwright, locator,

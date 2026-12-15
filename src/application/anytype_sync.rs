@@ -1,6 +1,6 @@
 use super::sync::SelectedConnection;
 use super::{AnytypeMapping, Application};
-use crate::drivers::anytype::{AnytypeClient, writer::AnytypeWriter};
+use crate::integrations::anytype::{AnytypeClient, writer::AnytypeWriter};
 use crate::{Error, Result};
 use serde::Deserialize;
 
@@ -82,7 +82,7 @@ impl Application {
                     .data
                     .iter()
                     .map(|raw| {
-                        let object: crate::drivers::anytype::reader::RemoteObject =
+                        let object: crate::integrations::anytype::RemoteObject =
                             serde_json::from_str(raw.get())?;
                         if object.kind != rule.external_type
                             || object.id.is_empty()

@@ -1,9 +1,9 @@
-use super::{AnytypeClient, decode};
+use super::AnytypeClient;
 use crate::application::{
     AnytypeFieldMapping, AnytypeMapping, FieldDirection, Reconciliation, WriteAttempt,
     WriteContext, WriteDriver, connections::is_ledger_anytype_type,
 };
-use reqwest::Method;
+use ::anytype::WriteError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -78,10 +78,8 @@ impl AnytypeWriter {
                 .await
             {
                 Ok(fields) => fields,
-                Err(crate::Error::ProviderStatus {
-                    status: 404 | 410, ..
-                }) => continue,
-                Err(error) => return Err(error),
+                Err(::anytype::Error::Status(404 | 410)) => continue,
+                Err(error) => return Err(error.into()),
             };
             mapping.fields.retain(|rule| {
                 fields.iter().any(|field| {
@@ -272,11 +270,6 @@ fn acknowledgement(operation: &ObjectOperation, external_id: &str) -> Value {
     }})
 }
 
-#[derive(Deserialize)]
-struct Created {
-    id: String,
-}
-
 #[async_trait::async_trait]
 impl WriteDriver for AnytypeWriter {
     fn prepare(&self, current: &Value) -> Vec<Value> {
@@ -328,19 +321,7 @@ impl WriteDriver for AnytypeWriter {
                 Reconciliation::Unknown
             };
         }
-        let response = self
-            .client
-            .request(
-                Method::GET,
-                &["spaces", &self.space, "objects", id],
-                &[],
-                None,
-            )
-            .await;
-        let Ok(response) = response else {
-            return Reconciliation::Unknown;
-        };
-        let Ok(object) = decode::<Value>(response).await else {
+        let Ok(object) = self.client.object(&self.space, id).await else {
             return Reconciliation::Unknown;
         };
         if operation
@@ -356,130 +337,32 @@ impl WriteDriver for AnytypeWriter {
 
 impl AnytypeWriter {
     async fn send(&self, operation: &ObjectOperation) -> WriteAttempt {
-        if operation.archive {
-            return self.send_archive(operation).await;
-        }
-        let mut path = vec!["spaces", &self.space, "objects"];
-        let (method, body) = if let Some(external_id) = &operation.external_id {
-            path.push(external_id);
-            let set: Map<String, Value> = operation
-                .fields
-                .iter()
-                .filter(|(_, value)| !value.is_null())
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect();
-            let unset: Vec<&str> = operation
-                .fields
-                .iter()
-                .filter(|(_, value)| value.is_null())
-                .map(|(key, _)| key.as_str())
-                .collect();
-            (
-                Method::PATCH,
-                json!({"ops":[{"op":"set_properties", "set":set, "unset":unset}]}),
-            )
-        } else {
-            let mut fields = operation.fields.clone();
-            let name = fields.remove("name");
-            fields.retain(|_, value| !value.is_null());
-            let mut body = json!({"type":operation.external_type, "properties":fields});
-            if let Some(name) = name.filter(Value::is_string) {
-                body["name"] = name;
-            }
-            (Method::POST, body)
+        let result = match (operation.external_id.as_deref(), operation.archive) {
+            (None, true) => return WriteAttempt::Rejected,
+            (Some(id), true) => self
+                .client
+                .archive_object(&self.space, id)
+                .await
+                .map(|()| acknowledgement(operation, id)),
+            (Some(id), false) => self
+                .client
+                .update_object(&self.space, id, &operation.fields)
+                .await
+                .map(|()| acknowledgement(operation, id)),
+            (None, false) => self
+                .client
+                .create_object(&self.space, &operation.external_type, &operation.fields)
+                .await
+                .map(|id| acknowledgement(operation, &id)),
         };
-        let response = match self
-            .client
-            .request(method.clone(), &path, &[], Some(&body))
-            .await
-        {
-            Ok(response) => response,
-            Err(error) => {
-                let reason = match &error {
-                    crate::Error::Http { source, .. } => source.to_string(),
-                    _ => error.to_string(),
-                };
-                return WriteAttempt::UnknownWithDiagnostic(json!({
-                    "method": method.as_str(), "endpoint": format!("/v2/{}", path.join("/")),
-                    "request": body, "reason": reason,
-                }));
+        match result {
+            Ok(ack) => WriteAttempt::Confirmed(ack),
+            Err(WriteError::Rejected(Some(details))) => {
+                WriteAttempt::RejectedWithDiagnostic(details)
             }
-        };
-        let status = response.status();
-        if status.is_success()
-            && let Some(id) = &operation.external_id
-        {
-            return WriteAttempt::Confirmed(acknowledgement(operation, id));
-        }
-        let response = response.text().await;
-        if status.is_success()
-            && let Ok(text) = &response
-            && let Ok(created) = serde_json::from_str::<Created>(text)
-            && !created.id.is_empty()
-        {
-            return WriteAttempt::Confirmed(acknowledgement(operation, &created.id));
-        }
-        let reason = match &response {
-            Err(error) => error.to_string(),
-            Ok(_) if status.is_success() => "В ответе Anytype нет ID созданного объекта".to_owned(),
-            Ok(_) => status
-                .canonical_reason()
-                .unwrap_or("Ответ Anytype")
-                .to_owned(),
-        };
-        let response = response.ok().map(|text| {
-            const MAX_RESPONSE_CHARS: usize = 8192;
-            let mut chars = text.chars();
-            let mut excerpt: String = chars.by_ref().take(MAX_RESPONSE_CHARS).collect();
-            if chars.next().is_some() {
-                excerpt.push_str("\n[…]");
-            }
-            excerpt
-        });
-        let diagnostic = json!({
-            "method": method.as_str(), "endpoint": format!("/v2/{}", path.join("/")),
-            "status": status.as_u16(), "request": body, "response": response, "reason": reason,
-        });
-        if status.is_client_error() && !matches!(status.as_u16(), 408 | 429) {
-            WriteAttempt::RejectedWithDiagnostic(diagnostic)
-        } else {
-            WriteAttempt::UnknownWithDiagnostic(diagnostic)
-        }
-    }
-    async fn send_archive(&self, operation: &ObjectOperation) -> WriteAttempt {
-        let Some(id) = operation.external_id.as_deref() else {
-            return WriteAttempt::Rejected;
-        };
-        let response = self
-            .client
-            .request(
-                Method::DELETE,
-                &["spaces", &self.space, "objects", id],
-                &[],
-                None,
-            )
-            .await;
-        match response {
-            Ok(response) if response.status().is_success() => {
-                WriteAttempt::Confirmed(acknowledgement(operation, id))
-            }
-            Ok(response) if matches!(response.status().as_u16(), 409 | 410) => {
-                if matches!(
-                    self.client.explicitly_deleted(&self.space, id).await,
-                    Ok(true)
-                ) {
-                    WriteAttempt::Confirmed(acknowledgement(operation, id))
-                } else {
-                    WriteAttempt::Rejected
-                }
-            }
-            Ok(response)
-                if response.status().is_client_error()
-                    && !matches!(response.status().as_u16(), 408 | 429) =>
-            {
-                WriteAttempt::Rejected
-            }
-            _ => WriteAttempt::Unknown,
+            Err(WriteError::Unknown(Some(details))) => WriteAttempt::UnknownWithDiagnostic(details),
+            Err(WriteError::Rejected(None)) => WriteAttempt::Rejected,
+            Err(WriteError::Unknown(None)) => WriteAttempt::Unknown,
         }
     }
 }

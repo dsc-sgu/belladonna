@@ -1,7 +1,11 @@
 use super::{SqliteStore, new_id, timestamp};
-use crate::application::{AnytypeDraft, ConnectionSettings, SavedConnection};
+use crate::application::ConnectionSettings;
+#[cfg(feature = "anytype")]
+use crate::application::{AnytypeDraft, SavedConnection};
 use crate::{Error, Result};
+#[cfg(feature = "anytype")]
 use serde_json::json;
+#[cfg(feature = "anytype")]
 use sqlx::{Sqlite, Transaction};
 
 impl SqliteStore {
@@ -10,9 +14,9 @@ impl SqliteStore {
             "SELECT id AS connection_id, name, provider_key, config_revision,
                     read_enabled AS read, write_enabled AS write,
                     credential_ref IS NOT NULL AS has_secret, settings_json AS settings
-             FROM connections WHERE id = ? AND removed_at IS NULL",
+             FROM connections WHERE id = ? AND removed_at IS NULL AND (? OR provider_key <> 'anytype')",
         )
-        .bind(id)
+        .bind(id).bind(cfg!(feature = "anytype"))
         .fetch_optional(&self.pool)
         .await?
         .ok_or(Error::Invalid("Подключение не найдено"))
@@ -21,14 +25,15 @@ impl SqliteStore {
     pub(crate) async fn remove_connection(&self, id: &str) -> Result<()> {
         let changed = sqlx::query(
             "UPDATE connections SET removed_at = ?, selected = 0, config_revision = config_revision + 1
-             WHERE id = ? AND removed_at IS NULL"
-        ).bind(timestamp()).bind(id).execute(&self.pool).await?;
+             WHERE id = ? AND removed_at IS NULL AND (? OR provider_key <> 'anytype')"
+        ).bind(timestamp()).bind(id).bind(cfg!(feature = "anytype")).execute(&self.pool).await?;
         if changed.rows_affected() != 1 {
             return Err(Error::Invalid("Подключение не найдено"));
         }
         Ok(())
     }
 
+    #[cfg(feature = "anytype")]
     pub(crate) async fn anytype_credential(&self, id: &str) -> Result<(String, String)> {
         sqlx::query_as(
             "SELECT json_extract(settings_json, '$.base_url'), credential_ref
@@ -41,6 +46,7 @@ impl SqliteStore {
         .ok_or(Error::SecretUnavailable)
     }
 
+    #[cfg(feature = "anytype")]
     pub(crate) async fn save_anytype(
         &self,
         draft: &AnytypeDraft,
@@ -113,6 +119,7 @@ impl SqliteStore {
     }
 }
 
+#[cfg(feature = "anytype")]
 async fn store_mappings(
     tx: &mut Transaction<'_, Sqlite>,
     id: &str,
