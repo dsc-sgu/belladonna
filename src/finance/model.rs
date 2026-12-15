@@ -112,6 +112,15 @@ impl Operation {
         let kind = match row.kind {
             Some(BankKind::Card | BankKind::OzonOrder) if amount < 0 => OperationKind::Purchase,
             Some(BankKind::CardRefund) => OperationKind::Refund,
+            // В CSV зарплата может быть помечена пользователем как доход при
+            // банковской категории «Пополнения». Своим переводам это не меняет тип.
+            Some(BankKind::Transfer)
+                if amount > 0
+                    && row.user_category.as_deref() == Some("Зарплата")
+                    && row.analytics != Some(false) =>
+            {
+                OperationKind::Income
+            }
             Some(BankKind::Transfer | BankKind::OwnTransfer) => OperationKind::Transfer,
             Some(BankKind::Atm) if amount < 0 => OperationKind::Withdrawal,
             Some(BankKind::Atm) => OperationKind::Deposit,

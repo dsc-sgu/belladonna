@@ -218,3 +218,38 @@ fn identifiers_and_mcc_keep_leading_zeroes_across_formats() {
     ).unwrap();
     assert_eq!(ids, ("002".into(), "001".into(), "000123".into()));
 }
+
+#[test]
+fn explicit_salary_is_income_but_ordinary_top_ups_and_own_transfers_are_not() {
+    let (dir, store) = fixture();
+    let ofx = OFX.replace(
+        "Кэшбэк</NAME><MEMO>Бонусы",
+        "Выплата</NAME><MEMO>Пополнения",
+    );
+    fs::write(dir.path().join("raw/tbank/bank.ofx"), ofx).unwrap();
+    for (category, user, description, include, expected) in [
+        ("Пополнения", "Зарплата", "Зачисление", "Да", "income"),
+        ("Пополнения", "", "Зачисление", "Да", "transfer"),
+        ("Пополнения", "Зарплата", "Зачисление", "Нет", "transfer"),
+        (
+            "Переводы",
+            "Зарплата",
+            "Перевод между своими счетами",
+            "Да",
+            "transfer",
+        ),
+    ] {
+        fs::write(dir.path().join("raw/tbank/card.csv"), format!(
+            "Имя счёта;Статус;Дата операции;Сумма в валюте счёта;Валюта счёта;Категория по-умолчанию;Ваша категория;Описание;Учёт в аналитике\nОсновной;Ок;11.03.2026 12:13:14;10,00;RUB;{category};{user};{description};{include}\n"
+        )).unwrap();
+        store.rebuild().unwrap();
+        let actual: String = store
+            .connection()
+            .unwrap()
+            .query_row("SELECT kind FROM movements WHERE quantity > 0", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(actual, expected);
+    }
+}
