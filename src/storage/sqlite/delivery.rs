@@ -68,8 +68,10 @@ impl SqliteStore {
             }
             .to_owned(),
         };
-        let mut snapshot = serde_json::to_value(Self::snapshot(&mut tx).await?)?;
-        if connection.provider_key == "anytype" {
+        let snapshot = serde_json::to_value(Self::snapshot(&mut tx).await?)?;
+        #[cfg(feature = "anytype")]
+        let snapshot = if connection.provider_key == "anytype" {
+            let mut snapshot = snapshot;
             super::anytype::populate_plan_projection(
                 &mut tx,
                 &connection.id,
@@ -79,7 +81,10 @@ impl SqliteStore {
                 &mut snapshot,
             )
             .await?;
-        }
+            snapshot
+        } else {
+            snapshot
+        };
         let operations = writer.prepare(&snapshot);
         insert_plan(&mut tx, &connection.id, &plan, &operations).await?;
         tx.commit().await?;
@@ -119,23 +124,27 @@ impl SqliteStore {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let updated = sqlx::query(
             "UPDATE delivery_operations SET state = 'confirmed', ack_json = ?, updated_at = ?
-             WHERE operation_key = ? AND state IN ('in_flight', 'unknown')",
+             WHERE operation_key = ? AND state IN ('in_flight', 'unknown')
+               AND plan_id IN (SELECT id FROM delivery_plans WHERE connection_id = ?)",
         )
         .bind(ack.to_string())
         .bind(timestamp())
         .bind(key)
+        .bind(connection)
         .execute(&mut *tx)
         .await?;
         if updated.rows_affected() != 1 {
             tx.rollback().await?;
             return Err(Error::Invalid("Состояние операции отправки изменилось"));
         }
-        let anytype: bool =
-            sqlx::query_scalar("SELECT provider_key = 'anytype' FROM connections WHERE id = ?")
-                .bind(connection)
-                .fetch_one(&mut *tx)
-                .await?;
-        if anytype {
+        #[cfg(feature = "anytype")]
+        if sqlx::query_scalar::<_, bool>(
+            "SELECT provider_key = 'anytype' FROM connections WHERE id = ?",
+        )
+        .bind(connection)
+        .fetch_one(&mut *tx)
+        .await?
+        {
             Self::record_anytype_binding(&mut tx, connection, ack).await?;
         }
         tx.commit().await?;

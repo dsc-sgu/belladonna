@@ -1,5 +1,6 @@
 mod account_history;
 mod advances;
+#[cfg(feature = "anytype")]
 mod anytype;
 #[cfg(feature = "anytype")]
 mod anytype_import;

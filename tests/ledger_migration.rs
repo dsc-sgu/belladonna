@@ -170,6 +170,8 @@ async fn disabled_anytype_preserves_its_data_and_does_not_enter_a_sync_run() {
 
     let app = Application::open(directory.path(), false).await.unwrap();
     assert!(app.list_connections().await.unwrap().is_empty());
+    assert!(app.get_connection_settings("legacy-anytype").await.is_err());
+    assert!(app.remove_connection("legacy-anytype").await.is_err());
     app.set_selected_connections(&["legacy-anytype".into()])
         .await
         .unwrap();
