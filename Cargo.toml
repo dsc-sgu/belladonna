@@ -122,7 +122,10 @@ bank-statement = { path = "crates/bank-statement" }
 ozon = { path = "crates/ozon" }
 toml = "1"
 rust_decimal = { version = "1.43", default-features = false, features = ["serde"] }
-duckdb = { version = "=1.20001.0", features = ["parquet", "json"] }
+# Фичи json и parquet включают bundled. В готовой библиотеке оба модуля уже есть.
+duckdb = "=1.20001.0"
+# Прямая зависимость даёт build.rs путь DEP_DUCKDB_INCLUDE к релизу DuckDB.
+libduckdb-sys = "=1.20001.0"
 anytype = { path = "crates/anytype", optional = true }
 async-trait = { version = "0.1", optional = true }
 fns = { path = "crates/fns" }
@@ -186,6 +189,3 @@ cc = "1"
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0"
-
-[profile.dev.package.libduckdb-sys]
-debug = false

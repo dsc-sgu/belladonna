@@ -4,7 +4,10 @@
 
 ## Сборка
 
-Нужны [Rust 1.100 или новее и Cargo](https://rustup.rs/), компилятор C++ и системные инструменты сборки. DuckDB с поддержкой Parquet и JSON собирается из исходников при первой сборке. Отдельная СУБД не нужна.
+Нужны [Rust 1.100 или новее и Cargo](https://rustup.rs/) и системные инструменты сборки.
+При первой сборке `libduckdb-sys` загружает готовую динамическую библиотеку DuckDB с JSON и Parquet в `target/duckdb-download/`.
+Следующие сборки используют кеш. Сервер и компиляция исходников DuckDB не нужны.
+Если библиотека уже установлена, укажите её каталог через `DUCKDB_LIB_DIR`.
 
 | Что собрать | Команда |
 | --- | --- |
@@ -13,7 +16,12 @@
 | Библиотеку и GUI | `cargo build --locked --features desktop` |
 | Библиотеку и оба интерфейса | `cargo build --locked --features cli,desktop` |
 
-Для окна нужны Qt 6.10+, Qt Quick, Qt Quick Controls, приватные заголовки QtBridge, `qmake` и `rcc`.
+При запуске через `cargo run` путь к библиотеке задаёт Cargo.
+На macOS и Linux бинарники из `target/debug` и `target/release` также находят её в кеше при прямом запуске.
+При переносе программы положите рядом с ней `libduckdb.dylib` (macOS), `libduckdb.so` (Linux) или `duckdb.dll` (Windows).
+В Windows для прямого запуска можно также добавить каталог с DLL в `PATH`.
+
+Для окна нужны компилятор C++, Qt 6.10+, Qt Quick, Qt Quick Controls, приватные заголовки QtBridge, `qmake` и `rcc`.
 
 ## Первый запуск
 

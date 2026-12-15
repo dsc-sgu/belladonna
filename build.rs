@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn main() {
+    duckdb_rpath();
     if std::env::var_os("CARGO_FEATURE_LEGACY_SQLITE").is_some() {
         println!("cargo:rerun-if-changed=migrations");
     }
@@ -71,4 +72,27 @@ fn query_qt(variable: &str) -> PathBuf {
             .expect("Qt path must be UTF-8")
             .trim(),
     )
+}
+
+// Cargo задаёт путь загрузчика только для cargo run/test. При прямом запуске
+// ищем библиотеку рядом с программой или в общем для профилей кеше DuckDB.
+fn duckdb_rpath() {
+    let origin = match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => "@loader_path",
+        Ok("linux") => "$ORIGIN",
+        _ => return,
+    };
+    println!("cargo:rustc-link-arg-bins=-Wl,-rpath,{origin}");
+    let Some(dir) = std::env::var_os("DEP_DUCKDB_INCLUDE").map(PathBuf::from) else {
+        return;
+    };
+    if let Some(cache) = dir.ancestors().find(|p| p.ends_with("duckdb-download"))
+        && let Some(root) = cache.parent()
+        && let Ok(relative) = dir.strip_prefix(root)
+    {
+        println!(
+            "cargo:rustc-link-arg-bins=-Wl,-rpath,{origin}/../{}",
+            relative.display()
+        );
+    }
 }
