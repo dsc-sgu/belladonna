@@ -7,6 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+const SNAPSHOT_PREFIX: &str = "snapshot-v2-";
 const FILES: [&str; 4] = ["accounts", "assets", "operations", "prices"];
 
 #[derive(Serialize)]
@@ -44,6 +45,15 @@ fn filename(path: &Path) -> Result<&str> {
 }
 
 pub(super) fn open(dir: &Path) -> Result<Connection> {
+    if !dir
+        .file_name()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.starts_with(SNAPSHOT_PREFIX))
+    {
+        return Err(Error::Invalid(
+            "Устаревший формат Parquet. Повторите import из исходных файлов",
+        ));
+    }
     let db = database()?;
     for table in FILES {
         let path = dir.join(format!("{table}.parquet"));
@@ -106,7 +116,7 @@ fn write(dir: &Path, data: &Portfolio) -> Result<()> {
 
 pub(super) fn publish(data: &Path, portfolio: &Portfolio) -> Result<Report> {
     let dir = tempfile::Builder::new()
-        .prefix("snapshot-")
+        .prefix(SNAPSHOT_PREFIX)
         .tempdir_in(data)?;
     write(dir.path(), portfolio)?;
     let summary = report(&open(dir.path())?)?;

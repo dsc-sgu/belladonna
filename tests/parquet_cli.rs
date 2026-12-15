@@ -15,6 +15,7 @@ fn cli_reports_from_parquet_only() {
             .unwrap();
         assert!(result.status.success(), "{result:?}");
         let json: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(json["schema_version"], 2);
         json["data"].clone()
     };
     run("init");
@@ -25,6 +26,7 @@ fn cli_reports_from_parquet_only() {
     .unwrap();
     let imported = run("import");
     assert_eq!(imported["movements"], 2);
+    assert_eq!(imported["by_class"][0]["spent"], "250.5");
     fs::rename(root.join("raw"), root.join("archived")).unwrap();
     assert_eq!(run("report"), imported);
     assert!(!root.join("belladona.sqlite").exists());

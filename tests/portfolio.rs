@@ -1,4 +1,4 @@
-use belladonna::Store;
+use belladonna::finance::{Decimal, Store};
 use std::fs;
 
 const PORTFOLIO: &str = include_str!("fixtures/portfolio.json");
@@ -79,8 +79,8 @@ fn purchase_with_a_commission_counts_only_the_principal_and_matches_one_receipt(
     fs::write(dir.path().join("raw/fns/receipt.json"),r#"{"version":1,"receipts":{"r":{"createdDate":"2026-03-02T00:11:50","totalSum":"250.50"}},"fiscalData":{"r":{"operationType":1,"items":[{"name":"Tea","sum":25050}]}}}"#).unwrap();
     let report = store.rebuild().unwrap();
     assert_eq!(report.receipts, 1);
-    assert_eq!(report.by_class[0].spent_minor, 25050);
-    assert_eq!(report.by_mcc[0].spent_minor, 25050);
+    assert_eq!(report.by_class[0].spent, Decimal::new(2505, 1));
+    assert_eq!(report.by_mcc[0].spent, Decimal::new(2505, 1));
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn current_snapshot_switches_all_four_files_without_changing_an_open_session() {
     .unwrap();
     let summary = store.rebuild().unwrap();
     assert_eq!(summary.operations, 7);
-    assert_eq!(summary.by_class[0].spent_minor, 25050);
+    assert_eq!(summary.by_class[0].spent, Decimal::new(2505, 1));
     let previous = store.connection().unwrap();
     let first = store.path();
     fs::remove_file(dir.path().join("raw/portfolio/first.json")).unwrap();

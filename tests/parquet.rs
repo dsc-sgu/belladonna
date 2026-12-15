@@ -1,4 +1,4 @@
-use belladonna::finance::Store;
+use belladonna::finance::{Decimal, Store};
 use serde_json::json;
 use std::fs;
 
@@ -33,7 +33,7 @@ fn late_receipt_replaces_the_mcc_fallback_without_changing_spending() {
     assert_eq!(first.movements, 2);
     assert_eq!(first.receipts, 0);
     assert_eq!(first.by_class[0].group.as_deref(), Some("Рестораны"));
-    assert_eq!(first.by_class[0].spent_minor, 25050);
+    assert_eq!(first.by_class[0].spent, Decimal::new(2505, 1));
     assert_eq!(first.by_category[0].group.as_deref(), Some("Обеды"));
     fs::write(
         dir.path().join("rules.toml"),
@@ -48,14 +48,17 @@ fn late_receipt_replaces_the_mcc_fallback_without_changing_spending() {
     assert_eq!(later.receipts, 1);
     assert_eq!(later.by_mcc.len(), 1);
     assert_eq!(later.by_mcc[0].group.as_deref(), Some("5812"));
-    assert_eq!(later.by_mcc[0].spent_minor, 25050);
+    assert_eq!(later.by_mcc[0].spent, Decimal::new(2505, 1));
     assert_eq!(
         later
             .by_class
             .iter()
-            .map(|t| (t.group.as_deref(), t.spent_minor))
+            .map(|t| (t.group.as_deref(), t.spent))
             .collect::<Vec<_>>(),
-        [(Some("Еда"), 15050), (Some("Напитки"), 10000)]
+        [
+            (Some("Еда"), Decimal::new(1505, 1)),
+            (Some("Напитки"), Decimal::from(100))
+        ]
     );
     let offset: i32 = store
         .connection()
@@ -90,7 +93,7 @@ fn mismatched_items_never_inflate_the_debit_and_ambiguous_receipts_are_not_attac
     fs::write(dir.path().join("raw/fns/a.json"), archive("a", 17000)).unwrap();
     let mismatch = store.rebuild().unwrap();
     assert_eq!(mismatch.unreconciled, 1);
-    assert_eq!(mismatch.by_class[0].spent_minor, 25050);
+    assert_eq!(mismatch.by_class[0].spent, Decimal::new(2505, 1));
     fs::write(dir.path().join("raw/fns/b.json"), archive("b", 15050)).unwrap();
     let ambiguous = store.rebuild().unwrap();
     assert_eq!(ambiguous.receipts, 0);
@@ -119,9 +122,12 @@ fn ofx_only_excludes_transfers_and_separates_currencies() {
         report
             .by_class
             .iter()
-            .map(|t| (t.currency.as_str(), t.spent_minor))
+            .map(|t| (t.currency.as_str(), t.spent))
             .collect::<Vec<_>>(),
-        [("RUB", 25050), ("USD", 25050)]
+        [
+            ("RUB", Decimal::new(2505, 1)),
+            ("USD", Decimal::new(2505, 1))
+        ]
     );
 }
 
@@ -134,10 +140,42 @@ fn one_receipt_cannot_cover_two_accounts_or_a_partial_card_payment() {
     fs::write(&second_account, OFX.replace("test-", "second-")).unwrap();
     let ambiguous = store.rebuild().unwrap();
     assert_eq!(ambiguous.receipts, 0);
-    assert_eq!(ambiguous.by_class[0].spent_minor, 50100);
+    assert_eq!(ambiguous.by_class[0].spent, Decimal::from(501));
     fs::remove_file(second_account).unwrap();
     let mut partial: serde_json::Value = serde_json::from_str(&archive("a", 15050)).unwrap();
     partial["fiscalData"]["a"]["ecashTotalSum"] = json!("100.00");
     fs::write(receipt, partial.to_string()).unwrap();
     assert_eq!(store.rebuild().unwrap().receipts, 0);
+}
+
+#[test]
+fn fractional_purchase_never_rounds_to_the_amount_of_another_receipt() {
+    let (dir, store) = fixture();
+    fs::write(dir.path().join("raw/fns/a.json"), archive("a", 15050)).unwrap();
+    let extra = serde_json::from_value(json!({
+        "accounts": [{"id":"cash", "kind":"cash"}],
+        "operations": [{
+            "id":"second", "kind":"purchase", "mcc":"5812",
+            "occurred_at":"2026-03-02T00:11:12+03:00",
+            "movements":[{"asset_id":"RUB", "account_id":"cash", "quantity":"-250.500000000000000001"}]
+        }]
+    })).unwrap();
+    let report = store.rebuild_with(extra).unwrap();
+    assert_eq!(report.receipts, 1);
+    assert_eq!(report.by_mcc[0].spent.to_string(), "501.000000000000000001");
+    let actual: String = store.connection().unwrap().query_row(
+        "SELECT amount::VARCHAR FROM purchases WHERE operation_id = 'second' AND source = 'mcc_fallback'", [], |row| row.get(0)
+    ).unwrap();
+    assert_eq!(actual, "250.500000000000000001");
+}
+
+#[test]
+fn old_snapshot_requires_reimport_instead_of_guessing_amount_units() {
+    let (dir, store) = fixture();
+    fs::write(dir.path().join("data/CURRENT"), "snapshot-old").unwrap();
+    assert!(store.report().unwrap_err().to_string().contains("import"));
+    assert_eq!(
+        store.rebuild().unwrap().by_class[0].spent,
+        Decimal::new(2505, 1)
+    );
 }

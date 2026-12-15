@@ -3,6 +3,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use std::{path::PathBuf, process::ExitCode};
 
+const SCHEMA_VERSION: u8 = 2;
+
 #[derive(Parser)]
 #[command(
     version,
@@ -68,7 +70,9 @@ pub(super) fn main() -> ExitCode {
     match execute(args) {
         Ok(data) => {
             match format {
-                Format::Json => println!("{}", json!({"schema_version":1, "data":data})),
+                Format::Json => {
+                    println!("{}", json!({"schema_version":SCHEMA_VERSION, "data":data}))
+                }
                 Format::Text => println!("{data:#}"),
             }
             ExitCode::SUCCESS
@@ -77,7 +81,7 @@ pub(super) fn main() -> ExitCode {
             match format {
                 Format::Json => println!(
                     "{}",
-                    json!({"schema_version":1,"error":{"message":error.to_string()}})
+                    json!({"schema_version":SCHEMA_VERSION,"error":{"message":error.to_string()}})
                 ),
                 Format::Text => eprintln!("{error}"),
             }

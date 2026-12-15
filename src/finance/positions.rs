@@ -1,4 +1,7 @@
-use super::{Decimal, Error, Result, Store};
+use super::{
+    Decimal, Error, Result, Store,
+    decimal::{PRECISION, from_sql},
+};
 use chrono::{DateTime, FixedOffset, Utc};
 use serde::Serialize;
 
@@ -42,11 +45,11 @@ impl Store {
         let mut positions = Vec::new();
         let mut total = Some(Decimal::ZERO);
         while let Some(row) = rows.next()? {
-            let quantity = parse(&row.get::<_, String>(2)?)?;
+            let quantity = from_sql(&row.get::<_, String>(2)?)?;
             let price = row
                 .get::<_, Option<String>>(3)?
                 .as_deref()
-                .map(parse)
+                .map(from_sql)
                 .transpose()?;
             let quoted_at = row
                 .get::<_, Option<i64>>(4)?
@@ -76,18 +79,6 @@ impl Store {
             total,
         })
     }
-}
-
-const PRECISION: Error = Error::Invalid("Результат оценки не представим точно в Decimal");
-
-// DuckDB возвращает DECIMAL(38,18) с нулями справа; не расходуем на них точность Decimal.
-fn parse(s: &str) -> Result<Decimal> {
-    let text = if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.')
-    } else {
-        s
-    };
-    Decimal::from_str_exact(text).map_err(|_| PRECISION)
 }
 
 // checked_mul и checked_add могут уменьшить scale с округлением. Для оценки

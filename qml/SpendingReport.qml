@@ -8,6 +8,14 @@ ColumnLayout {
     readonly property var report: dashboard.report
     spacing: 12
 
+    // Не переводим десятичную строку в JS Number: значения могут быть точнее double.
+    function formatAmount(amount: string): string {
+        const parts = amount.split(".")
+        const locale = Qt.locale()
+        const whole = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, locale.groupSeparator)
+        return whole + locale.decimalPoint + (parts[1] ?? "").padEnd(2, "0")
+    }
+
     Label {
         text: qsTr("Покупки")
         font.pointSize: 20
@@ -69,7 +77,10 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
             }
-            Label { text: (total.modelData.spent_minor / 100).toLocaleString(Qt.locale(), "f", 2) + " " + total.modelData.currency }
+            Label {
+                text: root.formatAmount(total.modelData.spent) + " " + total.modelData.currency
+                textFormat: Text.PlainText
+            }
         }
     }
 }

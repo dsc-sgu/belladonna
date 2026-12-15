@@ -1,8 +1,8 @@
-use super::{Error, Result};
+use super::{Error, Result, decimal::deserialize};
 use bank_statement::{BankOperation, OperationKind as BankKind};
 use chrono::{DateTime, FixedOffset, NaiveDate};
 use rust_decimal::Decimal;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Default, Deserialize)]
@@ -45,7 +45,7 @@ pub enum MovementKind {
 pub struct Movement {
     pub account_id: String,
     pub asset_id: String,
-    #[serde(deserialize_with = "decimal")]
+    #[serde(deserialize_with = "deserialize")]
     pub quantity: Decimal,
     #[serde(default)]
     pub kind: MovementKind,
@@ -55,7 +55,7 @@ pub struct Movement {
 #[serde(deny_unknown_fields)]
 pub struct Trade {
     pub id: String,
-    #[serde(deserialize_with = "decimal")]
+    #[serde(deserialize_with = "deserialize")]
     pub execution_price: Decimal,
     pub currency: String,
     pub settlement_date: Option<NaiveDate>,
@@ -89,16 +89,8 @@ pub struct Receipt {
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Item {
     pub title: Option<String>,
-    pub amount_minor: i64,
+    pub amount: Decimal,
     pub purchase_class: Option<String>,
-}
-
-// Не принимаем числа JSON: промежуточная обработка могла округлить их до f64.
-pub(super) fn decimal<'de, D: Deserializer<'de>>(
-    input: D,
-) -> std::result::Result<Decimal, D::Error> {
-    let text = String::deserialize(input)?;
-    Decimal::from_str_exact(&text).map_err(serde::de::Error::custom)
 }
 
 impl Operation {
@@ -152,7 +144,7 @@ impl Operation {
     }
 
     // С чеком сверяем только основную сумму, без налога и комиссии.
-    pub(super) fn purchase(&self) -> Option<(&str, i64)> {
+    pub(super) fn purchase(&self) -> Option<(&str, Decimal)> {
         if self.kind != OperationKind::Purchase {
             return None;
         }
@@ -161,14 +153,8 @@ impl Operation {
             .iter()
             .filter(|m| m.kind == MovementKind::Principal);
         let leg = legs.next()?;
-        if legs.next().is_some()
-            || leg.quantity >= Decimal::ZERO
-            || leg.quantity.normalize().scale() > 2
-        {
-            return None;
-        }
-        let minor = (-leg.quantity).checked_mul(Decimal::ONE_HUNDRED)?;
-        Some((&leg.asset_id, i64::try_from(minor).ok()?))
+        (legs.next().is_none() && leg.quantity < Decimal::ZERO)
+            .then_some((&leg.asset_id, -leg.quantity))
     }
 }
 
@@ -178,7 +164,7 @@ pub(super) fn component(id: &str) -> String {
 
 // У ФНС нет смещения: сопоставляем локальную минуту банка с локальной минутой кассы.
 // Ключ не содержит счёт: одинаковые покупки на разных картах тоже неоднозначны.
-type MatchKey = (i64, i64);
+type MatchKey = (i64, Decimal);
 
 #[derive(Default)]
 pub(super) struct Receipts(BTreeMap<String, (MatchKey, Receipt)>);
@@ -205,7 +191,7 @@ impl Receipts {
                 .assume_utc()
                 .unix_timestamp()
                 .div_euclid(60),
-            total,
+            Decimal::new(total, 2),
         );
         let receipt = Receipt {
             id: id.clone(),
@@ -218,7 +204,7 @@ impl Receipts {
                         .and_then(|title| rules.purchases.get(title.trim()))
                         .cloned(),
                     title: item.name,
-                    amount_minor: item.sum,
+                    amount: Decimal::new(item.sum, 2),
                 })
                 .collect(),
         };

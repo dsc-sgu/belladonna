@@ -1,4 +1,5 @@
 //! Локальный снимок банковских операций и аналитика без постоянной БД.
+mod decimal;
 mod input;
 mod model;
 mod portfolio;
@@ -48,7 +49,7 @@ pub enum Error {
 pub struct Total {
     pub currency: String,
     pub group: Option<String>,
-    pub spent_minor: i64,
+    pub spent: Decimal,
 }
 
 #[derive(Debug, Serialize)]
@@ -150,16 +151,17 @@ fn database() -> Result<Connection> {
 
 fn report(db: &Connection) -> Result<Report> {
     let totals = |sql: &str| -> Result<Vec<Total>> {
-        Ok(db
-            .prepare(sql)?
-            .query_map([], |row| {
-                Ok(Total {
-                    currency: row.get(0)?,
-                    group: row.get(1)?,
-                    spent_minor: row.get(2)?,
-                })
-            })?
-            .collect::<duckdb::Result<_>>()?)
+        let mut query = db.prepare(sql)?;
+        let mut rows = query.query([])?;
+        let mut totals = Vec::new();
+        while let Some(row) = rows.next()? {
+            totals.push(Total {
+                currency: row.get(0)?,
+                group: row.get(1)?,
+                spent: decimal::from_sql(&row.get::<_, String>(2)?)?,
+            });
+        }
+        Ok(totals)
     };
     let (operations, receipts) = db.query_row(
         "SELECT count(*), count(receipt) FROM operations",
@@ -176,13 +178,13 @@ fn report(db: &Connection) -> Result<Report> {
             |row| row.get(0),
         )?,
         by_mcc: totals(
-            "SELECT currency, mcc, sum(-amount_minor)::BIGINT FROM purchase_debits GROUP BY ALL ORDER BY ALL",
+            "SELECT currency, mcc, sum(amount)::VARCHAR FROM purchase_debits GROUP BY ALL ORDER BY ALL",
         )?,
         by_category: totals(
-            "SELECT currency, category, sum(-amount_minor)::BIGINT FROM purchase_debits GROUP BY ALL ORDER BY ALL",
+            "SELECT currency, category, sum(amount)::VARCHAR FROM purchase_debits GROUP BY ALL ORDER BY ALL",
         )?,
         by_class: totals(
-            "SELECT currency, purchase_class, sum(amount_minor)::BIGINT FROM purchases GROUP BY ALL ORDER BY ALL",
+            "SELECT currency, purchase_class, sum(amount)::VARCHAR FROM purchases GROUP BY ALL ORDER BY ALL",
         )?,
     })
 }

@@ -10,7 +10,7 @@ COPY (
         "description":"VARCHAR", "category":"VARCHAR", "bank_category":"VARCHAR",
         "mcc":"VARCHAR", "mcc_class":"VARCHAR",
         "receipt":{"id":"VARCHAR","items":[{
-            "title":"VARCHAR", "amount_minor":"BIGINT", "purchase_class":"VARCHAR"
+            "title":"VARCHAR", "amount":"DECIMAL(38,18)", "purchase_class":"VARCHAR"
         }]}
     }]')) AS rows(op)
     ORDER BY op.occurred_at, op.id

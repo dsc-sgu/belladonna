@@ -1,5 +1,8 @@
-use super::model::{MovementKind, Operation, OperationKind, component, decimal};
-use super::{Error, Result};
+use super::model::{MovementKind, Operation, OperationKind, component};
+use super::{
+    Error, Result,
+    decimal::{deserialize, fits},
+};
 use bank_statement::BankOperation;
 use chrono::{DateTime, FixedOffset};
 use rust_decimal::Decimal;
@@ -52,7 +55,7 @@ pub struct Price {
     pub asset_id: String,
     pub currency: String,
     pub quoted_at: DateTime<FixedOffset>,
-    #[serde(deserialize_with = "decimal")]
+    #[serde(deserialize_with = "deserialize")]
     pub price: Decimal,
 }
 
@@ -208,7 +211,7 @@ impl Catalog {
                 && !op.purchase().is_some_and(|(id, _)| self.currency(id))
             {
                 return Err(Error::Invalid(
-                    "Для покупки нужно одно основное списание с точностью до сотых долей валюты",
+                    "Для покупки нужно одно основное списание в валюте",
                 ));
             }
             if matches!(
@@ -262,9 +265,4 @@ impl Catalog {
             prices: self.prices.into_values().collect(),
         })
     }
-}
-
-// DECIMAL(38,18): не допускаем ни переполнения, ни округления при записи.
-fn fits(value: Decimal) -> bool {
-    value.scale() <= 18 && value.abs() < Decimal::from(10_u128.pow(20))
 }
