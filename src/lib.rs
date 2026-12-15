@@ -1,6 +1,6 @@
 pub mod application;
 mod domain;
-mod drivers;
+mod integrations;
 mod platform;
 mod storage;
 

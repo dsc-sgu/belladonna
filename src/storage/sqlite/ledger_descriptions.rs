@@ -1,6 +1,6 @@
 use super::{SqliteStore, settlement::check_revision};
 use crate::application::{AnytypeMapping, TransactionDescriptionConflict};
-use crate::drivers::anytype::reader::RemoteObject;
+use crate::integrations::anytype::reader::RemoteObject;
 use crate::{Error, Result};
 use serde_json::{Value, value::RawValue};
 use sqlx::SqliteConnection;

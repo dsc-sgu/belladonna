@@ -277,7 +277,7 @@ impl Application {
             .as_str()
             .ok_or(Error::Invalid("Путь выписки OFX отсутствует"))?;
         let text = bank_file_text(path, cancel).await?;
-        let batch = crate::drivers::ofx::parse(&text)?;
+        let batch = crate::integrations::bank::ofx::parse(&text)?;
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
@@ -292,7 +292,7 @@ impl Application {
         cancel: &CancellationToken,
     ) -> Result<()> {
         let text = bank_file_text(path, cancel).await?;
-        let rows = crate::drivers::bank_csv::parse(&text)?;
+        let rows = crate::integrations::bank::csv::parse(&text)?;
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }

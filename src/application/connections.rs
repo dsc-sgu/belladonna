@@ -1,5 +1,5 @@
 use super::Application;
-use crate::drivers::anytype::AnytypeClient;
+use crate::integrations::anytype::AnytypeClient;
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

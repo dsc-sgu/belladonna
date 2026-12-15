@@ -68,7 +68,7 @@ pub use reminders::{NotificationSink, ReminderSchedule, SchedulePreview, system_
 mod anytype_sync;
 pub(crate) mod connections;
 mod expenses;
-pub use crate::drivers::fns::http::FnsHttpReader;
+pub use crate::integrations::fns::http::FnsHttpReader;
 pub use crate::platform::firefox::FirefoxAuthenticator;
 pub use connections::{
     AnytypeCredential, AnytypeDraft, AnytypeField, AnytypeFieldMapping, AnytypeMapping,
@@ -87,7 +87,7 @@ pub(crate) mod sync;
 
 pub use sync::{ConnectionResult, RunStatus};
 
-use crate::drivers::fns::Archive;
+use crate::integrations::fns::Archive;
 use crate::storage::sqlite::{SqliteStore, new_id};
 use crate::{Error, Result};
 use serde::Serialize;
@@ -192,7 +192,7 @@ impl Application {
         Ok(Self {
             store: SqliteStore::open(directory, initialize).await?,
             directory: std::path::absolute(directory)?,
-            json_writer: Arc::new(crate::drivers::json_file::JsonFile),
+            json_writer: Arc::new(crate::integrations::json::JsonFile),
             active: Arc::new(Mutex::new(None)),
             secrets: Arc::new(crate::platform::secrets::SystemSecrets),
             fns: Some(fns::FnsPorts {

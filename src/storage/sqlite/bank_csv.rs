@@ -1,6 +1,6 @@
 use super::{SqliteStore, upsert_source};
 use crate::application::BankEntrySourceView;
-use crate::drivers::bank_csv::Supplement;
+use crate::integrations::bank::csv::Supplement;
 use crate::{Error, Result};
 use serde_json::value::to_raw_value;
 use std::collections::HashMap;

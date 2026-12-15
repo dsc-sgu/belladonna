@@ -31,7 +31,7 @@ use crate::application::{
     ConnectionView, ExpenseSummary, ExpenseView, ReceiptView, Snapshot, UnallocatedReceipt,
 };
 use crate::domain::{FiscalIdentity, FiscalOperation, MoneyCents, StoreLocation};
-use crate::drivers::fns::IncomingReceipt;
+use crate::integrations::fns::IncomingReceipt;
 use crate::{Error, Result};
 use serde_json::value::RawValue;
 use sha2::{Digest, Sha256};

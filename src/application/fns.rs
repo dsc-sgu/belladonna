@@ -1,6 +1,6 @@
 use super::sync::SelectedConnection;
 use super::{Application, SavedConnection};
-use crate::drivers::fns::Archive;
+use crate::integrations::fns::Archive;
 use crate::{Error, Result};
 use chrono::{DateTime, Local, Months, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -197,7 +197,7 @@ impl Application {
         let phone = normalize_phone(phone)?;
         let token = token.trim();
         let token = token.strip_prefix("Bearer ").unwrap_or(token).trim();
-        let account = crate::drivers::fns::account_id(token)
+        let account = crate::integrations::fns::account_id(token)
             .map_err(|_| Error::Invalid("Некорректный токен доступа ФНС"))?;
         let _lock = self.acquire_sync_lock().await?;
         let session = FnsSession::new(account, token.to_owned());

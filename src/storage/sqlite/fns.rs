@@ -1,7 +1,7 @@
 use super::{SqliteStore, insert_receipt, new_id, upsert_source};
 use crate::application::sync::SelectedConnection;
 use crate::application::{FnsRecord, FnsSourceRecord};
-use crate::drivers::fns::Archive;
+use crate::integrations::fns::Archive;
 use crate::{Error, Result};
 use serde_json::{Value, json};
 use std::collections::HashSet;
