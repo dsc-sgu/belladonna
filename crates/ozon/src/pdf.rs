@@ -154,11 +154,7 @@ impl<'a> Table<'a> {
         Ok(Self {
             body: text[header.end()..].strip_prefix('\n').unwrap_or_default(),
             first_line: text[..header.end()].lines().count() + 1,
-            offset: if header.as_str().contains("(МСК)") {
-                FixedOffset::east_opt(3 * 3600)
-            } else {
-                None
-            },
+            offset: header.as_str().contains("(МСК)").then_some(crate::MSK),
             extended,
         })
     }

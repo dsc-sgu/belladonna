@@ -2,9 +2,13 @@
 
 use chrono::{FixedOffset, NaiveDate, NaiveDateTime};
 
+mod builder;
 pub mod pdf;
 
 pub use bank_statement::{BankOperation, Money, OperationKind};
+pub use builder::{BuildError, Builder};
+
+const MSK: FixedOffset = FixedOffset::east_opt(3 * 3600).expect("МСК = UTC+03:00");
 
 #[derive(Debug)]
 pub struct Statement {

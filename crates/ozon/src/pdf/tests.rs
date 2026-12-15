@@ -236,3 +236,5 @@ fn removes_only_the_page_footer_and_preserves_line_numbers() {
     super::strip_page_number(&mut other, 1);
     assert_eq!(other, "Перевод\n001\n");
 }
+
+mod builder;
