@@ -117,3 +117,13 @@ fn builder_matches_pdf_by_credit_contract_and_keeps_both_dates() {
         .build();
     assert_eq!(rows[0].posted_on, None);
 }
+
+#[test]
+fn spaces_in_merchant_name_do_not_shift_card_column() {
+    let report =
+        parse_text(&MOVEMENT.replace("Магазин", "Магазин  TEST               CITY")).unwrap();
+    assert!(report.is_complete());
+    let row = &report.parsed[0];
+    assert_eq!(row.description, "Магазин TEST CITY продолжение");
+    assert_eq!(row.card.as_deref(), Some("0001"));
+}

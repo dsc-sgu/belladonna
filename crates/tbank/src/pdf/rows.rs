@@ -97,11 +97,15 @@ fn entry(raw: &str, credit: bool, section_card: Option<&str>) -> Result<Entry, &
             *posted,
         )
     } else {
-        let [when, posted, orig, amt, description, card] = cols.as_slice() else {
+        let [when, posted, orig, amt, description @ .., card] = cols.as_slice() else {
             return Err("колонки справки");
         };
+        // В названии продавца бывают пробелы шириной с разделитель колонок.
+        if description.is_empty() {
+            return Err("нет описания операции");
+        }
         (
-            description.to_string(),
+            description.join(" "),
             money(amt).ok_or("сумма в валюте карты")?,
             money(orig).ok_or("сумма операции")?,
             (*card != "—").then(|| card.to_string()),
