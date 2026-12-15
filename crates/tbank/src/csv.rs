@@ -57,7 +57,14 @@ fn decode(bytes: &[u8]) -> Result<Cow<'_, str>, FileError> {
 }
 
 fn parse_bytes(bytes: &[u8]) -> Result<ParseReport<Operation>, FileError> {
-    let text = decode(bytes)?;
+    parse_text(&decode(bytes)?)
+}
+
+/// Разбирает уже декодированную выгрузку так же, как [`parse`].
+///
+/// # Errors
+/// Ошибка разбора заголовка или структуры CSV.
+pub fn parse_text(text: &str) -> Result<ParseReport<Operation>, FileError> {
     let mut reader = ReaderBuilder::new()
         .delimiter(b';')
         .flexible(true)
@@ -98,7 +105,8 @@ fn parse_bytes(bytes: &[u8]) -> Result<ParseReport<Operation>, FileError> {
         if row[status].is_empty() {
             return Err(invalid("Статус"));
         }
-        let time = parse_time(&row[date]).ok_or_else(|| invalid("Дата операции"))?;
+        let (time, time_precision) =
+            parse_time(&row[date]).ok_or_else(|| invalid("Дата операции"))?;
         let amount =
             money(&row[amount], &row[currency]).ok_or_else(|| invalid("Сумма в валюте счёта"))?;
         let original_amount = field(row, original)
@@ -131,6 +139,7 @@ fn parse_bytes(bytes: &[u8]) -> Result<ParseReport<Operation>, FileError> {
             status: row[status].to_owned(),
             account: row[account].to_owned(),
             time,
+            time_precision,
             amount,
             original_amount,
             kind: classify(bank_category.as_deref().unwrap_or(""), &description),
@@ -144,7 +153,7 @@ fn parse_bytes(bytes: &[u8]) -> Result<ParseReport<Operation>, FileError> {
         })
     };
 
-    collect_rows(reader, &text, parse_row)
+    collect_rows(reader, text, parse_row)
 }
 
 fn collect_rows(
@@ -198,15 +207,22 @@ fn squash(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn parse_time(s: &str) -> Option<NaiveDateTime> {
-    NaiveDateTime::parse_from_str(s, "%d.%m.%Y %H:%M:%S")
-        .ok()
-        .or_else(|| NaiveDateTime::parse_from_str(s, "%d.%m.%Y %H:%M").ok())
-        .or_else(|| {
-            NaiveDate::parse_from_str(s, "%d.%m.%Y")
-                .ok()?
-                .and_hms_opt(0, 0, 0)
-        })
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimePrecision {
+    Day,
+    Minute,
+    Second,
+}
+
+fn parse_time(s: &str) -> Option<(NaiveDateTime, TimePrecision)> {
+    if let Ok(t) = NaiveDateTime::parse_from_str(s, "%d.%m.%Y %H:%M:%S") {
+        return Some((t, TimePrecision::Second));
+    }
+    if let Ok(t) = NaiveDateTime::parse_from_str(s, "%d.%m.%Y %H:%M") {
+        return Some((t, TimePrecision::Minute));
+    }
+    let date = NaiveDate::parse_from_str(s, "%d.%m.%Y").ok()?;
+    Some((date.and_hms_opt(0, 0, 0)?, TimePrecision::Day))
 }
 
 pub(crate) fn money(value: &str, currency: &str) -> Option<Money> {
