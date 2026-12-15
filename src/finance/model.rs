@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 #[serde(default, deny_unknown_fields)]
 pub(super) struct Rules {
     mcc: BTreeMap<Mcc, PurchaseClass>,
-    purchases: BTreeMap<String, PurchaseClass>,
+    pub(super) purchases: BTreeMap<String, PurchaseClass>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,20 +87,7 @@ pub struct Operation {
     #[serde(skip)]
     pub mcc_class: Option<PurchaseClass>,
     #[serde(skip)]
-    pub receipt: Option<Receipt>,
-}
-
-#[derive(Debug, PartialEq, Eq, Serialize)]
-pub struct Receipt {
-    pub id: ReceiptId,
-    pub items: Vec<Item>,
-}
-
-#[derive(Debug, PartialEq, Eq, Serialize)]
-pub struct Item {
-    pub title: Option<String>,
-    pub amount: Decimal,
-    pub purchase_class: Option<PurchaseClass>,
+    pub receipt_id: Option<ReceiptId>,
 }
 
 impl Operation {
@@ -146,7 +133,7 @@ impl Operation {
             external_id: Some(row.external_id.into()),
             mcc: row.mcc.map(Mcc::from),
             mcc_class: None,
-            receipt: None,
+            receipt_id: None,
         })
     }
 
@@ -179,92 +166,4 @@ impl Operation {
 
 pub(super) fn component(id: &str) -> String {
     id.replace('%', "%25").replace(':', "%3A")
-}
-
-// У ФНС нет смещения: сопоставляем локальную минуту банка с локальной минутой кассы.
-// Ключ не содержит счёт: одинаковые покупки на разных картах тоже неоднозначны.
-type MatchKey = (i64, Decimal);
-
-#[derive(Default)]
-pub(super) struct Receipts(BTreeMap<ReceiptId, (MatchKey, Receipt)>);
-
-impl Receipts {
-    pub(super) fn add(&mut self, source: fns::Receipt<'_>, rules: &Rules) -> Result<()> {
-        let total = source.reported_total;
-        if source.operation_type != Some(1)
-            || total <= 0
-            || source.electronic_amount.is_some_and(|v| v != total)
-        {
-            return Ok(());
-        }
-        let Some(items) = source.items else {
-            return Ok(());
-        };
-        let id = ReceiptId::from(source.identity.map_or_else(
-            || format!("fns:{}", source.key),
-            |f| format!("{}:{}:{}", f.drive, f.document, f.sign),
-        ));
-        let key = (
-            source
-                .occurred_at
-                .assume_utc()
-                .unix_timestamp()
-                .div_euclid(60),
-            Decimal::new(total, 2),
-        );
-        let receipt = Receipt {
-            id: id.clone(),
-            items: items
-                .into_iter()
-                .map(|item| Item {
-                    purchase_class: item
-                        .name
-                        .as_ref()
-                        .and_then(|title| rules.purchases.get(title.trim()))
-                        .cloned(),
-                    title: item.name,
-                    amount: Decimal::new(item.sum, 2),
-                })
-                .collect(),
-        };
-        if let Some((old_key, old)) = self.0.get(&id) {
-            if *old_key != key || *old != receipt {
-                return Err(Error::Invalid("Противоречивые данные одного чека ФНС"));
-            }
-        } else {
-            self.0.insert(id, (key, receipt));
-        }
-        Ok(())
-    }
-
-    pub(super) fn attach(self, operations: &mut [Operation]) {
-        let mut unique = BTreeMap::new();
-        for (key, receipt) in self.0.into_values() {
-            unique
-                .entry(key)
-                .and_modify(|entry| *entry = None)
-                .or_insert(Some(receipt));
-        }
-        let mut candidates = BTreeMap::new();
-        for op in operations {
-            let Some((_, amount)) = op.purchase().filter(|(id, _)| id.as_str() == "RUB") else {
-                continue;
-            };
-            let minute = op
-                .occurred_at
-                .naive_local()
-                .and_utc()
-                .timestamp()
-                .div_euclid(60);
-            candidates
-                .entry((minute, amount))
-                .and_modify(|entry| *entry = None)
-                .or_insert(Some(op));
-        }
-        for (key, candidate) in candidates {
-            if let Some(op) = candidate {
-                op.receipt = unique.remove(&key).flatten();
-            }
-        }
-    }
 }

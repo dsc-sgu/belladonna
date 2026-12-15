@@ -9,9 +9,7 @@ COPY (
                  "currency":"VARCHAR", "settlement_date":"DATE"},
         "description":"VARCHAR", "category":"VARCHAR", "bank_category":"VARCHAR",
         "mcc":"VARCHAR", "mcc_class":"VARCHAR",
-        "receipt":{"id":"VARCHAR","items":[{
-            "title":"VARCHAR", "amount":"DECIMAL(38,18)", "purchase_class":"VARCHAR"
-        }]}
+        "receipt_id":"VARCHAR"
     }]')) AS rows(op)
     ORDER BY op.occurred_at, op.id
 ) TO $2 (FORMAT PARQUET, COMPRESSION ZSTD);

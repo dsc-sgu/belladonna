@@ -19,7 +19,7 @@ fn fixture() -> (tempfile::TempDir, Store) {
 
 fn archive(key: &str, second: i64) -> String {
     json!({"version":1,"receipts":{(key):{"createdDate":"2026-03-02T00:11:50","totalSum":"250.50"}},
-        "fiscalData":{(key):{"operationType":1,"ecashTotalSum":"250.50","items":[
+        "fiscalData":{(key):{"operationType":1,"retailPlaceAddress":"г. Москва","ecashTotalSum":"250.50","items":[
             {"name":"Чай","sum":10000},{"name":"Пирог","sum":second}]}}})
     .to_string()
 }
@@ -49,6 +49,7 @@ fn late_receipt_replaces_the_mcc_fallback_without_changing_spending() {
     store.rebuild().unwrap();
     let later = Store::new(dir.path()).report().unwrap();
     assert_eq!(later.receipts, 1);
+    assert_eq!(later.total_receipts, 1);
     assert_eq!(later.by_mcc.len(), 1);
     assert_eq!(later.by_mcc[0].group, Some(Mcc::from("5812")));
     assert_eq!(later.by_mcc[0].spent, Decimal::new(2505, 1));
@@ -67,7 +68,7 @@ fn late_receipt_replaces_the_mcc_fallback_without_changing_spending() {
         .connection()
         .unwrap()
         .query_row(
-            "SELECT offset_seconds FROM movements WHERE receipt IS NOT NULL",
+            "SELECT offset_seconds FROM movements WHERE receipt_id IS NOT NULL",
             [],
             |row| row.get(0),
         )
@@ -148,7 +149,8 @@ fn one_receipt_cannot_cover_two_accounts_or_a_partial_card_payment() {
     let mut partial: serde_json::Value = serde_json::from_str(&archive("a", 15050)).unwrap();
     partial["fiscalData"]["a"]["ecashTotalSum"] = json!("100.00");
     fs::write(receipt, partial.to_string()).unwrap();
-    assert_eq!(store.rebuild().unwrap().receipts, 0);
+    let summary = store.rebuild().unwrap();
+    assert_eq!((summary.total_receipts, summary.receipts), (1, 0));
 }
 
 #[test]

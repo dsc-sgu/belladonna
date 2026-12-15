@@ -1,4 +1,4 @@
-use super::{Error, Operation, Portfolio, Report, Result, database, report};
+use super::{Error, Operation, ReceiptId, Report, Result, database, input::Snapshot, report};
 use duckdb::Connection;
 use serde::Serialize;
 use std::{
@@ -7,8 +7,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SNAPSHOT_PREFIX: &str = "snapshot-v2-";
-const FILES: [&str; 4] = ["accounts", "assets", "operations", "prices"];
+const SNAPSHOT_PREFIX: &str = "snapshot-v3-";
+const FILES: [&str; 5] = ["accounts", "assets", "operations", "prices", "receipts"];
 
 #[derive(Serialize)]
 struct StoredOperation<'a> {
@@ -16,7 +16,7 @@ struct StoredOperation<'a> {
     operation: &'a Operation,
     offset_seconds: i32,
     mcc_class: Option<&'a super::PurchaseClass>,
-    receipt: Option<&'a super::Receipt>,
+    receipt_id: Option<&'a ReceiptId>,
 }
 
 pub(super) fn current(data: &Path) -> Result<PathBuf> {
@@ -67,7 +67,8 @@ pub(super) fn open(dir: &Path) -> Result<Connection> {
     Ok(db)
 }
 
-fn write(dir: &Path, data: &Portfolio) -> Result<()> {
+fn write(dir: &Path, snapshot: &Snapshot) -> Result<()> {
+    let data = &snapshot.portfolio;
     let db = database()?;
     let rows: Vec<_> = data
         .operations
@@ -75,7 +76,7 @@ fn write(dir: &Path, data: &Portfolio) -> Result<()> {
         .map(|operation| StoredOperation {
             operation,
             mcc_class: operation.mcc_class.as_ref(),
-            receipt: operation.receipt.as_ref(),
+            receipt_id: operation.receipt_id.as_ref(),
             offset_seconds: operation.occurred_at.offset().local_minus_utc(),
         })
         .collect();
@@ -89,6 +90,18 @@ fn write(dir: &Path, data: &Portfolio) -> Result<()> {
         "operations",
         include_str!("write.sql"),
         serde_json::to_string(&rows)?,
+    )?;
+    copy(
+        "receipts",
+        r#"COPY (SELECT r.* FROM UNNEST(from_json_strict($1, '[{
+            "id":"VARCHAR", "local_date":"DATE", "local_time":"TIME",
+            "time_zone":"VARCHAR", "occurred_at":"TIMESTAMPTZ", "operation_type":"UTINYINT",
+            "total":"DECIMAL(38,18)", "electronic_amount":"DECIMAL(38,18)",
+            "seller_name":"VARCHAR", "seller_inn":"VARCHAR",
+            "retail_place":"VARCHAR", "retail_place_address":"VARCHAR",
+            "items":[{"title":"VARCHAR", "amount":"DECIMAL(38,18)", "purchase_class":"VARCHAR"}]
+        }]')) AS rows(r)) TO $2 (FORMAT PARQUET, COMPRESSION ZSTD)"#,
+        serde_json::to_string(&snapshot.receipts)?,
     )?;
     copy(
         "accounts",
@@ -114,11 +127,12 @@ fn write(dir: &Path, data: &Portfolio) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn publish(data: &Path, portfolio: &Portfolio) -> Result<Report> {
+pub(super) fn publish(data: &Path, snapshot: &Snapshot) -> Result<Report> {
     let dir = tempfile::Builder::new()
         .prefix(SNAPSHOT_PREFIX)
         .tempdir_in(data)?;
-    write(dir.path(), portfolio)?;
+    write(dir.path(), snapshot)?;
+    let portfolio = &snapshot.portfolio;
     let summary = report(&open(dir.path())?)?;
     let movements: usize = portfolio
         .operations
@@ -127,8 +141,11 @@ pub(super) fn publish(data: &Path, portfolio: &Portfolio) -> Result<Report> {
         .sum();
     if usize::try_from(summary.operations).ok() != Some(portfolio.operations.len())
         || usize::try_from(summary.movements).ok() != Some(movements)
+        || usize::try_from(summary.total_receipts).ok() != Some(snapshot.receipts.len())
     {
-        return Err(Error::Invalid("Не все движения записаны в Parquet"));
+        return Err(Error::Invalid(
+            "Не все операции, движения или чеки записаны в Parquet",
+        ));
     }
     // Открытые сеансы читают прежний комплект: публикация меняет только указатель.
     let mut marker = tempfile::NamedTempFile::new_in(data)?;

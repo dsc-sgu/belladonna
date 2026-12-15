@@ -5,13 +5,15 @@ mod input;
 mod model;
 mod portfolio;
 mod positions;
+mod receipts;
 mod snapshot;
 mod types;
 
 pub use analytics::{CashFlow, MccSummary, Period, Purchase};
-pub use model::{Item, Movement, MovementKind, Operation, OperationKind, Receipt, Trade};
+pub use model::{Movement, MovementKind, Operation, OperationKind, Trade};
 pub use portfolio::{Account, AccountKind, Asset, AssetKind, Portfolio, Price};
 pub use positions::{Position, Valuation};
+pub use receipts::{Item, Receipt};
 pub use rust_decimal::Decimal;
 pub use types::{
     AccountId, AccountNumber, AssetId, BankId, Category, ExternalId, Mcc, OperationId,
@@ -63,7 +65,10 @@ pub struct Total<G> {
 pub struct Report {
     pub operations: i64,
     pub movements: i64,
+    /// Чеки, прикреплённые к банковским покупкам.
     pub receipts: i64,
+    /// Все уникальные чеки ФНС, в том числе без операции.
+    pub total_receipts: i64,
     pub unreconciled: i64,
     pub by_mcc: Vec<Total<Mcc>>,
     pub by_category: Vec<Total<Category>>,
@@ -106,10 +111,10 @@ impl Store {
     }
 
     /// Собирает все выписки заново под блокировкой одного писателя.
-    /// Старый снимок заменяется только после проверки нового файла.
+    /// Старый снимок заменяется только после проверки всех пяти файлов.
     ///
     /// # Errors
-    /// Нет движений, конфликт исходных данных, занят каталог или ошибка ввода-вывода.
+    /// Нет ни движений, ни чеков, конфликт исходных данных, занят каталог или ошибка ввода-вывода.
     pub fn rebuild(&self) -> Result<Report> {
         self.rebuild_with(Portfolio::default())
     }
@@ -131,7 +136,7 @@ impl Store {
         snapshot::publish(&data, &input::load(&self.root, portfolio)?)
     }
 
-    /// Возвращает локальный сеанс с представлениями `movements` и `purchases`.
+    /// Возвращает локальный сеанс с представлениями `movements`, `receipts`, `receipt_items` и `purchases`.
     ///
     /// # Errors
     /// Снимок отсутствует или не читается.
@@ -172,7 +177,7 @@ fn totals<G: From<String>>(db: &Connection, sql: &str) -> Result<Vec<Total<G>>> 
 
 fn report(db: &Connection) -> Result<Report> {
     let (operations, receipts) = db.query_row(
-        "SELECT count(*), count(receipt) FROM operations",
+        "SELECT count(*), count(receipt_id) FROM operations",
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
@@ -180,6 +185,7 @@ fn report(db: &Connection) -> Result<Report> {
         operations,
         movements: db.query_row("SELECT count(*) FROM movements", [], |row| row.get(0))?,
         receipts,
+        total_receipts: db.query_row("SELECT count(*) FROM receipts", [], |row| row.get(0))?,
         unreconciled: db.query_row(
             "SELECT count(*) FROM purchases WHERE source='unreconciled'",
             [],

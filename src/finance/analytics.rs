@@ -1,5 +1,5 @@
 use super::{
-    AssetId, BankId, Category, Decimal, Error, Mcc, OperationId, Result, Store,
+    AssetId, BankId, Category, Decimal, Error, Mcc, OperationId, ReceiptId, Result, Store,
     decimal::{self, PRECISION},
 };
 use chrono::{DateTime, FixedOffset, NaiveDate};
@@ -47,6 +47,9 @@ pub struct Purchase {
     pub currency: AssetId,
     pub amount: Decimal,
     pub has_receipt: bool,
+    pub receipt_id: Option<ReceiptId>,
+    /// Время кассы минус банковское время, в целых секундах.
+    pub receipt_delta_seconds: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -113,7 +116,7 @@ impl Store {
         let db = self.connection()?;
         let mut query = db.prepare(
             "SELECT operation_id, epoch_us(occurred_at), offset_seconds,
-                bank_id, description, category, currency, amount::VARCHAR, receipt IS NOT NULL
+                bank_id, description, category, currency, amount::VARCHAR, receipt_id, receipt_delta_seconds
             FROM purchase_debits WHERE local_date BETWEEN $1::DATE AND $2::DATE
             AND mcc IS NOT DISTINCT FROM $3::VARCHAR ORDER BY occurred_at, operation_id",
         )?;
@@ -126,6 +129,7 @@ impl Store {
             let occurred_at = DateTime::from_timestamp_micros(row.get(1)?)
                 .ok_or(Error::Invalid("Дата операции вне диапазона"))?
                 .with_timezone(&offset);
+            let receipt_id = row.get::<_, Option<String>>(8)?.map(ReceiptId::from);
             result.push(Purchase {
                 id: row.get::<_, String>(0)?.into(),
                 occurred_at,
@@ -135,7 +139,9 @@ impl Store {
                 mcc: mcc.cloned(),
                 currency: row.get::<_, String>(6)?.into(),
                 amount: decimal::from_sql(&row.get::<_, String>(7)?)?,
-                has_receipt: row.get(8)?,
+                has_receipt: receipt_id.is_some(),
+                receipt_id,
+                receipt_delta_seconds: row.get(9)?,
             });
         }
         Ok(result)

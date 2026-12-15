@@ -187,11 +187,6 @@ impl Catalog {
     }
 
     pub(super) fn finish(self) -> Result<Portfolio> {
-        if self.operations.is_empty() {
-            return Err(Error::Invalid(
-                "Нет движений: добавьте выписки банка или операции портфеля в raw",
-            ));
-        }
         for op in self.operations.values() {
             if op.movements.is_empty() {
                 return Err(Error::Invalid("Операция без движений"));

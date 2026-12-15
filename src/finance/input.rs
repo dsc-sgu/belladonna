@@ -1,5 +1,6 @@
-use super::model::{Receipts, Rules};
+use super::model::Rules;
 use super::portfolio::{Catalog, Portfolio};
+use super::receipts::{Receipt, Receipts};
 use super::{Error, Result};
 use std::{
     fs,
@@ -23,7 +24,12 @@ fn files(dir: &Path, extension: &str) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-pub(super) fn load(root: &Path, extra: Portfolio) -> Result<Portfolio> {
+pub(super) struct Snapshot {
+    pub portfolio: Portfolio,
+    pub receipts: Vec<Receipt>,
+}
+
+pub(super) fn load(root: &Path, extra: Portfolio) -> Result<Snapshot> {
     let rules: Rules = toml::from_str(&fs::read_to_string(root.join("rules.toml"))?)?;
     let tbank_dir = root.join("raw/tbank");
     let ofx = files(&tbank_dir, "ofx")?
@@ -81,6 +87,12 @@ pub(super) fn load(root: &Path, extra: Portfolio) -> Result<Portfolio> {
             receipts.add(receipt?, &rules)?;
         }
     }
-    receipts.attach(&mut portfolio.operations);
-    Ok(portfolio)
+    let receipts = receipts.attach(&mut portfolio.operations);
+    if portfolio.operations.is_empty() && receipts.is_empty() {
+        return Err(Error::Invalid("Нет движений или чеков для импорта"));
+    }
+    Ok(Snapshot {
+        portfolio,
+        receipts,
+    })
 }

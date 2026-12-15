@@ -19,7 +19,6 @@ desktop = ["dep:clap", "dep:qtbridge"]
 
 legacy-sqlite = [
   "dep:async-trait",
-  "dep:chrono-tz",
   "dep:csv",
   "dep:encoding_rs",
   "dep:iana-time-zone",
@@ -128,7 +127,7 @@ anytype = { path = "crates/anytype", optional = true }
 async-trait = { version = "0.1", optional = true }
 fns = { path = "crates/fns" }
 chrono = { version = "0.4", features = ["serde"] }
-chrono-tz = { version = "0.10", optional = true }
+chrono-tz = { version = "0.10", features = ["serde"] }
 csv = { version = "1.4", optional = true }
 encoding_rs = { version = "0.8", optional = true }
 iana-time-zone = { version = "0.1", optional = true }
