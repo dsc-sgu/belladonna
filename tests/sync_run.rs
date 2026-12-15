@@ -1,6 +1,5 @@
 use belladonna::application::{Application, WriteAttempt, WriteContext, WriteDriver};
 use serde_json::{Value, json};
-use std::process::Command;
 use std::sync::Arc;
 use tokio::sync::Notify;
 
@@ -36,6 +35,7 @@ async fn provider_list_contains_anytype_only_when_enabled() {
     assert_eq!(keys.as_slice(), expected);
 }
 
+#[cfg(feature = "cli")]
 #[tokio::test]
 async fn a_second_process_observes_the_active_run_and_gets_a_busy_exit_code() {
     let directory = tempfile::tempdir().unwrap();
@@ -53,7 +53,7 @@ async fn a_second_process_observes_the_active_run_and_gets_a_busy_exit_code() {
     let active = app.sync_run();
     let competing = async {
         writer.entered.notified().await;
-        let output = Command::new(env!("CARGO_BIN_EXE_belladonna"))
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_belladonna"))
             .arg("--data-dir")
             .arg(directory.path())
             .args(["--format", "json", "sync", "run"])

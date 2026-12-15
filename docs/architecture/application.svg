@@ -28,14 +28,14 @@
     <rect width="656" height="112" rx="16" class="box"/>
     <rect x="24" y="25" width="62" height="62" rx="14" fill="#e7f0ff"/>
     <path d="M39 43l12 12-12 12m16 0h16" fill="none" stroke="#245eb7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="108" y="46" class="h">Консоль · belladonna</text>
+    <text x="108" y="46" class="h">Консоль · belladonna (cli)</text>
     <text x="108" y="79" class="small">clap · команды, импорт, отчёты и напоминания</text>
   </g>
   <g transform="translate(736 138)">
     <rect width="656" height="112" rx="16" class="box"/>
     <rect x="24" y="25" width="62" height="62" rx="14" fill="#e7f0ff"/>
     <g fill="none" stroke="#245eb7" stroke-width="3"><rect x="37" y="41" width="36" height="29" rx="4"/><path d="M37 50h36m-25 0v20"/></g>
-    <text x="108" y="46" class="h">Окно · belladonna-gui</text>
+    <text x="108" y="46" class="h">Окно · belladonna-gui (desktop)</text>
     <text x="108" y="79" class="small">Qt Quick / QML → Qt Bridge → контроллеры Rust</text>
   </g>
   <path class="call" d="M376 250v50"/><path class="call" d="M1064 250v50"/>

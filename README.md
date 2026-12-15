@@ -16,9 +16,22 @@
 
 ## Сборка и установка из исходников
 
+### Варианты сборки
+
+По умолчанию `belladonna` — библиотека Rust. Интерфейсы включаются независимо:
+
+| Что собрать | Команда |
+| --- | --- |
+| Только библиотеку | `cargo build --locked` |
+| Библиотеку и CLI | `cargo build --locked --features cli` |
+| Библиотеку и GUI | `cargo build --locked --features desktop` |
+| Библиотеку и оба интерфейса | `cargo build --locked --features cli,desktop` |
+
+Интеграция Anytype также опциональна. Для её включения добавьте `anytype` к списку фич. Например, `--features cli,anytype` не требует Qt.
+
 ### Требования
 
-Для сборки консольного приложения необходимы:
+Для сборки библиотеки и консольного приложения необходимы:
 
 - Git;
 - [Rust и Cargo](https://rustup.rs/);
@@ -140,19 +153,10 @@ playwright-rs install --with-deps firefox
 Из корня репозитория:
 
 ```sh
-cargo build --release --locked --features desktop --bins
+cargo build --release --locked --features cli,desktop --bins
 ```
 
-Anytype отключён по умолчанию. Для обмена с Anytype добавьте фичу `anytype`:
-
-```sh
-# Консольная и графическая версии с Anytype
-cargo build --release --locked --features desktop,anytype --bins
-# Только консольная версия с Anytype, без Qt
-cargo build --release --locked --features anytype --bin belladonna
-```
-
-При сборке с `desktop` будут созданы два исполняемых файла:
+Команда собирает оба исполняемых файла:
 
 | Файл | Назначение |
 | --- | --- |
@@ -174,7 +178,7 @@ QML-файлы и иконка включаются в ресурсы испол
 Для установки обоих приложений в пользовательский каталог Cargo:
 
 ```sh
-cargo install --path . --locked --features desktop --bins
+cargo install --path . --locked --features cli,desktop --bins
 ```
 
 По умолчанию исполняемые файлы устанавливаются в `~/.cargo/bin` (или `$CARGO_HOME/bin`, если задан `CARGO_HOME`). Убедитесь, что этот каталог находится в `PATH`.
@@ -198,6 +202,8 @@ install -Dm755 target/release/belladonna-gui "$HOME/.local/bin/belladonna-gui"
 
 ### Установка с напоминаниями
 
+Скриптам установки нужны оба исполняемых файла (`--features cli,desktop`): планировщик вызывает `belladonna reminders tick`.
+
 В Linux скрипт устанавливает ярлык, комплект Playwright с Firefox и пользовательский таймер systemd. Передайте каталог сборки и выбранный каталог данных. [Установщик Linux](packaging/linux/install-user.sh)
 
 Установщики Windows и macOS вызываются на целевой ОС после сборки. Третий параметр — каталог драйвера с node или node.exe и package/cli.js. [Windows](packaging/windows/install-user.ps1) · [macOS](packaging/macos/install-user.sh) · [Результаты проверок](docs/plans/02_VERIFICATION.md)
@@ -207,13 +213,13 @@ install -Dm755 target/release/belladonna-gui "$HOME/.local/bin/belladonna-gui"
 Если графический интерфейс не нужен, устанавливать Qt не требуется:
 
 ```sh
-cargo build --release --locked --bin belladonna
+cargo build --release --locked --features cli --bin belladonna
 ```
 
 Или сразу установите консольную утилиту:
 
 ```sh
-cargo install --path . --locked --bin belladonna
+cargo install --path . --locked --features cli --bin belladonna
 ```
 
 ## Первый запуск
@@ -329,7 +335,8 @@ belladonna --data-dir ./my-data init
 cargo fmt --all
 cargo clippy --locked --all-targets -- -W clippy::pedantic -D warnings
 cargo test --locked --workspace
-cargo test --locked --workspace --features anytype
+cargo test --locked --workspace --features cli
+cargo test --locked --workspace --features cli,anytype
 ```
 
 `--workspace` проверяет в том числе самостоятельный крейт `anytype`. В сборку приложения он входит только с одноимённой фичей.
@@ -339,6 +346,7 @@ cargo test --locked --workspace --features anytype
 ```sh
 cargo clippy --locked --all-targets --features desktop -- -W clippy::pedantic -D warnings
 cargo test --locked --features desktop
+cargo test --locked --features cli,desktop
 ```
 
 См. также [предметное описание](docs/architecture/01_DOMAIN.md), [документацию проекта](docs/) и [правила коммитов и проверок](AGENTS.md). Архитектурная документация описывает в том числе целевую модель, а не только уже реализованное поведение.registry

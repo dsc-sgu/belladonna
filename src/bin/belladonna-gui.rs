@@ -595,6 +595,7 @@ mod tests {
     use super::*;
     #[cfg(feature = "anytype")]
     use belladonna::application::{FirefoxAuthenticator, FnsHttpReader};
+    #[cfg(any(feature = "anytype", feature = "cli"))]
     use qtbridge::qtbridge_type_lib::QString;
 
     #[cfg(not(feature = "anytype"))]
@@ -674,6 +675,7 @@ mod tests {
         assert!(settings.has_secret);
     }
 
+    #[cfg(feature = "cli")]
     #[test]
     #[ignore = "requires Qt Quick, an offscreen platform and the built CLI binary"]
     fn cli_and_qt_share_evidence_and_detect_a_stale_settlement() {
@@ -695,6 +697,7 @@ mod tests {
         assert_eq!(window.run(), 0);
     }
 
+    #[cfg(feature = "cli")]
     async fn economy_fixture(app: &Application, dir: &std::path::Path) -> Value {
         use belladonna::application::{
             ObligationDirection, ObligationDraft, PurchaseDraft, RepaymentPart, SettlementDraft,
@@ -768,6 +771,7 @@ mod tests {
         json!({"purchase":purchase.id, "payment":payment, "document":document, "apply_url":url})
     }
 
+    #[cfg(feature = "cli")]
     async fn economy_payment(app: &Application, date: &str, amount_minor: i64) -> String {
         use belladonna::application::{PaymentDirection, PaymentDraft};
         app.register_payment(PaymentDraft {
@@ -781,6 +785,7 @@ mod tests {
         .id
     }
 
+    #[cfg(feature = "cli")]
     async fn serve_cli_settlement(
         dir: &std::path::Path,
         payment: &str,

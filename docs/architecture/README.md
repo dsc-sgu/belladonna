@@ -4,7 +4,7 @@
 
 Схемы показывают работающие вызовы и потоки данных, а не [целевую архитектуру](05_RUST_ARCHITECTURE.md).
 
-- [Приложение: CLI, Qt, Application и SQLite](application.svg). Обе точки входа используют [один фасад](../../src/application/mod.rs). Часть правил учёта выполняется внутри [транзакций хранилища](../../src/storage/sqlite/ledger.rs).
+- [Приложение: CLI, Qt, Application и SQLite](application.svg). По умолчанию собирается библиотека `belladonna`. Консоль (`cli`) и окно Qt (`desktop`) включаются независимо и используют [один фасад](../../src/application/mod.rs). Часть правил учёта выполняется внутри [транзакций хранилища](../../src/storage/sqlite/ledger.rs).
 - [Банковский импорт: OFX, CSV и библиотеки выписок](bank-import.svg). [Приложение](../../src/application/bank.rs) вызывает [адаптер OFX](../../src/integrations/bank/ofx.rs), а не `Builder`. [Т-Банк](../../crates/tbank/src/lib.rs) определяет свой `BankOperation`; [Ozon](../../crates/ozon/src/lib.rs) использует тип из [bank-statement](../../crates/bank-statement/src/lib.rs).
 
 ### Интеграции и библиотеки
