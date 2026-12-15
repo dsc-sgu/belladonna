@@ -1,5 +1,12 @@
 # Архитектура проекта Белладона
 
+## Текущая реализация
+
+Снимок кода на `19e4bc4` после слияния МР №13 и №14. Схемы показывают работающие вызовы и потоки данных, а не [целевую архитектуру](05_RUST_ARCHITECTURE.md).
+
+- [Приложение: CLI, Qt, Application и SQLite](application.svg). Обе точки входа используют [один фасад](../../src/application/mod.rs). Часть правил учёта выполняется внутри [транзакций хранилища](../../src/storage/sqlite/ledger.rs).
+- [Банковский импорт: OFX, CSV и библиотеки выписок](bank-import.svg). [Приложение](../../src/application/bank.rs) вызывает [драйвер OFX](../../src/drivers/ofx.rs), а не `Builder`. [Т-Банк](../../crates/tbank/src/lib.rs) определяет свой `BankOperation`; [Ozon](../../crates/ozon/src/lib.rs) использует тип из [bank-statement](../../crates/bank-statement/src/lib.rs).
+
 ## Предметный указатель
 
 - Подробнее с описанием предметной области можно ознакомиться в [01_DOMAIN.md](01_DOMAIN.md).
