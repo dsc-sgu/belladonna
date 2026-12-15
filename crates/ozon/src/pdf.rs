@@ -2,7 +2,7 @@
 
 use std::{collections::HashSet, path::Path};
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{FixedOffset, NaiveDate, NaiveDateTime};
 use regex::Regex;
 
 use crate::{Operation, OperationKind, ParseReport, RowError, Statement};
@@ -29,7 +29,22 @@ pub enum FileError {
 /// # Errors
 /// Возвращает ошибку, если PDF не прочитан или не удалось разобрать реквизиты выписки.
 pub fn parse(path: impl AsRef<Path>) -> Result<ParseReport<Operation>, FileError> {
-    parse_text(&statement_pdf::read_text(path)?)
+    let mut pages = statement_pdf::read_pages(path)?;
+    for (index, page) in pages.iter_mut().enumerate() {
+        strip_page_number(page, index + 1);
+    }
+    parse_text(&pages.concat())
+}
+
+fn strip_page_number(page: &mut String, number: usize) {
+    // Отдельная строка цифр внутри страницы может быть частью документа или счёта.
+    if let Some(body) = page.strip_suffix('\n')
+        && let Some(last) = body.rsplit('\n').next()
+        && last.trim() == number.to_string()
+    {
+        page.truncate(body.len() - last.len());
+        page.push('\n'); // сохраняем нумерацию строк для RowError
+    }
 }
 
 fn parse_text(text: &str) -> Result<ParseReport<Operation>, FileError> {
@@ -77,7 +92,9 @@ fn parse_text(text: &str) -> Result<ParseReport<Operation>, FileError> {
             })
             .transpose()
     };
+    let table = Table::find(text)?;
     let statement = Statement {
+        operation_offset: table.offset,
         document_number: identifier(regex!(r"(?m)^№\s*([^\s]+)\s+от"))?,
         currency_label: identifier(regex!(r"(?m)^Валюта:[ \t]*(.+)$"))?,
         generated_at: regex!(r"Дата и время формирования документа:\s*([\d.]+ [\d:]+)")
@@ -97,7 +114,7 @@ fn parse_text(text: &str) -> Result<ParseReport<Operation>, FileError> {
         opening_balance: balance("Входящий остаток:")?,
         closing_balance: balance("Исходящий остаток:")?,
     };
-    let (parsed, unparsed) = parse_operations(text)?;
+    let (parsed, unparsed) = parse_operations(&table);
     Ok(ParseReport {
         statement,
         parsed,
@@ -105,7 +122,49 @@ fn parse_text(text: &str) -> Result<ParseReport<Operation>, FileError> {
     })
 }
 
-fn parse_operations(text: &str) -> Result<(Vec<Operation>, Vec<RowError>), FileError> {
+mod extended;
+
+struct Table<'a> {
+    body: &'a str,
+    first_line: usize,
+    offset: Option<FixedOffset>,
+    extended: bool,
+}
+
+impl<'a> Table<'a> {
+    fn find(text: &'a str) -> Result<Self, FileError> {
+        let classic = regex!(r"(?m)^.*Дата операции.*Назначение платежа.*$");
+        let extended = regex!(
+            r"(?mx)^Дата\s+операции\s+Сумма\s+операции\s+
+                (?:\(МСК\)\s+)?Назначение\s+Остаток\s+после\s+
+                Документ\s+Российские\s+Валюта\s+
+                Дата\s+обработки\s+платежа\s+операции\s+
+                рубли\s+операции[\x20\t]*\r?$"
+        );
+        let (header, extended) = if let Some(header) = extended.find(text) {
+            (header, true)
+        } else {
+            (
+                classic
+                    .find(text)
+                    .ok_or(FileError::Invalid("нет таблицы операций"))?,
+                false,
+            )
+        };
+        Ok(Self {
+            body: text[header.end()..].strip_prefix('\n').unwrap_or_default(),
+            first_line: text[..header.end()].lines().count() + 1,
+            offset: if header.as_str().contains("(МСК)") {
+                FixedOffset::east_opt(3 * 3600)
+            } else {
+                None
+            },
+            extended,
+        })
+    }
+}
+
+fn parse_operations(table: &Table<'_>) -> (Vec<Operation>, Vec<RowError>) {
     let mut parsed = Vec::new();
     let mut unparsed = Vec::new();
     let mut documents = HashSet::new();
@@ -114,15 +173,17 @@ fn parse_operations(text: &str) -> Result<(Vec<Operation>, Vec<RowError>), FileE
     let candidate = regex!(
         r"^(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}[ \t]+\S|(?:\S+\s+)?\d{1,2}:\d{2}(?::\d{2})?\s+\d+\b)"
     );
-    let mut lines = text.split_inclusive('\n').enumerate();
-    lines
-        .find(|(_, l)| l.contains("Дата операции") && l.contains("Назначение платежа"))
-        .ok_or(FileError::Invalid("нет таблицы операций"))?;
+    let lines = table.body.split_inclusive('\n').enumerate();
+    let parse_row = if table.extended {
+        extended::operation
+    } else {
+        operation
+    };
     let mut current = String::new();
     let mut first_line = 0;
     let mut finish = |line, block: &str| {
         let raw = block.trim_end_matches(['\n', '\r']);
-        let result = operation(raw).and_then(|op| {
+        let result = parse_row(raw).and_then(|op| {
             if documents.insert(op.document.clone()) {
                 Ok(op)
             } else {
@@ -147,7 +208,13 @@ fn parse_operations(text: &str) -> Result<(Vec<Operation>, Vec<RowError>), FileE
         {
             continue;
         }
-        if candidate.is_match(trimmed) && !current.is_empty() {
+        let starts_row = if table.extended {
+            extended::starts_row(trimmed)
+                || (current.lines().take(2).count() == 2 && candidate.is_match(trimmed))
+        } else {
+            candidate.is_match(trimmed)
+        };
+        if starts_row && !current.is_empty() {
             finish(first_line, &current);
             current.clear();
         }
@@ -155,14 +222,14 @@ fn parse_operations(text: &str) -> Result<(Vec<Operation>, Vec<RowError>), FileE
             if trimmed.is_empty() {
                 continue;
             }
-            first_line = index + 1;
+            first_line = table.first_line + index;
         }
         current.push_str(line);
     }
     if !current.is_empty() {
         finish(first_line, &current);
     }
-    Ok((parsed, unparsed))
+    (parsed, unparsed)
 }
 
 fn kopecks(s: &str) -> Result<i64, &'static str> {
@@ -200,13 +267,33 @@ fn operation(source: &str) -> Result<Operation, &'static str> {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
+    let mut op = base_operation(
+        source,
+        doc.to_owned(),
+        &format!("{date} {time}"),
+        description,
+        kopecks(&amount[1])?,
+    )?;
+    op.original_amount = original_amount;
+    Ok(op)
+}
+
+fn base_operation(
+    source: &str,
+    document: String,
+    time: &str,
+    description: String,
+    amount: i64,
+) -> Result<Operation, &'static str> {
     let mut op = Operation {
         raw: source.to_owned(),
-        document: doc.to_owned(),
-        time: NaiveDateTime::parse_from_str(&format!("{date} {time}"), "%d.%m.%Y %H:%M:%S")
+        document,
+        time: NaiveDateTime::parse_from_str(time, "%d.%m.%Y %H:%M:%S")
             .map_err(|_| "дата операции")?,
-        amount: kopecks(&amount[1])?,
-        original_amount,
+        processed_at: None,
+        balance_after: None,
+        amount,
+        original_amount: None,
         purchased_at: None,
         accrual_period: None,
         counterparty: regex!(
