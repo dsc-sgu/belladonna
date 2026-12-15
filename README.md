@@ -86,6 +86,8 @@ cp tests/fixtures/portfolio.json "$sample/raw/portfolio/"
 
 ## Библиотека
 
+В Rust идентификаторы имеют [отдельные типы](src/finance/types.rs): `AccountId`, `AssetId`, `OperationId`, `TradeId`, `ReceiptId`, `BankId`, `ExternalId`. Валюта — тоже `AssetId`. Создание: `AssetId::from("RUB")`, чтение: `id.as_str()`. В JSON и Parquet это строки. В отчётах `Total<Mcc>`, `Total<Category>` и `Total<PurchaseClass>` различают код продавца, категорию операции и класс позиции.
+
 ```rust,no_run
 use belladonna::Store;
 

@@ -5,11 +5,16 @@ mod model;
 mod portfolio;
 mod positions;
 mod snapshot;
+mod types;
 
 pub use model::{Item, Movement, MovementKind, Operation, OperationKind, Receipt, Trade};
 pub use portfolio::{Account, AccountKind, Asset, AssetKind, Portfolio, Price};
 pub use positions::{Position, Valuation};
 pub use rust_decimal::Decimal;
+pub use types::{
+    AccountId, AccountNumber, AssetId, BankId, Category, ExternalId, Mcc, OperationId,
+    PurchaseClass, ReceiptId, Ticker, TradeId,
+};
 
 use duckdb::Connection;
 use serde::Serialize;
@@ -46,9 +51,9 @@ pub enum Error {
 }
 
 #[derive(Debug, Serialize)]
-pub struct Total {
-    pub currency: String,
-    pub group: Option<String>,
+pub struct Total<G> {
+    pub currency: AssetId,
+    pub group: Option<G>,
     pub spent: Decimal,
 }
 
@@ -58,9 +63,9 @@ pub struct Report {
     pub movements: i64,
     pub receipts: i64,
     pub unreconciled: i64,
-    pub by_mcc: Vec<Total>,
-    pub by_category: Vec<Total>,
-    pub by_class: Vec<Total>,
+    pub by_mcc: Vec<Total<Mcc>>,
+    pub by_category: Vec<Total<Category>>,
+    pub by_class: Vec<Total<PurchaseClass>>,
 }
 
 #[derive(Debug, Clone)]
@@ -149,20 +154,21 @@ fn database() -> Result<Connection> {
     Ok(db)
 }
 
+fn totals<G: From<String>>(db: &Connection, sql: &str) -> Result<Vec<Total<G>>> {
+    let mut query = db.prepare(sql)?;
+    let mut rows = query.query([])?;
+    let mut totals = Vec::new();
+    while let Some(row) = rows.next()? {
+        totals.push(Total {
+            currency: row.get::<_, String>(0)?.into(),
+            group: row.get::<_, Option<String>>(1)?.map(G::from),
+            spent: decimal::from_sql(&row.get::<_, String>(2)?)?,
+        });
+    }
+    Ok(totals)
+}
+
 fn report(db: &Connection) -> Result<Report> {
-    let totals = |sql: &str| -> Result<Vec<Total>> {
-        let mut query = db.prepare(sql)?;
-        let mut rows = query.query([])?;
-        let mut totals = Vec::new();
-        while let Some(row) = rows.next()? {
-            totals.push(Total {
-                currency: row.get(0)?,
-                group: row.get(1)?,
-                spent: decimal::from_sql(&row.get::<_, String>(2)?)?,
-            });
-        }
-        Ok(totals)
-    };
     let (operations, receipts) = db.query_row(
         "SELECT count(*), count(receipt) FROM operations",
         [],
@@ -178,12 +184,15 @@ fn report(db: &Connection) -> Result<Report> {
             |row| row.get(0),
         )?,
         by_mcc: totals(
+            db,
             "SELECT currency, mcc, sum(amount)::VARCHAR FROM purchase_debits GROUP BY ALL ORDER BY ALL",
         )?,
         by_category: totals(
+            db,
             "SELECT currency, category, sum(amount)::VARCHAR FROM purchase_debits GROUP BY ALL ORDER BY ALL",
         )?,
         by_class: totals(
+            db,
             "SELECT currency, purchase_class, sum(amount)::VARCHAR FROM purchases GROUP BY ALL ORDER BY ALL",
         )?,
     })

@@ -1,4 +1,7 @@
-use super::{Error, Result, decimal::deserialize};
+use super::{
+    AccountId, AssetId, Category, Error, ExternalId, Mcc, OperationId, PurchaseClass, ReceiptId,
+    Result, TradeId, decimal,
+};
 use bank_statement::{BankOperation, OperationKind as BankKind};
 use chrono::{DateTime, FixedOffset, NaiveDate};
 use rust_decimal::Decimal;
@@ -8,8 +11,8 @@ use std::collections::BTreeMap;
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct Rules {
-    mcc: BTreeMap<String, String>,
-    purchases: BTreeMap<String, String>,
+    mcc: BTreeMap<Mcc, PurchaseClass>,
+    purchases: BTreeMap<String, PurchaseClass>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,12 +43,19 @@ pub enum MovementKind {
     Tax,
 }
 
+/// Изменение количества актива. Идентификатор счёта нельзя использовать вместо актива.
+///
+/// ```compile_fail,E0308
+/// use belladonna::finance::{AccountId, AssetId};
+/// let account = AccountId::from("broker");
+/// let asset: AssetId = account;
+/// ```
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Movement {
-    pub account_id: String,
-    pub asset_id: String,
-    #[serde(deserialize_with = "deserialize")]
+    pub account_id: AccountId,
+    pub asset_id: AssetId,
+    #[serde(deserialize_with = "decimal::deserialize")]
     pub quantity: Decimal,
     #[serde(default)]
     pub kind: MovementKind,
@@ -54,35 +64,35 @@ pub struct Movement {
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Trade {
-    pub id: String,
-    #[serde(deserialize_with = "deserialize")]
+    pub id: TradeId,
+    #[serde(deserialize_with = "decimal::deserialize")]
     pub execution_price: Decimal,
-    pub currency: String,
+    pub currency: AssetId,
     pub settlement_date: Option<NaiveDate>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Operation {
-    pub id: String,
+    pub id: OperationId,
     pub occurred_at: DateTime<FixedOffset>,
     pub kind: OperationKind,
     pub movements: Vec<Movement>,
     pub trade: Option<Trade>,
     pub description: Option<String>,
-    pub category: Option<String>,
-    pub mcc: Option<String>,
-    pub bank_category: Option<String>,
-    pub external_id: Option<String>,
+    pub category: Option<Category>,
+    pub mcc: Option<Mcc>,
+    pub bank_category: Option<Category>,
+    pub external_id: Option<ExternalId>,
     #[serde(skip)]
-    pub mcc_class: Option<String>,
+    pub mcc_class: Option<PurchaseClass>,
     #[serde(skip)]
     pub receipt: Option<Receipt>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Receipt {
-    pub id: String,
+    pub id: ReceiptId,
     pub items: Vec<Item>,
 }
 
@@ -90,13 +100,13 @@ pub struct Receipt {
 pub struct Item {
     pub title: Option<String>,
     pub amount: Decimal,
-    pub purchase_class: Option<String>,
+    pub purchase_class: Option<PurchaseClass>,
 }
 
 impl Operation {
-    pub(super) fn bank(row: BankOperation, account_id: String) -> Result<Self> {
+    pub(super) fn bank(row: BankOperation, account_id: AccountId) -> Result<Self> {
         let amount = row.amount.minor;
-        if matches!(amount, 0 | i64::MIN) {
+        if amount == 0 {
             return Err(Error::Invalid("Недопустимая сумма движения"));
         }
         let kind = match row.kind {
@@ -111,31 +121,31 @@ impl Operation {
             _ => OperationKind::Other,
         };
         Ok(Self {
-            id: format!("{account_id}:{}", component(&row.external_id)),
+            id: format!("{account_id}:{}", component(&row.external_id)).into(),
             occurred_at: row.occurred_at,
             kind,
             movements: vec![Movement {
                 account_id,
-                asset_id: row.amount.currency,
+                asset_id: row.amount.currency.into(),
                 quantity: Decimal::new(amount, 2),
                 kind: MovementKind::Principal,
             }],
             trade: None,
             description: row.description,
-            category: row.user_category.or_else(|| row.bank_category.clone()),
-            bank_category: row.bank_category,
-            external_id: Some(row.external_id),
-            mcc: row.mcc,
+            category: row.user_category.map(Category::from),
+            bank_category: row.bank_category.map(Category::from),
+            external_id: Some(row.external_id.into()),
+            mcc: row.mcc.map(Mcc::from),
             mcc_class: None,
             receipt: None,
         })
     }
 
     pub(super) fn classify(&mut self, rules: &Rules) {
-        self.mcc = self
-            .mcc
-            .take()
-            .filter(|s| s.len() == 4 && s.bytes().all(|b| b.is_ascii_digit()));
+        if self.category.is_none() {
+            self.category.clone_from(&self.bank_category);
+        }
+        self.mcc = self.mcc.take().filter(Mcc::is_valid);
         self.mcc_class = self
             .mcc
             .as_ref()
@@ -144,7 +154,7 @@ impl Operation {
     }
 
     // С чеком сверяем только основную сумму, без налога и комиссии.
-    pub(super) fn purchase(&self) -> Option<(&str, Decimal)> {
+    pub(super) fn purchase(&self) -> Option<(&AssetId, Decimal)> {
         if self.kind != OperationKind::Purchase {
             return None;
         }
@@ -167,7 +177,7 @@ pub(super) fn component(id: &str) -> String {
 type MatchKey = (i64, Decimal);
 
 #[derive(Default)]
-pub(super) struct Receipts(BTreeMap<String, (MatchKey, Receipt)>);
+pub(super) struct Receipts(BTreeMap<ReceiptId, (MatchKey, Receipt)>);
 
 impl Receipts {
     pub(super) fn add(&mut self, source: fns::Receipt<'_>, rules: &Rules) -> Result<()> {
@@ -181,10 +191,10 @@ impl Receipts {
         let Some(items) = source.items else {
             return Ok(());
         };
-        let id = source.identity.map_or_else(
+        let id = ReceiptId::from(source.identity.map_or_else(
             || format!("fns:{}", source.key),
             |f| format!("{}:{}:{}", f.drive, f.document, f.sign),
-        );
+        ));
         let key = (
             source
                 .occurred_at
@@ -228,7 +238,7 @@ impl Receipts {
         }
         let mut candidates = BTreeMap::new();
         for op in operations {
-            let Some(("RUB", amount)) = op.purchase() else {
+            let Some((_, amount)) = op.purchase().filter(|(id, _)| id.as_str() == "RUB") else {
                 continue;
             };
             let minute = op

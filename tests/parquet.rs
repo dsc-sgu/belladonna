@@ -1,4 +1,4 @@
-use belladonna::finance::{Decimal, Store};
+use belladonna::finance::{Category, Decimal, Mcc, PurchaseClass, Store};
 use serde_json::json;
 use std::fs;
 
@@ -32,9 +32,12 @@ fn late_receipt_replaces_the_mcc_fallback_without_changing_spending() {
     assert_eq!(&fs::read(store.path()).unwrap()[..4], b"PAR1");
     assert_eq!(first.movements, 2);
     assert_eq!(first.receipts, 0);
-    assert_eq!(first.by_class[0].group.as_deref(), Some("Рестораны"));
+    assert_eq!(
+        first.by_class[0].group,
+        Some(PurchaseClass::from("Рестораны"))
+    );
     assert_eq!(first.by_class[0].spent, Decimal::new(2505, 1));
-    assert_eq!(first.by_category[0].group.as_deref(), Some("Обеды"));
+    assert_eq!(first.by_category[0].group, Some(Category::from("Обеды")));
     fs::write(
         dir.path().join("rules.toml"),
         "[purchases]\n'Чай' = 'Напитки'\n'Пирог' = 'Еда'\n",
@@ -47,13 +50,13 @@ fn late_receipt_replaces_the_mcc_fallback_without_changing_spending() {
     let later = Store::new(dir.path()).report().unwrap();
     assert_eq!(later.receipts, 1);
     assert_eq!(later.by_mcc.len(), 1);
-    assert_eq!(later.by_mcc[0].group.as_deref(), Some("5812"));
+    assert_eq!(later.by_mcc[0].group, Some(Mcc::from("5812")));
     assert_eq!(later.by_mcc[0].spent, Decimal::new(2505, 1));
     assert_eq!(
         later
             .by_class
             .iter()
-            .map(|t| (t.group.as_deref(), t.spent))
+            .map(|t| (t.group.as_ref().map(PurchaseClass::as_str), t.spent))
             .collect::<Vec<_>>(),
         [
             (Some("Еда"), Decimal::new(1505, 1)),
@@ -178,4 +181,40 @@ fn old_snapshot_requires_reimport_instead_of_guessing_amount_units() {
         store.rebuild().unwrap().by_class[0].spent,
         Decimal::new(2505, 1)
     );
+}
+
+#[test]
+fn identifiers_and_mcc_keep_leading_zeroes_across_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    store.init().unwrap();
+    fs::write(
+        dir.path().join("rules.toml"),
+        "[mcc]\n'0742' = 'Ветеринария'\n",
+    )
+    .unwrap();
+    let portfolio = serde_json::from_value(json!({
+        "accounts": [{"id":"001", "kind":"bank", "number":"000123"}],
+        "assets": [{"id":"RUB", "kind":"currency"}],
+        "operations": [{
+            "id":"002", "kind":"purchase", "mcc":"0742", "bank_category":"Услуги",
+            "occurred_at":"2026-03-02T00:11:12+03:00",
+            "movements":[{"asset_id":"RUB", "account_id":"001", "quantity":"-25"}]
+        }]
+    }))
+    .unwrap();
+    store.rebuild_with(portfolio).unwrap();
+    let report = store.report().unwrap();
+    assert_eq!(report.by_mcc[0].group, Some(Mcc::from("0742")));
+    assert_eq!(report.by_category[0].group, Some(Category::from("Услуги")));
+    assert_eq!(
+        report.by_class[0].group,
+        Some(PurchaseClass::from("Ветеринария"))
+    );
+    assert_eq!(json!(report)["by_mcc"][0]["group"], "0742");
+    let ids: (String, String, String) = store.connection().unwrap().query_row(
+        "SELECT p.operation_id, a.id, a.number FROM purchases p JOIN accounts a ON p.account_id = a.id", [],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    ).unwrap();
+    assert_eq!(ids, ("002".into(), "001".into(), "000123".into()));
 }

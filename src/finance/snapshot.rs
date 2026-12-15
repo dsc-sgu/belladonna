@@ -15,7 +15,7 @@ struct StoredOperation<'a> {
     #[serde(flatten)]
     operation: &'a Operation,
     offset_seconds: i32,
-    mcc_class: Option<&'a str>,
+    mcc_class: Option<&'a super::PurchaseClass>,
     receipt: Option<&'a super::Receipt>,
 }
 
@@ -74,7 +74,7 @@ fn write(dir: &Path, data: &Portfolio) -> Result<()> {
         .iter()
         .map(|operation| StoredOperation {
             operation,
-            mcc_class: operation.mcc_class.as_deref(),
+            mcc_class: operation.mcc_class.as_ref(),
             receipt: operation.receipt.as_ref(),
             offset_seconds: operation.occurred_at.offset().local_minus_utc(),
         })

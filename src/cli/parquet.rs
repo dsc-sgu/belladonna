@@ -57,7 +57,7 @@ fn execute(args: Cli) -> Result<Value> {
             Ok(json!({"raw":directory.join("raw"), "rules":directory.join("rules.toml")}))
         }
         Command::Positions { at, currency } => {
-            Ok(serde_json::to_value(store.positions(&currency, at)?)?)
+            Ok(serde_json::to_value(store.positions(currency, at)?)?)
         }
         Command::Import => Ok(serde_json::to_value(store.rebuild()?)?),
         Command::Report => Ok(serde_json::to_value(store.report()?)?),
@@ -71,7 +71,7 @@ pub(super) fn main() -> ExitCode {
         Ok(data) => {
             match format {
                 Format::Json => {
-                    println!("{}", json!({"schema_version":SCHEMA_VERSION, "data":data}))
+                    println!("{}", json!({"schema_version":SCHEMA_VERSION, "data":data}));
                 }
                 Format::Text => println!("{data:#}"),
             }

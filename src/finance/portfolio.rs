@@ -1,7 +1,6 @@
 use super::model::{MovementKind, Operation, OperationKind, component};
 use super::{
-    Error, Result,
-    decimal::{deserialize, fits},
+    AccountId, AccountNumber, AssetId, BankId, Error, OperationId, Result, Ticker, decimal,
 };
 use bank_statement::BankOperation;
 use chrono::{DateTime, FixedOffset};
@@ -22,11 +21,11 @@ pub enum AccountKind {
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Account {
-    pub id: String,
+    pub id: AccountId,
     pub kind: AccountKind,
     pub name: Option<String>,
-    pub bank_id: Option<String>,
-    pub number: Option<String>,
+    pub bank_id: Option<BankId>,
+    pub number: Option<AccountNumber>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,19 +42,19 @@ pub enum AssetKind {
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Asset {
-    pub id: String,
+    pub id: AssetId,
     pub kind: AssetKind,
     pub name: Option<String>,
-    pub ticker: Option<String>,
+    pub ticker: Option<Ticker>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Price {
-    pub asset_id: String,
-    pub currency: String,
+    pub asset_id: AssetId,
+    pub currency: AssetId,
     pub quoted_at: DateTime<FixedOffset>,
-    #[serde(deserialize_with = "deserialize")]
+    #[serde(deserialize_with = "decimal::deserialize")]
     pub price: Decimal,
 }
 
@@ -71,10 +70,10 @@ pub struct Portfolio {
 
 #[derive(Default)]
 pub(super) struct Catalog {
-    accounts: BTreeMap<String, Account>,
-    assets: BTreeMap<String, Asset>,
-    operations: BTreeMap<String, Operation>,
-    prices: BTreeMap<(String, String, DateTime<FixedOffset>), Price>,
+    accounts: BTreeMap<AccountId, Account>,
+    assets: BTreeMap<AssetId, Asset>,
+    operations: BTreeMap<OperationId, Operation>,
+    prices: BTreeMap<(AssetId, AssetId, DateTime<FixedOffset>), Price>,
 }
 
 fn insert<K: Ord, V: Eq>(
@@ -95,23 +94,25 @@ fn insert<K: Ord, V: Eq>(
 
 impl Catalog {
     pub(super) fn bank(&mut self, row: BankOperation) -> Result<()> {
-        let id = format!(
+        let id = AccountId::from(format!(
             "bank:{}:{}",
             component(&row.bank_id),
             component(&row.account_id)
-        );
-        self.accounts.entry(id.clone()).or_insert_with(|| Account {
-            id: id.clone(),
-            kind: AccountKind::Bank,
-            name: row.account_name.clone(),
-            bank_id: Some(row.bank_id.clone()),
-            number: Some(row.account_id.clone()),
-        });
+        ));
+        self.accounts
+            .entry(id.clone())
+            .or_insert_with_key(|key| Account {
+                id: key.clone(),
+                kind: AccountKind::Bank,
+                name: row.account_name.clone(),
+                bank_id: Some(row.bank_id.clone().into()),
+                number: Some(row.account_id.clone().into()),
+            });
         let currency = self
             .assets
-            .entry(row.amount.currency.clone())
-            .or_insert_with(|| Asset {
-                id: row.amount.currency.clone(),
+            .entry(row.amount.currency.clone().into())
+            .or_insert_with_key(|key| Asset {
+                id: key.clone(),
                 kind: AssetKind::Currency,
                 name: None,
                 ticker: None,
@@ -132,7 +133,7 @@ impl Catalog {
 
     pub(super) fn merge(&mut self, other: Portfolio) -> Result<()> {
         for account in other.accounts {
-            if account.id.trim().is_empty() || account.id.starts_with("bank:") {
+            if account.id.as_str().trim().is_empty() || account.id.as_str().starts_with("bank:") {
                 return Err(Error::Invalid(
                     "Некорректный или зарезервированный ID счёта",
                 ));
@@ -145,7 +146,7 @@ impl Catalog {
             )?;
         }
         for asset in other.assets {
-            if asset.id.trim().is_empty() {
+            if asset.id.as_str().trim().is_empty() {
                 return Err(Error::Invalid("Пустой ID актива"));
             }
             insert(
@@ -156,7 +157,7 @@ impl Catalog {
             )?;
         }
         for op in other.operations {
-            if op.id.trim().is_empty() || op.id.starts_with("bank:") {
+            if op.id.as_str().trim().is_empty() || op.id.as_str().starts_with("bank:") {
                 return Err(Error::Invalid(
                     "Некорректный или зарезервированный ID операции",
                 ));
@@ -179,7 +180,7 @@ impl Catalog {
         Ok(())
     }
 
-    fn currency(&self, id: &str) -> bool {
+    fn currency(&self, id: &AssetId) -> bool {
         self.assets
             .get(id)
             .is_some_and(|a| a.kind == AssetKind::Currency)
@@ -203,7 +204,7 @@ impl Catalog {
                         "В движении указан неизвестный счёт или актив",
                     ));
                 }
-                if movement.quantity.is_zero() || !fits(movement.quantity) {
+                if movement.quantity.is_zero() || !decimal::fits(movement.quantity) {
                     return Err(Error::Invalid("Недопустимое количество актива"));
                 }
             }
@@ -238,9 +239,9 @@ impl Catalog {
                 && (!matches!(
                     op.kind,
                     OperationKind::Buy | OperationKind::Sell | OperationKind::Exchange
-                ) || trade.id.trim().is_empty()
+                ) || trade.id.as_str().trim().is_empty()
                     || trade.execution_price <= Decimal::ZERO
-                    || !fits(trade.execution_price)
+                    || !decimal::fits(trade.execution_price)
                     || !self.currency(&trade.currency))
             {
                 return Err(Error::Invalid("Некорректные данные сделки"));
@@ -250,7 +251,7 @@ impl Catalog {
             if !self.assets.contains_key(&quote.asset_id)
                 || !self.currency(&quote.currency)
                 || quote.price <= Decimal::ZERO
-                || !fits(quote.price)
+                || !decimal::fits(quote.price)
                 || quote.asset_id == quote.currency
             {
                 return Err(Error::Invalid(

@@ -1,5 +1,5 @@
 use super::{
-    Decimal, Error, Result, Store,
+    AccountId, AssetId, Decimal, Error, Result, Store,
     decimal::{PRECISION, from_sql},
 };
 use chrono::{DateTime, FixedOffset, Utc};
@@ -7,8 +7,8 @@ use serde::Serialize;
 
 #[derive(Debug, Serialize)]
 pub struct Position {
-    pub account_id: String,
-    pub asset_id: String,
+    pub account_id: AccountId,
+    pub asset_id: AssetId,
     pub quantity: Decimal,
     pub price: Option<Decimal>,
     pub quoted_at: Option<DateTime<Utc>>,
@@ -18,7 +18,7 @@ pub struct Position {
 #[derive(Debug, Serialize)]
 pub struct Valuation {
     pub at: DateTime<FixedOffset>,
-    pub currency: String,
+    pub currency: AssetId,
     pub positions: Vec<Position>,
     /// Нет итога, если хотя бы одну ненулевую позицию нельзя оценить.
     pub total: Option<Decimal>,
@@ -32,16 +32,17 @@ impl Store {
     /// Ошибка чтения снимка или результат не представим без округления.
     pub fn positions(
         &self,
-        currency: &str,
+        currency: impl Into<AssetId>,
         at: Option<DateTime<FixedOffset>>,
     ) -> Result<Valuation> {
-        if currency.trim().is_empty() {
+        let currency = currency.into();
+        if currency.as_str().trim().is_empty() {
             return Err(Error::Invalid("Не указана валюта оценки"));
         }
         let at = at.unwrap_or_else(|| Utc::now().fixed_offset());
         let db = self.connection()?;
         let mut query = db.prepare(include_str!("positions.sql"))?;
-        let mut rows = query.query([currency, &at.to_rfc3339()])?;
+        let mut rows = query.query([currency.as_str(), &at.to_rfc3339()])?;
         let mut positions = Vec::new();
         let mut total = Some(Decimal::ZERO);
         while let Some(row) = rows.next()? {
@@ -64,8 +65,8 @@ impl Store {
                 _ => None,
             };
             positions.push(Position {
-                account_id: row.get(0)?,
-                asset_id: row.get(1)?,
+                account_id: row.get::<_, String>(0)?.into(),
+                asset_id: row.get::<_, String>(1)?.into(),
                 quantity,
                 price,
                 quoted_at,
@@ -74,7 +75,7 @@ impl Store {
         }
         Ok(Valuation {
             at,
-            currency: currency.to_owned(),
+            currency,
             positions,
             total,
         })
