@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1050" viewBox="0 0 1440 1050" role="img" aria-labelledby="title desc" lang="ru">
   <title id="title">Белладонна: как устроено приложение</title>
-  <desc id="desc">CLI и Qt вызывают Application в одной и той же библиотеке Rust. Application использует драйверы данных, платформенные адаптеры, предметные правила и SqliteStore. Часть SQL-запросов выполняется прямо из Application. Данные хранятся локально в SQLite.</desc>
+  <desc id="desc">CLI и Qt вызывают Application в одной и той же библиотеке Rust. Application использует интеграции, платформенные адаптеры, предметные правила и SqliteStore. Часть SQL-запросов выполняется прямо из Application. Данные хранятся локально в SQLite.</desc>
   <defs>
     <style>
       text { font: 19px Inter, Arial, sans-serif; fill: #222f48 }
@@ -19,7 +19,7 @@
   </defs>
   <rect width="1440" height="1050" fill="#f4f7fb"/>
   <text class="label" x="48" y="42">БЕЛЛАДОННА   /   01   ОБЩАЯ СХЕМА</text>
-  <text class="code" x="1392" y="42" text-anchor="end">master · 19e4bc4</text>
+  <text class="code" x="1392" y="42" text-anchor="end">Anytype · опционально</text>
   <text class="title" x="48" y="100">Два интерфейса, одно ядро на Rust</text>
   <path d="M1100 89h48" class="call"/><text x="1162" y="95" class="small">кто кого вызывает</text>
 
@@ -60,12 +60,12 @@
 
   <g transform="translate(48 578)">
     <rect class="box" width="312" height="256" rx="16"/>
-    <text x="22" y="42" class="h">Драйверы</text>
-    <text x="22" y="73" class="code">src/drivers</text>
+    <text x="22" y="42" class="h">Интеграции</text>
+    <text x="22" y="73" class="code">src/integrations</text>
     <path d="M22 95h268" class="rule"/>
-    <text x="22" y="131">ФНС · HTTP и архив</text>
+    <text x="22" y="131">ФНС · чеки из fns</text>
     <text x="22" y="164">Банк · OFX и CSV</text>
-    <text x="22" y="197">Anytype · чтение и запись</text>
+    <text x="22" y="197">Anytype · по фиче anytype</text>
     <text x="22" y="230">JSON · экспорт</text>
   </g>
   <g transform="translate(392 578)">

@@ -23,7 +23,7 @@
   </defs>
   <rect width="1440" height="1200" fill="#f4f7fb"/>
   <text class="label" x="48" y="42">БЕЛЛАДОННА   /   02   БАНКОВСКИЕ ВЫПИСКИ</text>
-  <text class="code" x="1392" y="42" text-anchor="end">master · 19e4bc4</text>
+  <text class="code" x="1392" y="42" text-anchor="end">src/integrations/bank</text>
   <text class="title" x="48" y="100">Как выписка попадает в базу</text>
   <path d="M1060 89h48" class="call"/><text x="1123" y="95" class="small">направление данных</text>
 
@@ -32,7 +32,7 @@
   <text class="h white" x="76" y="196">Application::read_ofx</text>
   <text class="light" x="424" y="196">Сначала импортирует OFX. Если настроен CSV, читает его после записи OFX.</text>
   <path d="M940 258V679" stroke="#c6d2df" stroke-width="2" stroke-dasharray="5 6"/>
-  <text class="label" x="48" y="279">01   ОСНОВНАЯ ВЫПИСКА   /   drivers::ofx</text>
+  <text class="label" x="48" y="279">01   ОСНОВНАЯ ВЫПИСКА   /   integrations::bank::ofx</text>
   <text class="label" x="968" y="279">02   ДОПОЛНЕНИЕ   /   CSV</text>
   <g transform="translate(48 303)">
     <rect width="420" height="130" rx="14" fill="#e6f0ff" stroke="#a6bfe8" stroke-width="1.5"/>
@@ -43,13 +43,13 @@
   <g transform="translate(492 303)">
     <rect width="420" height="130" rx="14" class="box"/>
     <text class="h" x="22" y="40">OFX 1.x · SGML</text>
-    <text class="module" x="22" y="76">drivers::ofx::parse_sgml</text>
+    <text class="module" x="22" y="76">bank::ofx::parse_sgml</text>
     <text class="small" x="22" y="106">Встроенный парсер приложения</text>
   </g>
   <g transform="translate(968 303)">
     <rect width="424" height="130" rx="14" class="box"/>
     <text class="h" x="22" y="40">CSV · если указан</text>
-    <text class="module" x="22" y="76">drivers::bank_csv::parse</text>
+    <text class="module" x="22" y="76">bank::csv::parse</text>
     <text class="small" x="22" y="106">Не вызывает tbank::csv</text>
   </g>
   <path class="call" d="M258 433v50"/><path class="call" d="M702 433v50"/><path class="call" d="M1180 433v50"/>
