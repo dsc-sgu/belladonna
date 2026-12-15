@@ -343,6 +343,7 @@ dependencies = [
  "serde_path_to_error",
  "sha2",
  "sqlx",
+ "tbank",
  "tempfile",
  "thiserror 2.0.21",
  "time",
@@ -2740,6 +2741,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roxmltree"
+version = "0.21.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rsa"
 version = "0.9.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3444,6 +3454,7 @@ dependencies = [
  "csv",
  "encoding_rs",
  "regex",
+ "roxmltree",
  "statement-pdf",
  "thiserror 2.0.21",
 ]

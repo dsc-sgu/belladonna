@@ -42,6 +42,7 @@ fn two_pdf_rows_cannot_claim_one_csv_operation() {
         account: "Тест".into(),
         status: "Ок".into(),
         time: rows[0].date.and_time(rows[0].time.unwrap()),
+        time_precision: crate::csv::TimePrecision::Minute,
         amount: Money {
             minor: -1000,
             currency: "RUB".into(),
@@ -88,4 +89,31 @@ fn credit_keeps_points_separate_and_does_not_invent_time() {
         panic!("expected credit")
     };
     assert_eq!(c.points.closing, 1100);
+}
+
+#[test]
+fn builder_matches_pdf_by_credit_contract_and_keeps_both_dates() {
+    let ofx = crate::ofx::parse_text(include_str!("../../tests/fixtures/operations.ofx")).unwrap();
+    let text = MOVEMENT
+        .replace("договора: TEST", "договора: test-credit")
+        .replace("01.02.2026    02.02.2026", "02.03.2026    03.03.2026")
+        .replace("-10.00 ₽", "-250.50 ₽")
+        .replace("09:30", "00:11");
+    let pdf = parse_text(&text).unwrap();
+    let rows = crate::Builder::new().pdf(&pdf).ofx(&ofx).unwrap().build();
+    assert_eq!(rows[0].posted_on.unwrap().to_string(), "2026-03-03");
+    assert_eq!(rows[0].posted_time.unwrap().to_string(), "10:40:00");
+    assert_eq!(
+        rows[0].occurred_at.to_rfc3339(),
+        "2026-03-02T00:11:12+03:00"
+    );
+    assert_eq!(rows[0].card.as_deref(), Some("0001"));
+    assert_eq!(rows[1].posted_on, None);
+    let unrelated = parse_text(&text.replace("test-credit", "another")).unwrap();
+    let rows = crate::Builder::new()
+        .ofx(&ofx)
+        .unwrap()
+        .pdf(&unrelated)
+        .build();
+    assert_eq!(rows[0].posted_on, None);
 }
