@@ -1568,3 +1568,76 @@ async fn tbank_csv_uses_account_amount_and_operation_time() {
     assert_eq!(entries["third"].mcc, None);
     assert_eq!(entries["fourth"].mcc, None);
 }
+
+const TBANK_OFX: &str = include_str!("../crates/tbank/tests/fixtures/operations.ofx");
+
+#[tokio::test]
+async fn tbank_xml_import_keeps_account_identity_and_excludes_points_from_payments() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let path = dir.path().join("operations.ofx");
+    std::fs::write(&path, TBANK_OFX).unwrap();
+    let id = app.add_ofx_connection("Т-Банк", &path).await.unwrap();
+    app.set_selected_connections(&[id]).await.unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let entries = app.list_bank_entries().await.unwrap();
+    assert_eq!(entries.len(), 2);
+    let purchase = &entries[0];
+    assert_eq!(purchase.external_key, entries[1].external_key);
+    assert_ne!(purchase.bank_account_id, entries[1].bank_account_id);
+    assert_eq!(purchase.accounting_date, "2026-03-02");
+    assert_eq!(purchase.counterparty_name.as_deref(), Some("Кафе & чай"));
+    assert_eq!(purchase.bank_category.as_deref(), Some("Рестораны"));
+    assert_eq!(entries[1].bank_category.as_deref(), Some("Бонусы"));
+    assert_eq!(entries[1].signed_amount_minor, 1000);
+    std::fs::write(&path, TBANK_OFX.replace("20260228", "20260227")).unwrap();
+    for _ in 0..2 {
+        assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+        assert_eq!(app.list_bank_entries().await.unwrap(), entries);
+    }
+}
+
+#[tokio::test]
+async fn tbank_user_category_from_csv_takes_priority_over_ofx_memo() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let path = dir.path().join("operations.ofx");
+    std::fs::write(&path, TBANK_OFX).unwrap();
+    let csv = dir.path().join("operations.csv");
+    std::fs::write(&csv, concat!(
+        "Дата операции;Сумма в валюте счёта;Валюта счёта;Статус;Категория по-умолчанию;Ваша категория;MCC\n",
+        "02.03.2026 00:11:12;-250,50;RUB;Ок;Рестораны;Обеды;5812\n",
+    )).unwrap();
+    let id = app
+        .add_ofx_connection_with_csv("Т-Банк", &path, Some(&csv))
+        .await
+        .unwrap();
+    app.set_selected_connections(&[id]).await.unwrap();
+    assert_eq!(app.sync_run().await.unwrap().state, "succeeded");
+    let entries = app.list_bank_entries().await.unwrap();
+    assert_eq!(entries[0].bank_category.as_deref(), Some("Обеды"));
+    assert_eq!(entries[0].mcc.as_deref(), Some("5812"));
+    assert_eq!(
+        app.get_bank_entry_sources(&entries[0].id)
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn invalid_ofx_amount_reports_line_and_leaves_no_partial_payments() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = Application::open(dir.path(), true).await.unwrap();
+    let path = dir.path().join("invalid.ofx");
+    std::fs::write(&path, TBANK_OFX.replace("-250.5000", "-250.001")).unwrap();
+    let id = app.add_ofx_connection("Т-Банк", &path).await.unwrap();
+    app.set_selected_connections(&[id]).await.unwrap();
+    let run = app.sync_run().await.unwrap();
+    assert_eq!(run.state, "failed");
+    let details = &run.connections[0].error.as_ref().unwrap()["details"];
+    assert_eq!(details["unparsed_rows"], 1);
+    assert_eq!(details["line"], 14);
+    assert_eq!(app.list_bank_entries().await.unwrap().len(), 0);
+}

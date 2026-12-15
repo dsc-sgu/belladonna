@@ -174,7 +174,7 @@ impl SqliteStore {
         &self,
         connection: &str,
         text: &str,
-        batch: Vec<Statement<'_>>,
+        batch: Vec<Statement>,
     ) -> Result<String> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let hash = format!("{:x}", Sha256::digest(text.as_bytes()));
@@ -182,24 +182,31 @@ impl SqliteStore {
             "INSERT INTO bank_statements(id, connection_id, file_hash, imported_at, posting_times_indexed)
              VALUES (?, ?, ?, ?, 1) ON CONFLICT(connection_id, file_hash) DO NOTHING RETURNING id",
         ).bind(new_id()).bind(connection).bind(&hash).bind(timestamp()).fetch_optional(&mut *tx).await?;
-        let (statement, index_times, is_new) = if let Some(id) = new_statement {
+        let (statement, index_statement, is_new) = if let Some(id) = new_statement {
             (id, true, true)
         } else {
             let (id, indexed): (String, bool) = sqlx::query_as(
-                "SELECT id, posting_times_indexed FROM bank_statements WHERE connection_id = ? AND file_hash = ?",
-            ).bind(connection).bind(hash).fetch_one(&mut *tx).await?;
+                "SELECT id, posting_times_indexed AND EXISTS (
+                    SELECT 1 FROM bank_statement_sections WHERE statement_id = bank_statements.id
+                 ) FROM bank_statements WHERE connection_id = ? AND file_hash = ?",
+            )
+            .bind(connection)
+            .bind(hash)
+            .fetch_one(&mut *tx)
+            .await?;
             (id, !indexed, false)
         };
-        if index_times {
+        if index_statement {
             for group in batch {
                 let account = save_bank_account(&mut tx, &group.account_key).await?;
+                save_statement_section(&mut tx, connection, &statement, &account, &group).await?;
                 for entry in group.entries {
                     save_bank_entry(
                         &mut tx,
                         connection,
                         &statement,
                         &account,
-                        group.currency,
+                        &group.currency,
                         &entry,
                     )
                     .await?;
@@ -208,13 +215,13 @@ impl SqliteStore {
         }
         if is_new {
             super::bank_manual_matches::match_statement_payments(&mut tx, &statement).await?;
-        } else if index_times {
+        } else if index_statement {
             sqlx::query("UPDATE bank_statements SET posting_times_indexed = 1 WHERE id = ?")
                 .bind(&statement)
                 .execute(&mut *tx)
                 .await?;
         }
-        if index_times {
+        if index_statement {
             register_statement_payments(&mut tx, &statement).await?;
         }
         tx.commit().await?;
@@ -386,35 +393,78 @@ async fn save_bank_account(tx: &mut Transaction<'_, Sqlite>, key: &str) -> Resul
     .await?)
 }
 
+async fn save_statement_section(
+    tx: &mut Transaction<'_, Sqlite>,
+    connection: &str,
+    statement: &str,
+    account: &str,
+    group: &Statement,
+) -> Result<()> {
+    let section: i64 = sqlx::query_scalar(
+        "INSERT INTO bank_statement_sections(statement_id, bank_account_id, account_type,
+                                             currency_code, starts_at, ends_at)
+         VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(statement)
+    .bind(account)
+    .bind(&group.account_type)
+    .bind(&group.currency)
+    .bind(&group.start)
+    .bind(&group.end)
+    .fetch_one(&mut **tx)
+    .await?;
+    for bonus in &group.bonuses {
+        let key = serde_json::to_string(&(account, &bonus.fitid))?;
+        let source = upsert_source(
+            tx,
+            connection,
+            "bank_bonus",
+            &key,
+            &to_raw_value(&bonus.raw)?,
+        )
+        .await?;
+        sqlx::query(
+            "INSERT INTO bank_statement_bonuses(section_id, source_record_id)
+             VALUES (?, ?) ON CONFLICT DO NOTHING",
+        )
+        .bind(section)
+        .bind(source)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
 async fn save_bank_entry(
     tx: &mut Transaction<'_, Sqlite>,
     connection: &str,
     statement: &str,
     account: &str,
     currency: &str,
-    entry: &Entry<'_>,
+    entry: &Entry,
 ) -> Result<()> {
     let id: String = sqlx::query_scalar(
         "INSERT INTO bank_entries(id, bank_account_id, external_key, accounting_date,
-                                   currency_code, signed_amount_minor, counterparty_name)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+                                   currency_code, signed_amount_minor, counterparty_name, bank_category)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(bank_account_id, external_key) DO UPDATE SET
-             counterparty_name = COALESCE(bank_entries.counterparty_name, excluded.counterparty_name)
+             counterparty_name = COALESCE(bank_entries.counterparty_name, excluded.counterparty_name),
+             bank_category = COALESCE(bank_entries.bank_category, excluded.bank_category)
          WHERE bank_entries.accounting_date = excluded.accounting_date
            AND bank_entries.currency_code = excluded.currency_code
            AND bank_entries.signed_amount_minor = excluded.signed_amount_minor
          RETURNING id",
-    ).bind(new_id()).bind(account).bind(entry.external_key).bind(&entry.accounting_date)
-        .bind(currency).bind(entry.amount_minor).bind(entry.counterparty)
+    ).bind(new_id()).bind(account).bind(&entry.external_key).bind(&entry.accounting_date)
+        .bind(currency).bind(entry.amount_minor).bind(&entry.counterparty).bind(&entry.category)
         .fetch_optional(&mut **tx).await?
         .ok_or(Error::Invalid("Сумма или дата строки OFX с тем же FITID изменилась"))?;
-    let source_key = serde_json::to_string(&(account, entry.external_key))?;
+    let source_key = serde_json::to_string(&(account, &entry.external_key))?;
     let source = upsert_source(
         tx,
         connection,
         "bank_entry",
         &source_key,
-        &to_raw_value(entry.raw)?,
+        &to_raw_value(&entry.raw)?,
     )
     .await?;
     sqlx::query(

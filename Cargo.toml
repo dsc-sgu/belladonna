@@ -49,6 +49,7 @@ sqlx = { version = "=0.8.6", default-features = false, features = [
   "macros",
   "json",
 ] }
+tbank = { path = "crates/tbank" }
 tempfile = "3"
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }

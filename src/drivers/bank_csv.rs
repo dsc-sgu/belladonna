@@ -15,6 +15,7 @@ pub(crate) struct Supplement {
     pub(crate) key: EntryKey,
     pub(crate) mcc: Option<String>,
     pub(crate) category: Option<String>,
+    pub(crate) user_category: Option<String>,
     pub(crate) raw: Map<String, Value>,
 }
 
@@ -124,9 +125,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Supplement>> {
                 .and_then(|index| row.get(index))
                 .filter(|value| !value.is_empty())
         };
-        let category = optional(columns.user_category)
-            .or_else(|| optional(columns.category))
-            .map(str::to_owned);
+        let category = optional(columns.category).map(str::to_owned);
         let mcc = optional(columns.mcc)
             .filter(|value| value.len() == 4 && value.bytes().all(|byte| byte.is_ascii_digit()))
             .map(str::to_owned);
@@ -139,6 +138,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Supplement>> {
             key: columns.key(&row)?,
             mcc,
             category,
+            user_category: optional(columns.user_category).map(str::to_owned),
             raw,
         });
     }

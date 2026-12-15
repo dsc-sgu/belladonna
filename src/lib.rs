@@ -90,6 +90,12 @@ pub enum Error {
     DeliveryRejected,
     #[error("Исход отправки требует сверки")]
     DeliveryUnknown,
+    #[error("Не удалось разобрать операции OFX: {count}. Строка {line}: {reason}")]
+    BankOfxRows {
+        count: usize,
+        line: usize,
+        reason: String,
+    },
     #[error("Часть строк CSV не удалось однозначно связать с выпиской OFX")]
     BankCsvUnmatched {
         ambiguous_rows: usize,
@@ -111,6 +117,7 @@ impl Error {
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::Invalid(_)
+            | Self::BankOfxRows { .. }
             | Self::Json(_)
             | Self::FnsPayload { .. }
             | Self::DuplicateAccount(_)
@@ -126,7 +133,7 @@ impl Error {
     #[must_use]
     pub fn response(&self) -> Value {
         let code = match self {
-            Self::Invalid(_) => "invalid_input",
+            Self::Invalid(_) | Self::BankOfxRows { .. } => "invalid_input",
             Self::RevisionConflict { .. } => "revision_conflict",
             Self::AllocationLimit {
                 obligation: true, ..
@@ -162,6 +169,11 @@ impl Error {
             Self::AnytypeLedgerImportIssues { .. } => "anytype_ledger_import_issues",
         };
         let details = match self {
+            Self::BankOfxRows {
+                count,
+                line,
+                reason,
+            } => json!({"unparsed_rows":count,"line":line,"reason":reason}),
             Self::DuplicateAccount(id) => json!({"connection_id": id}),
             Self::RevisionConflict {
                 entity_id,

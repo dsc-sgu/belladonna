@@ -1,19 +1,89 @@
 use crate::domain::MoneyCents;
 use crate::{Error, Result};
 
-pub(crate) struct Statement<'a> {
+pub(crate) struct Statement {
     pub(crate) account_key: String,
-    pub(crate) currency: &'a str,
-    pub(crate) entries: Vec<Entry<'a>>,
+    pub(crate) currency: String,
+    pub(crate) account_type: Option<String>,
+    pub(crate) start: Option<String>,
+    pub(crate) end: Option<String>,
+    pub(crate) entries: Vec<Entry>,
+    pub(crate) bonuses: Vec<tbank::ofx::Entry>,
 }
 
-pub(crate) struct Entry<'a> {
-    pub(crate) external_key: &'a str,
+pub(crate) struct Entry {
+    pub(crate) external_key: String,
     pub(crate) accounting_date: String,
     pub(crate) posted_at_local: Option<String>,
     pub(crate) amount_minor: i64,
-    pub(crate) counterparty: Option<&'a str>,
-    pub(crate) raw: &'a str,
+    pub(crate) counterparty: Option<String>,
+    pub(crate) category: Option<String>,
+    pub(crate) raw: String,
+}
+
+pub(crate) fn parse(text: &str) -> Result<Vec<Statement>> {
+    let text = text.trim_start_matches('\u{feff}').trim_start();
+    // Выписки OFX 1.x бывают без заголовка и без закрывающих тегов полей.
+    if text.starts_with("<?") || (text.starts_with("<OFX") && text.contains("</CURDEF>")) {
+        let report = tbank::ofx::parse_text(text).map_err(|error| match error {
+            tbank::ofx::FileError::Invalid(reason) => Error::Invalid(reason),
+            _ => Error::Invalid("Некорректный XML выписки OFX"),
+        })?;
+        if let Some(first) = report.unparsed.first() {
+            return Err(Error::BankOfxRows {
+                count: report.unparsed.len(),
+                line: first.line,
+                reason: first.reason.clone(),
+            });
+        }
+        return report.statements.into_iter().map(xml_statement).collect();
+    }
+    parse_sgml(text)
+}
+
+fn xml_statement(group: tbank::ofx::Statement) -> Result<Statement> {
+    if group.currency != "RUB" {
+        return Err(Error::Invalid(
+            "Текущий импорт OFX поддерживает выписки в RUB",
+        ));
+    }
+    let account_key = serde_json::to_string(&(
+        group.account_tag,
+        group.bank_id,
+        group.branch_id,
+        group.account_id,
+    ))?;
+    let entries = group
+        .entries
+        .into_iter()
+        .map(|operation| {
+            let date = operation.posted.date;
+            let posted_at_local = operation
+                .posted
+                .time
+                .map(|time| date.and_time(time).format("%Y-%m-%dT%H:%M:%S").to_string());
+            Entry {
+                external_key: operation.fitid,
+                accounting_date: date.to_string(),
+                posted_at_local,
+                amount_minor: operation.amount_minor,
+                counterparty: operation
+                    .name
+                    .or(operation.memo.filter(|_| operation.category.is_none())),
+                category: operation.category,
+                raw: operation.raw,
+            }
+        })
+        .collect();
+    Ok(Statement {
+        account_key,
+        currency: group.currency,
+        account_type: group.account_type,
+        start: group.start.map(|t| t.raw),
+        end: group.end.map(|t| t.raw),
+        entries,
+        bonuses: group.bonuses,
+    })
 }
 
 fn field<'a>(input: &'a str, tag: &str) -> Option<&'a str> {
@@ -45,7 +115,7 @@ fn sections<'a>(mut input: &'a str, tag: &str) -> Result<Vec<&'a str>> {
     Ok(found)
 }
 
-fn parse_entry(raw: &str) -> Result<Entry<'_>> {
+fn parse_entry(raw: &str) -> Result<Entry> {
     let posted = required(raw, "DTPOSTED")?;
     let digits = posted
         .get(..8)
@@ -75,12 +145,15 @@ fn parse_entry(raw: &str) -> Result<Entry<'_>> {
         return Err(Error::Invalid("Движение OFX должно иметь ненулевую сумму"));
     }
     Ok(Entry {
-        external_key: required(raw, "FITID")?,
+        external_key: required(raw, "FITID")?.to_owned(),
         accounting_date: date.to_string(),
         posted_at_local,
         amount_minor,
-        counterparty: field(raw, "NAME").or_else(|| field(raw, "MEMO")),
-        raw,
+        counterparty: field(raw, "NAME")
+            .or_else(|| field(raw, "MEMO"))
+            .map(str::to_owned),
+        category: None,
+        raw: raw.to_owned(),
     })
 }
 
@@ -100,7 +173,7 @@ pub(super) fn signed_bank_amount(value: &str) -> Result<i64> {
         * sign)
 }
 
-pub(crate) fn parse(text: &str) -> Result<Vec<Statement<'_>>> {
+fn parse_sgml(text: &str) -> Result<Vec<Statement>> {
     let [body]: [&str; 1] = sections(text, "OFX")?
         .try_into()
         .map_err(|_: Vec<_>| Error::Invalid("В файле должен быть один документ OFX"))?;
@@ -129,8 +202,12 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Statement<'_>>> {
                 .collect::<Result<Vec<_>>>()?;
             result.push(Statement {
                 account_key,
-                currency,
+                currency: currency.to_owned(),
+                account_type: field(account, "ACCTTYPE").map(str::to_owned),
+                start: field(statement, "DTSTART").map(str::to_owned),
+                end: field(statement, "DTEND").map(str::to_owned),
                 entries,
+                bonuses: Vec::new(),
             });
         }
     }

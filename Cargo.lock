@@ -343,6 +343,7 @@ dependencies = [
  "serde_path_to_error",
  "sha2",
  "sqlx",
+ "tbank",
  "tempfile",
  "thiserror 2.0.21",
  "time",

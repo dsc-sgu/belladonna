@@ -66,8 +66,15 @@ impl SqliteStore {
                          ON CONFLICT DO NOTHING",
                     ).bind(id).bind(source).execute(&mut *tx).await?;
                     sqlx::query(
-                        "UPDATE bank_entries SET mcc = COALESCE(mcc, ?), bank_category = COALESCE(bank_category, ?) WHERE id = ?",
-                    ).bind(&row.mcc).bind(&row.category).bind(id).execute(&mut *tx).await?;
+                        "UPDATE bank_entries SET mcc = COALESCE(mcc, ?),
+                             bank_category = COALESCE(?, bank_category, ?) WHERE id = ?",
+                    )
+                    .bind(&row.mcc)
+                    .bind(&row.user_category)
+                    .bind(&row.category)
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await?;
                 }
                 _ => ambiguous_rows += 1,
             }
