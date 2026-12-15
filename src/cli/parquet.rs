@@ -25,13 +25,22 @@ enum Format {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Создать каталоги raw/{tbank,ozon,fns} и файл `rules.toml`.
+    /// Создать каталоги raw/{tbank,ozon,fns,portfolio} и файл `rules.toml`.
     Init,
-    /// Пересобрать `operations.parquet` из всех выгрузок в raw.
+    /// Пересобрать снимок Parquet из всех выгрузок в raw.
     #[command(alias = "rebuild")]
     Import,
     /// Прочитать готовый снимок и сгруппировать покупки.
     Report,
+    /// Остатки и рыночная стоимость по счетам и активам.
+    Positions {
+        /// Момент оценки с часовым смещением (RFC 3339). По умолчанию — сейчас.
+        #[arg(long)]
+        at: Option<chrono::DateTime<chrono::FixedOffset>>,
+        /// Валюта прямых котировок.
+        #[arg(long, default_value = "RUB")]
+        currency: String,
+    },
 }
 
 fn execute(args: Cli) -> Result<Value> {
@@ -44,6 +53,9 @@ fn execute(args: Cli) -> Result<Value> {
         Command::Init => {
             store.init()?;
             Ok(json!({"raw":directory.join("raw"), "rules":directory.join("rules.toml")}))
+        }
+        Command::Positions { at, currency } => {
+            Ok(serde_json::to_value(store.positions(&currency, at)?)?)
         }
         Command::Import => Ok(serde_json::to_value(store.rebuild()?)?),
         Command::Report => Ok(serde_json::to_value(store.report()?)?),

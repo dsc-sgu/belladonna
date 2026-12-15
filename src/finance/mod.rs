@@ -2,10 +2,12 @@
 mod input;
 mod model;
 mod portfolio;
+mod positions;
 mod snapshot;
 
 pub use model::{Item, Movement, MovementKind, Operation, OperationKind, Receipt, Trade};
 pub use portfolio::{Account, AccountKind, Asset, AssetKind, Portfolio, Price};
+pub use positions::{Position, Valuation};
 pub use rust_decimal::Decimal;
 
 use duckdb::Connection;

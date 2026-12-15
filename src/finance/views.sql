@@ -9,9 +9,12 @@ FROM operations op, UNNEST(op.movements) AS legs(m)
 JOIN accounts a ON a.id = m.account_id
 JOIN assets asset ON asset.id = m.asset_id;
 
-CREATE TEMP VIEW positions AS
+CREATE TEMP MACRO positions_at(cutoff) AS TABLE
 SELECT account_id, asset_id, sum(quantity) AS quantity
-FROM movements GROUP BY account_id, asset_id HAVING sum(quantity) <> 0;
+FROM movements WHERE occurred_at <= cutoff
+GROUP BY account_id, asset_id HAVING sum(quantity) <> 0;
+
+CREATE TEMP VIEW positions AS SELECT * FROM positions_at(current_timestamp);
 
 CREATE TEMP VIEW purchase_debits AS
 SELECT * FROM movements

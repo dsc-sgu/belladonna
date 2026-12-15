@@ -114,3 +114,30 @@ fn current_snapshot_switches_all_four_files_without_changing_an_open_session() {
         "335.250000000000000000"
     );
 }
+
+#[test]
+fn historical_valuation_never_uses_future_movements_or_quotes() {
+    let (_dir, store) = fixture();
+    store.rebuild().unwrap();
+    let at = |instant: &str| {
+        store
+            .positions("RUB", Some(instant.parse().unwrap()))
+            .unwrap()
+    };
+    let unpriced = at("2026-02-03T14:59:59Z");
+    assert_eq!(unpriced.positions.len(), 2);
+    assert_eq!(unpriced.total, None);
+    assert_eq!(unpriced.positions[0].price, None);
+    let first = at("2026-02-03T15:00:00Z");
+    assert_eq!(first.total.unwrap().to_string(), "50099");
+    let later = at("2026-02-06T18:00:00+03:00");
+    assert_eq!(later.positions[0].value.unwrap().to_string(), "32525");
+    assert_eq!(later.total.unwrap().to_string(), "53554");
+    let missing = at("2026-02-08T10:00:00+03:00");
+    assert_eq!(
+        missing.positions[2].quantity.to_string(),
+        "0.123456789012345678"
+    );
+    assert_eq!(missing.positions[2].value, None);
+    assert_eq!(missing.total, None);
+}
