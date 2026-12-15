@@ -17,6 +17,7 @@ path = "src/bin/belladonna-gui.rs"
 required-features = ["desktop"]
 
 [dependencies]
+anytype = { path = "crates/anytype" }
 async-trait = "0.1"
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }

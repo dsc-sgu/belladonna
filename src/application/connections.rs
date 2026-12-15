@@ -72,27 +72,7 @@ impl FieldDirection {
     }
 }
 
-#[derive(Deserialize, Serialize)]
-pub struct AnytypeSpace {
-    pub id: String,
-    pub name: String,
-    pub icon: Option<Value>,
-}
-
-#[derive(Deserialize, Serialize)]
-pub struct AnytypeType {
-    pub key: String,
-    pub name: String,
-    pub icon: Option<Value>,
-}
-
-#[derive(Deserialize, Serialize)]
-pub struct AnytypeField {
-    #[serde(rename(deserialize = "property"))]
-    pub key: String,
-    pub name: String,
-    pub format: String,
-}
+pub use ::anytype::{Field as AnytypeField, Space as AnytypeSpace, Type as AnytypeType};
 
 #[derive(Serialize)]
 pub struct SavedConnection {
@@ -227,7 +207,11 @@ impl Application {
         base: &str,
         credential: AnytypeCredential<'_>,
     ) -> Result<Vec<AnytypeSpace>> {
-        self.anytype_client(base, credential).await?.spaces().await
+        self.anytype_client(base, credential)
+            .await?
+            .spaces()
+            .await
+            .map_err(Into::into)
     }
 
     /// Reads type metadata for the chosen space.
@@ -244,6 +228,7 @@ impl Application {
             .await?
             .types(space)
             .await
+            .map_err(Into::into)
     }
 
     /// Reads the fields of the chosen type.
@@ -261,6 +246,7 @@ impl Application {
             .await?
             .fields(space, key)
             .await
+            .map_err(Into::into)
     }
 
     /// Validates and stores an Anytype connection, including partial or empty mappings.
@@ -332,7 +318,7 @@ impl Application {
                 self.secrets.get(&reference).await?
             }
         };
-        AnytypeClient::new(base, token)
+        AnytypeClient::new(base, token).map_err(Into::into)
     }
 }
 

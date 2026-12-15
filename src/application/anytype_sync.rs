@@ -82,7 +82,7 @@ impl Application {
                     .data
                     .iter()
                     .map(|raw| {
-                        let object: crate::integrations::anytype::reader::RemoteObject =
+                        let object: crate::integrations::anytype::RemoteObject =
                             serde_json::from_str(raw.get())?;
                         if object.kind != rule.external_type
                             || object.id.is_empty()
