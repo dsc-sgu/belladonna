@@ -93,6 +93,7 @@ impl Application {
     ///
     /// # Errors
     /// Returns an error if the local plan cannot be read.
+    #[cfg(feature = "anytype")]
     pub async fn anytype_delivery_details(&self, connection: &str) -> Result<Value> {
         self.store.anytype_delivery_details(connection).await
     }
@@ -101,6 +102,7 @@ impl Application {
     ///
     /// # Errors
     /// Returns an error if synchronization is active, the operation changed, or storage fails.
+    #[cfg(feature = "anytype")]
     pub async fn authorize_anytype_create_retry(&self, key: &str) -> Result<()> {
         let _lock = self.acquire_sync_lock().await?;
         self.store.authorize_anytype_create_retry(key).await
@@ -111,50 +113,76 @@ impl Application {
         connection: &SelectedConnection,
         cancel: &CancellationToken,
     ) -> std::result::Result<(), Incomplete> {
-        if connection.provider_key == "json"
-            && let Some(scope) = &connection.external_scope_id
-        {
+        #[cfg(feature = "anytype")]
+        if connection.provider_key == "anytype" {
+            return self.write_anytype(connection, cancel).await;
+        }
+        if connection.provider_key != "json" {
+            return Err(Error::Invalid("Провайдер записи недоступен").into());
+        }
+        if let Some(scope) = &connection.external_scope_id {
             self.json_output_path(std::path::Path::new(scope)).await?;
         }
-        let mut anytype = if connection.provider_key == "anytype" {
-            Some(self.anytype_writer(connection).await?)
-        } else {
-            None
-        };
-        self.store.supersede_rejected_plan(connection).await?;
-        if let Some(plan) = self.store.pending_plan(&connection.id).await? {
-            let writer = anytype.as_ref().map_or_else(
-                || self.json_writer.as_ref(),
-                |writer| writer as &dyn WriteDriver,
-            );
-            self.send_plan(connection, &plan, writer, cancel).await?;
+        let writer = self.json_writer.as_ref();
+        self.resume_delivery(connection, writer, cancel).await?;
+        if !cancel.is_cancelled() {
+            self.send_next_plan(connection, writer, cancel).await?;
         }
+        Ok(())
+    }
+
+    #[cfg(feature = "anytype")]
+    async fn write_anytype(
+        &self,
+        connection: &SelectedConnection,
+        cancel: &CancellationToken,
+    ) -> std::result::Result<(), Incomplete> {
+        let mut writer = self.anytype_writer(connection).await?;
+        self.resume_delivery(connection, &writer, cancel).await?;
         if cancel.is_cancelled() {
             return Ok(());
         }
-        let mut missing_ledger_mappings = Vec::new();
-        if let Some(writer) = &mut anytype {
-            let exports_ledger = writer.exports_ledger();
-            writer.refresh_mappings().await?;
-            if exports_ledger {
-                missing_ledger_mappings = writer.missing_ledger_mappings();
-            }
-        }
-        let writer = anytype.as_ref().map_or_else(
-            || self.json_writer.as_ref(),
-            |writer| writer as &dyn WriteDriver,
-        );
-        if let Some(plan) = self.store.prepare_plan(connection, writer).await? {
-            self.send_plan(connection, &plan, writer, cancel).await?;
-        }
-        if missing_ledger_mappings.is_empty() {
+        let exports_ledger = writer.exports_ledger();
+        writer.refresh_mappings().await?;
+        let missing = if exports_ledger {
+            writer.missing_ledger_mappings()
+        } else {
+            Vec::new()
+        };
+        self.send_next_plan(connection, &writer, cancel).await?;
+        if missing.is_empty() {
             Ok(())
         } else {
             Err(Incomplete {
                 completed: true,
-                error: Error::IncompleteLedgerMapping(missing_ledger_mappings),
+                error: Error::IncompleteLedgerMapping(missing),
             })
         }
+    }
+
+    async fn resume_delivery(
+        &self,
+        connection: &SelectedConnection,
+        writer: &dyn WriteDriver,
+        cancel: &CancellationToken,
+    ) -> std::result::Result<(), Incomplete> {
+        self.store.supersede_rejected_plan(connection).await?;
+        if let Some(plan) = self.store.pending_plan(&connection.id).await? {
+            self.send_plan(connection, &plan, writer, cancel).await?;
+        }
+        Ok(())
+    }
+
+    async fn send_next_plan(
+        &self,
+        connection: &SelectedConnection,
+        writer: &dyn WriteDriver,
+        cancel: &CancellationToken,
+    ) -> std::result::Result<(), Incomplete> {
+        if let Some(plan) = self.store.prepare_plan(connection, writer).await? {
+            self.send_plan(connection, &plan, writer, cancel).await?;
+        }
+        Ok(())
     }
 
     async fn send_plan(

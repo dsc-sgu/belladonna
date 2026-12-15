@@ -9,6 +9,8 @@ edition = "2024"
 rust-version = "1.88"
 
 [features]
+default = []
+anytype = ["dep:anytype"]
 desktop = ["dep:qtbridge"]
 
 [[bin]]
@@ -17,7 +19,7 @@ path = "src/bin/belladonna-gui.rs"
 required-features = ["desktop"]
 
 [dependencies]
-anytype = { path = "crates/anytype" }
+anytype = { path = "crates/anytype", optional = true }
 async-trait = "0.1"
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }

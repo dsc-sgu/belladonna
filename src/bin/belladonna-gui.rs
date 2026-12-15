@@ -242,6 +242,7 @@ async fn snapshot(app: &Application) -> Result<Value> {
         run["local"] = local.into();
     }
     Ok(json!({
+        "providers": app.list_providers(),
         "connections": app.list_connections().await?,
         "run": run,
         "schedule": app.get_reminder_schedule().await?,
@@ -297,7 +298,9 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
         "receipt" => Ok(serde_json::to_value(
             app.get_document(required(input, "id")?).await?,
         )?),
+        #[cfg(feature = "anytype")]
         "anytype_delivery_details" => app.anytype_delivery_details(required(input, "id")?).await,
+        #[cfg(feature = "anytype")]
         "anytype_authorize_retry" => {
             app.authorize_anytype_create_retry(required(input, "operation_key")?)
                 .await?;
@@ -311,10 +314,12 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
                 .await?;
             Ok(Value::Null)
         }
+        #[cfg(feature = "anytype")]
         "owners" => Ok(serde_json::to_value(
             app.eligible_field_owners(required(input, "id")?, required(input, "field")?)
                 .await?,
         )?),
+        #[cfg(feature = "anytype")]
         "assign_owner" => {
             app.assign_field_owner(
                 required(input, "id")?,
@@ -341,15 +346,18 @@ async fn perform(app: &Application, action: &str, input: &Value) -> Result<Value
     }
 }
 
-async fn connection_command(app: &Application, action: &str, input: &Value) -> Result<Value> {
+#[cfg(feature = "anytype")]
+fn anytype_credential(input: &Value) -> belladonna::application::AnytypeCredential<'_> {
     use belladonna::application::AnytypeCredential;
 
-    let credential = if let Some(token) = input["token"].as_str().filter(|token| !token.is_empty())
-    {
+    if let Some(token) = input["token"].as_str().filter(|token| !token.is_empty()) {
         AnytypeCredential::Input(token)
     } else {
         AnytypeCredential::Saved(input["id"].as_str().unwrap_or_default())
-    };
+    }
+}
+
+async fn connection_command(app: &Application, action: &str, input: &Value) -> Result<Value> {
     match action {
         "settings" => {
             let settings = app.get_connection_settings(required(input, "id")?).await?;
@@ -359,38 +367,44 @@ async fn connection_command(app: &Application, action: &str, input: &Value) -> R
             data["config_revision"] = revision.into();
             Ok(data)
         }
+        #[cfg(feature = "anytype")]
         "spaces" => Ok(serde_json::to_value(
-            app.inspect_anytype(required(input, "base_url")?, credential)
+            app.inspect_anytype(required(input, "base_url")?, anytype_credential(input))
                 .await?,
         )?),
+        #[cfg(feature = "anytype")]
         "types" => Ok(serde_json::to_value(
             app.list_anytype_types(
                 required(input, "base_url")?,
-                credential,
+                anytype_credential(input),
                 required(input, "space_id")?,
             )
             .await?,
         )?),
+        #[cfg(feature = "anytype")]
         "fields" => Ok(serde_json::to_value(
             app.list_anytype_fields(
                 required(input, "base_url")?,
-                credential,
+                anytype_credential(input),
                 required(input, "space_id")?,
                 required(input, "type")?,
             )
             .await?,
         )?),
-        "save_connection" => save_connection(app, input, credential).await,
+        "save_connection" => save_connection(app, input).await,
         _ => Err(Error::Invalid("Неизвестная команда интерфейса")),
     }
 }
 
-async fn save_connection(
-    app: &Application,
-    input: &Value,
-    credential: belladonna::application::AnytypeCredential<'_>,
-) -> Result<Value> {
+async fn save_connection(app: &Application, input: &Value) -> Result<Value> {
     let provider = required(input, "provider")?;
+    if !app
+        .list_providers()
+        .iter()
+        .any(|entry| entry.key == provider)
+    {
+        return Err(Error::Invalid("Выберите провайдера"));
+    }
     let name = required(input, "name")?;
     let connection = input["id"]
         .as_str()
@@ -403,12 +417,13 @@ async fn save_connection(
             Ok::<_, Error>((id, revision))
         })
         .transpose()?;
+    #[cfg(feature = "anytype")]
     if provider == "anytype" {
-        let mut input = input.clone();
-        input["expected_revision"] = json!(connection.map(|(_, revision)| revision));
-        let draft = serde_json::from_value(input)?;
+        let mut draft = input.clone();
+        draft["expected_revision"] = json!(connection.map(|(_, revision)| revision));
+        let draft = serde_json::from_value(draft)?;
         return Ok(serde_json::to_value(
-            app.save_anytype(&draft, credential).await?,
+            app.save_anytype(&draft, anytype_credential(input)).await?,
         )?);
     }
     if provider == "fns"
@@ -578,9 +593,30 @@ unsafe extern "C" {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+    #[cfg(feature = "anytype")]
     use belladonna::application::{FirefoxAuthenticator, FnsHttpReader};
     use qtbridge::qtbridge_type_lib::QString;
 
+    #[cfg(not(feature = "anytype"))]
+    #[tokio::test]
+    async fn desktop_rejects_disabled_anytype_commands() {
+        let directory = tempfile::tempdir().unwrap();
+        let app = Application::open(directory.path(), true).await.unwrap();
+        let input = json!({"provider": "anytype", "name": "Fixture"});
+        assert!(matches!(
+            perform(&app, "save_connection", &input).await,
+            Err(Error::Invalid("Выберите провайдера"))
+        ));
+        for action in ["spaces", "types", "fields", "anytype_authorize_retry"] {
+            assert!(matches!(
+                perform(&app, action, &input).await,
+                Err(Error::Invalid("Неизвестная команда интерфейса"))
+            ));
+        }
+        assert!(app.list_connections().await.unwrap().is_empty());
+    }
+
+    #[cfg(feature = "anytype")]
     #[test]
     #[ignore = "requires the Qt Quick runtime and a Qt platform, such as offscreen"]
     fn saving_connections_renders_the_new_rows() {

@@ -10,6 +10,8 @@ Item {
         id: application
         property var selected: ["initial"]
         property var snapshot: ({
+            providers: [{key:"fns", name:"Мои чеки онлайн"}, {key:"anytype", name:"Anytype"},
+                {key:"ofx", name:"Банковская выписка OFX"}, {key:"json", name:"JSON"}],
             connections: [
                 {connection_id: "initial", name: "Первое", provider_key: "fns", selected: true},
                 {connection_id: "second", name: "Второе", provider_key: "anytype", selected: false}
@@ -82,8 +84,23 @@ Item {
         name: "Рабочие сценарии"
         when: windowShown
 
+        function test_providerOptionsComeFromSnapshot() {
+            const previous = application.snapshot
+            application.snapshot = Object.assign({}, previous, {
+                providers: previous.providers.filter(row => row.key !== "anytype")
+            })
+            wizard.openFor(null)
+            const picker = findChild(wizard, "connectionProvider")
+            const options = picker.model.map(row => row.key)
+            wizard.close()
+            application.snapshot = previous
+            compare(options.join(","), "fns,ofx,json")
+        }
+
         function test_anytypePartialMapping() {
             wizard.openFor(null)
+            const picker = findChild(wizard, "connectionProvider")
+            verify(picker.model.some(row => row.key === "anytype"))
             wizard.provider = "anytype"
             wizard.next()
             compare(wizard.step, 1)

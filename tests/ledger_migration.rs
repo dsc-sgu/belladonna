@@ -133,6 +133,101 @@ async fn upgrading_preserves_history_and_records_only_proven_currency_and_paymen
     assert!(!directory.path().join("belladonna.sqlite").exists());
 }
 
+#[cfg(not(feature = "anytype"))]
+#[tokio::test]
+async fn disabled_anytype_preserves_its_data_and_does_not_enter_a_sync_run() {
+    let directory = tempfile::tempdir().unwrap();
+    let pool = previous_database(directory.path(), 4).await;
+    let settings =
+        r#"{"base_url":"http://example.invalid/","space_id":"fixture-space","mappings":[]}"#;
+    sqlx::query(
+        "INSERT INTO connections(id, provider_key, name, external_scope_id, read_enabled,
+             write_enabled, selected, settings_json, credential_ref, config_revision)
+         VALUES ('legacy-anytype', 'anytype', 'Anytype fixture', 'http://example.invalid/#fixture-space',
+             1, 1, 1, ?, 'fixture-secret-ref', 3)",
+    )
+    .bind(settings)
+    .execute(&pool)
+    .await
+    .unwrap();
+    raw_sql(
+        "INSERT INTO entities(id, kind) VALUES ('expense', 'expense');
+         INSERT INTO expenses(id, origin_kind, title, expense_date, amount_cents)
+         VALUES ('expense', 'standalone', 'Fixture expense', '2026-03-29', 1234);
+         INSERT INTO entity_bindings(id, connection_id, external_type, external_id, entity_id)
+         VALUES ('binding', 'legacy-anytype', 'expense', 'remote-expense', 'expense');
+         INSERT INTO delivery_plans(id, connection_id, destination_scope, config_revision,
+             batch_kind, state, created_at)
+         VALUES ('plan', 'legacy-anytype', 'http://example.invalid/#fixture-space', 3, 'snapshot', 'pending', 100);
+         INSERT INTO delivery_operations(operation_key, plan_id, ordinal, state, payload_json,
+             request_json, updated_at)
+         VALUES ('operation', 'plan', 1, 'in_flight', '{}', '{}', 100);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+
+    let app = Application::open(directory.path(), false).await.unwrap();
+    assert!(app.list_connections().await.unwrap().is_empty());
+    app.set_selected_connections(&["legacy-anytype".into()])
+        .await
+        .unwrap();
+    assert!(matches!(
+        app.sync_run().await,
+        Err(belladonna::Error::Invalid(_))
+    ));
+    assert!(app.get_sync_status(None).await.unwrap().is_none());
+    assert_eq!(
+        app.get_expense_report(None, None)
+            .await
+            .unwrap()
+            .total_cents,
+        1234
+    );
+
+    let output = directory.path().join("output.json");
+    let json_id = app.add_json("Fixture JSON", &output).await.unwrap();
+    app.set_selected_connections(std::slice::from_ref(&json_id))
+        .await
+        .unwrap();
+    let run = app.sync_run().await.unwrap();
+    assert_eq!(run.state, "succeeded");
+    assert_eq!(run.connections.len(), 1);
+    assert_eq!(run.connections[0].connection_id, json_id);
+    let export: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(output).unwrap()).unwrap();
+    assert_eq!(export["expenses"][0]["id"], "expense");
+
+    let pool = SqlitePool::connect_with(
+        SqliteConnectOptions::new().filename(directory.path().join("belladona.sqlite")),
+    )
+    .await
+    .unwrap();
+    let saved: (bool, String, String, i64, String, String, String) = sqlx::query_as(
+        "SELECT c.selected, c.settings_json, c.credential_ref, c.config_revision, b.external_id,
+             p.state, o.state
+         FROM connections c JOIN entity_bindings b ON b.connection_id = c.id
+         JOIN delivery_plans p ON p.connection_id = c.id
+         JOIN delivery_operations o ON o.plan_id = p.id WHERE c.id = 'legacy-anytype'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        saved,
+        (
+            true,
+            settings.into(),
+            "fixture-secret-ref".into(),
+            3,
+            "remote-expense".into(),
+            "pending".into(),
+            "in_flight".into(),
+        )
+    );
+}
+
 #[tokio::test]
 async fn upgrading_bank_payments_preserves_existing_uses_postings_and_reconciliation() {
     let directory = tempfile::tempdir().unwrap();

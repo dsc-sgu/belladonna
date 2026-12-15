@@ -1,6 +1,7 @@
 mod account_history;
 mod advances;
 mod anytype;
+#[cfg(feature = "anytype")]
 mod anytype_import;
 mod bank;
 mod bank_allocations;
@@ -114,8 +115,10 @@ impl SqliteStore {
                           AND d.state IN ('unknown', 'failed')
                         ORDER BY d.ordinal LIMIT 1
                     ) AS delivery_issue
-             FROM connections c WHERE c.removed_at IS NULL ORDER BY c.name, c.id",
+             FROM connections c WHERE c.removed_at IS NULL
+               AND (? OR c.provider_key <> 'anytype') ORDER BY c.name, c.id",
         )
+        .bind(cfg!(feature = "anytype"))
         .fetch_all(&self.pool)
         .await?)
     }

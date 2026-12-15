@@ -161,6 +161,7 @@ impl SqliteStore {
         Ok(())
     }
 
+    #[cfg(feature = "anytype")]
     pub(crate) async fn anytype_delivery_details(&self, connection: &str) -> Result<Value> {
         let result: Option<sqlx::types::Json<Value>> = sqlx::query_scalar(
             "SELECT json_object(
@@ -189,6 +190,7 @@ impl SqliteStore {
         Ok(result.map_or(Value::Null, |row| row.0))
     }
 
+    #[cfg(feature = "anytype")]
     pub(crate) async fn authorize_anytype_create_retry(&self, key: &str) -> Result<()> {
         let updated = sqlx::query(
             "UPDATE delivery_operations SET retry_authorized_at = ?

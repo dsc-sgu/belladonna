@@ -12,6 +12,7 @@ Pane {
     property var current: null
     property var candidates: []
     property var owners: []
+    readonly property bool anytypeAvailable: (desktop.snapshot?.providers || []).some(row => row.key === "anytype")
     property var document: null
     signal linkPurchaseRequested(var document)
     readonly property var receipt: document ? document.receipt : null
@@ -183,7 +184,7 @@ Pane {
                 }
             }
             RowLayout {
-                visible: page.current !== null
+                visible: page.current !== null && page.anytypeAvailable
                 ComboBox {
                     id: field
                     textRole: "name"
