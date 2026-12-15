@@ -1,4 +1,5 @@
 //! Локальный снимок банковских операций и аналитика без постоянной БД.
+mod analytics;
 mod decimal;
 mod input;
 mod model;
@@ -7,6 +8,7 @@ mod positions;
 mod snapshot;
 mod types;
 
+pub use analytics::{CashFlow, MccSummary, Period, Purchase};
 pub use model::{Item, Movement, MovementKind, Operation, OperationKind, Receipt, Trade};
 pub use portfolio::{Account, AccountKind, Asset, AssetKind, Portfolio, Price};
 pub use positions::{Position, Valuation};

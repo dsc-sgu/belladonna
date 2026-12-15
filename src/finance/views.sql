@@ -1,5 +1,6 @@
 CREATE TEMP VIEW movements AS
 SELECT op.id AS operation_id, op.external_id, op.occurred_at, op.offset_seconds,
+       (make_timestamp(epoch_us(op.occurred_at)) + op.offset_seconds * INTERVAL 1 SECOND)::DATE AS local_date,
        op.kind, op.description, op.category, op.bank_category, op.mcc, op.mcc_class,
        op.receipt, a.bank_id, m.account_id, m.asset_id, m.quantity, m.kind AS movement_kind,
        CASE WHEN asset.kind = 'currency' THEN m.asset_id END AS currency
