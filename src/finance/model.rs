@@ -1,7 +1,8 @@
 use super::{Error, Result};
-use bank_statement::{BankOperation, OperationKind};
-use chrono::{DateTime, FixedOffset};
-use serde::{Deserialize, Serialize};
+use bank_statement::{BankOperation, OperationKind as BankKind};
+use chrono::{DateTime, FixedOffset, NaiveDate};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Default, Deserialize)]
@@ -11,72 +12,168 @@ pub(super) struct Rules {
     purchases: BTreeMap<String, String>,
 }
 
-#[derive(Serialize)]
-pub(super) struct Operation {
-    bank_id: String,
-    account_id: String,
-    external_id: String,
-    occurred_at: DateTime<FixedOffset>,
-    offset_seconds: i32,
-    amount_minor: i64,
-    currency: String,
-    kind: &'static str,
-    description: Option<String>,
-    category: Option<String>,
-    bank_category: Option<String>,
-    mcc: Option<String>,
-    mcc_class: Option<String>,
-    receipt: Option<Receipt>,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationKind {
+    Purchase,
+    Refund,
+    Income,
+    Transfer,
+    Withdrawal,
+    Deposit,
+    Exchange,
+    Buy,
+    Sell,
+    Dividend,
+    Coupon,
+    Interest,
+    Fee,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MovementKind {
+    #[default]
+    Principal,
+    Commission,
+    Tax,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Movement {
+    pub account_id: String,
+    pub asset_id: String,
+    #[serde(deserialize_with = "decimal")]
+    pub quantity: Decimal,
+    #[serde(default)]
+    pub kind: MovementKind,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trade {
+    pub id: String,
+    #[serde(deserialize_with = "decimal")]
+    pub execution_price: Decimal,
+    pub currency: String,
+    pub settlement_date: Option<NaiveDate>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Operation {
+    pub id: String,
+    pub occurred_at: DateTime<FixedOffset>,
+    pub kind: OperationKind,
+    pub movements: Vec<Movement>,
+    pub trade: Option<Trade>,
+    pub description: Option<String>,
+    pub category: Option<String>,
+    pub mcc: Option<String>,
+    pub bank_category: Option<String>,
+    pub external_id: Option<String>,
+    #[serde(skip)]
+    pub mcc_class: Option<String>,
+    #[serde(skip)]
+    pub receipt: Option<Receipt>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
-struct Receipt {
-    id: String,
-    items: Vec<Item>,
+pub struct Receipt {
+    pub id: String,
+    pub items: Vec<Item>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
-struct Item {
-    title: Option<String>,
-    amount_minor: i64,
-    purchase_class: Option<String>,
+pub struct Item {
+    pub title: Option<String>,
+    pub amount_minor: i64,
+    pub purchase_class: Option<String>,
+}
+
+// Не принимаем числа JSON: промежуточная обработка могла округлить их до f64.
+pub(super) fn decimal<'de, D: Deserializer<'de>>(
+    input: D,
+) -> std::result::Result<Decimal, D::Error> {
+    let text = String::deserialize(input)?;
+    Decimal::from_str_exact(&text).map_err(serde::de::Error::custom)
 }
 
 impl Operation {
-    pub(super) fn new(row: BankOperation, rules: &Rules) -> Result<Self> {
-        let amount_minor = row.amount.minor;
-        if matches!(amount_minor, 0 | i64::MIN) {
+    pub(super) fn bank(row: BankOperation, account_id: String) -> Result<Self> {
+        let amount = row.amount.minor;
+        if matches!(amount, 0 | i64::MIN) {
             return Err(Error::Invalid("Недопустимая сумма движения"));
         }
         let kind = match row.kind {
-            Some(OperationKind::Card | OperationKind::OzonOrder) if amount_minor < 0 => "purchase",
-            Some(OperationKind::CardRefund) => "refund",
-            Some(OperationKind::Transfer | OperationKind::OwnTransfer) => "transfer",
-            Some(OperationKind::Atm) => "cash",
-            Some(OperationKind::Fee) => "fee",
-            _ if amount_minor > 0 => "credit",
-            _ => "other",
+            Some(BankKind::Card | BankKind::OzonOrder) if amount < 0 => OperationKind::Purchase,
+            Some(BankKind::CardRefund) => OperationKind::Refund,
+            Some(BankKind::Transfer | BankKind::OwnTransfer) => OperationKind::Transfer,
+            Some(BankKind::Atm) if amount < 0 => OperationKind::Withdrawal,
+            Some(BankKind::Atm) => OperationKind::Deposit,
+            Some(BankKind::Interest) => OperationKind::Interest,
+            Some(BankKind::Fee) => OperationKind::Fee,
+            _ if amount > 0 => OperationKind::Income,
+            _ => OperationKind::Other,
         };
-        let mcc = row
-            .mcc
-            .filter(|s| s.len() == 4 && s.bytes().all(|b| b.is_ascii_digit()));
         Ok(Self {
-            bank_id: row.bank_id,
-            account_id: row.account_id,
-            external_id: row.external_id,
+            id: format!("{account_id}:{}", component(&row.external_id)),
             occurred_at: row.occurred_at,
-            offset_seconds: row.occurred_at.offset().local_minus_utc(),
-            amount_minor,
-            currency: row.amount.currency,
             kind,
+            movements: vec![Movement {
+                account_id,
+                asset_id: row.amount.currency,
+                quantity: Decimal::new(amount, 2),
+                kind: MovementKind::Principal,
+            }],
+            trade: None,
             description: row.description,
             category: row.user_category.or_else(|| row.bank_category.clone()),
             bank_category: row.bank_category,
-            mcc_class: mcc.as_ref().and_then(|code| rules.mcc.get(code)).cloned(),
-            mcc,
+            external_id: Some(row.external_id),
+            mcc: row.mcc,
+            mcc_class: None,
             receipt: None,
         })
     }
+
+    pub(super) fn classify(&mut self, rules: &Rules) {
+        self.mcc = self
+            .mcc
+            .take()
+            .filter(|s| s.len() == 4 && s.bytes().all(|b| b.is_ascii_digit()));
+        self.mcc_class = self
+            .mcc
+            .as_ref()
+            .and_then(|code| rules.mcc.get(code))
+            .cloned();
+    }
+
+    // С чеком сверяем только основную сумму, без налога и комиссии.
+    pub(super) fn purchase(&self) -> Option<(&str, i64)> {
+        if self.kind != OperationKind::Purchase {
+            return None;
+        }
+        let mut legs = self
+            .movements
+            .iter()
+            .filter(|m| m.kind == MovementKind::Principal);
+        let leg = legs.next()?;
+        if legs.next().is_some()
+            || leg.quantity >= Decimal::ZERO
+            || leg.quantity.normalize().scale() > 2
+        {
+            return None;
+        }
+        let minor = (-leg.quantity).checked_mul(Decimal::ONE_HUNDRED)?;
+        Some((&leg.asset_id, i64::try_from(minor).ok()?))
+    }
+}
+
+pub(super) fn component(id: &str) -> String {
+    id.replace('%', "%25").replace(':', "%3A")
 }
 
 // У ФНС нет смещения: сопоставляем локальную минуту банка с локальной минутой кассы.
@@ -144,10 +241,10 @@ impl Receipts {
                 .or_insert(Some(receipt));
         }
         let mut candidates = BTreeMap::new();
-        for op in operations
-            .iter_mut()
-            .filter(|op| op.kind == "purchase" && op.currency == "RUB")
-        {
+        for op in operations {
+            let Some(("RUB", amount)) = op.purchase() else {
+                continue;
+            };
             let minute = op
                 .occurred_at
                 .naive_local()
@@ -155,7 +252,7 @@ impl Receipts {
                 .timestamp()
                 .div_euclid(60);
             candidates
-                .entry((minute, -op.amount_minor))
+                .entry((minute, amount))
                 .and_modify(|entry| *entry = None)
                 .or_insert(Some(op));
         }

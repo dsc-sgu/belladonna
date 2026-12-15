@@ -1,4 +1,5 @@
-use super::model::{Operation, Receipts, Rules};
+use super::model::{Receipts, Rules};
+use super::portfolio::{Catalog, Portfolio};
 use super::{Error, Result};
 use std::{
     fs,
@@ -22,7 +23,7 @@ fn files(dir: &Path, extension: &str) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-pub(super) fn load(root: &Path) -> Result<Vec<Operation>> {
+pub(super) fn load(root: &Path, extra: Portfolio) -> Result<Portfolio> {
     let rules: Rules = toml::from_str(&fs::read_to_string(root.join("rules.toml"))?)?;
     let tbank_dir = root.join("raw/tbank");
     let ofx = files(&tbank_dir, "ofx")?
@@ -61,16 +62,17 @@ pub(super) fn load(root: &Path) -> Result<Vec<Operation>> {
     for report in &statements {
         ozon = ozon.pdf(report)?;
     }
-    let mut rows = tbank
-        .build()
-        .into_iter()
-        .chain(ozon.build())
-        .map(|row| Operation::new(row, &rules))
-        .collect::<Result<Vec<_>>>()?;
-    if rows.is_empty() {
-        return Err(Error::Invalid(
-            "Нет движений: добавьте OFX Т-Банка или PDF Ozon Банка в raw",
-        ));
+    let mut catalog = Catalog::default();
+    catalog.merge(extra)?;
+    for path in files(&root.join("raw/portfolio"), "json")? {
+        catalog.merge(serde_json::from_reader(fs::File::open(path)?)?)?;
+    }
+    for row in tbank.build().into_iter().chain(ozon.build()) {
+        catalog.bank(row)?;
+    }
+    let mut portfolio = catalog.finish()?;
+    for op in &mut portfolio.operations {
+        op.classify(&rules);
     }
     let mut receipts = Receipts::default();
     for path in files(&root.join("raw/fns"), "json")? {
@@ -79,6 +81,6 @@ pub(super) fn load(root: &Path) -> Result<Vec<Operation>> {
             receipts.add(receipt?, &rules)?;
         }
     }
-    receipts.attach(&mut rows);
-    Ok(rows)
+    receipts.attach(&mut portfolio.operations);
+    Ok(portfolio)
 }

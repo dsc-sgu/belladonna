@@ -1,0 +1,38 @@
+{
+  "accounts": [
+    {"id": "cash", "kind": "cash"},
+    {"id": "broker", "kind": "brokerage", "name": "Инвестиции"}
+  ],
+  "assets": [
+    {"id": "RUB", "kind": "currency"},
+    {"id": "RU0009029540", "kind": "stock", "ticker": "SBER"},
+    {"id": "ETH", "kind": "crypto"}
+  ],
+  "operations": [
+    {"id": "opening", "occurred_at": "2026-02-01T10:00:00+03:00", "kind": "deposit", "movements": [
+      {"account_id": "cash", "asset_id": "RUB", "quantity": "50000"}
+    ]},
+    {"id": "fund", "occurred_at": "2026-02-02T10:00:00+03:00", "kind": "transfer", "movements": [
+      {"account_id": "cash", "asset_id": "RUB", "quantity": "-50000"},
+      {"account_id": "broker", "asset_id": "RUB", "quantity": "50000"}
+    ]},
+    {"id": "buy-1", "occurred_at": "2026-02-03T10:00:00+03:00", "kind": "buy",
+      "trade": {"id": "broker-001", "execution_price": "320.00", "currency": "RUB", "settlement_date": "2026-02-04"},
+      "movements": [
+        {"account_id": "broker", "asset_id": "RUB", "quantity": "-32000"},
+        {"account_id": "broker", "asset_id": "RU0009029540", "quantity": "100"},
+        {"account_id": "broker", "asset_id": "RUB", "quantity": "-16", "kind": "commission"}
+      ]},
+    {"id": "dividend-1", "occurred_at": "2026-02-06T10:00:00+03:00", "kind": "dividend", "movements": [
+      {"account_id": "broker", "asset_id": "RUB", "quantity": "3500"},
+      {"account_id": "broker", "asset_id": "RUB", "quantity": "-455", "kind": "tax"}
+    ]},
+    {"id": "crypto-1", "occurred_at": "2026-02-07T10:00:00+03:00", "kind": "deposit", "movements": [
+      {"account_id": "cash", "asset_id": "ETH", "quantity": "0.123456789012345678"}
+    ]}
+  ],
+  "prices": [
+    {"asset_id": "RU0009029540", "currency": "RUB", "quoted_at": "2026-02-03T18:00:00+03:00", "price": "321.15"},
+    {"asset_id": "RU0009029540", "currency": "RUB", "quoted_at": "2026-02-06T18:00:00+03:00", "price": "325.25"}
+  ]
+}
