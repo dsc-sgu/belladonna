@@ -224,7 +224,7 @@ impl SqliteStore {
         archive: &Archive,
         extra: &[FnsRecord],
     ) -> Result<Value> {
-        let receipts = archive.receipts().collect::<Result<Vec<_>>>()?;
+        let receipts = crate::integrations::fns::receipts(archive)?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let scope: String = sqlx::query_scalar(
             "SELECT external_scope_id FROM connections

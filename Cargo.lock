@@ -350,6 +350,7 @@ dependencies = [
  "dbus",
  "embed-resource",
  "encoding_rs",
+ "fns",
  "fs2",
  "iana-time-zone",
  "keyring",
@@ -359,7 +360,6 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "serde_path_to_error",
  "sha2",
  "sqlx",
  "tbank",
@@ -1188,6 +1188,23 @@ dependencies = [
  "futures-core",
  "futures-sink",
  "spin",
+]
+
+[[package]]
+name = "fns"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tokio-util",
+ "url",
 ]
 
 [[package]]
