@@ -2,7 +2,7 @@
 name = "tbank"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version.workspace = true
 description = "Разбор OFX, CSV и PDF-выписок Т-Банка"
 license-file = "../../LICENSE"
 
