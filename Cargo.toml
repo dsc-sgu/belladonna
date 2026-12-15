@@ -15,7 +15,7 @@ rust-version.workspace = true
 default = []
 cli = ["dep:clap"]
 desktop = ["dep:clap", "dep:qtbridge"]
-fns-export = ["fns/firefox"]
+fns-export = ["fns/firefox", "dep:tokio", "dep:tokio-util"]
 
 [[bin]]
 name = "belladonna"
@@ -41,6 +41,8 @@ duckdb = "=1.20001.0"
 # Прямая зависимость даёт build.rs путь DEP_DUCKDB_INCLUDE к релизу DuckDB.
 libduckdb-sys = "=1.20001.0"
 fns = { path = "crates/fns" }
+tokio = { version = "1", optional = true, features = ["rt", "signal", "macros"] }
+tokio-util = { version = "0.7", optional = true }
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = { version = "0.10", features = ["serde"] }
 clap = { version = "4.5", optional = true, features = ["derive"] }

@@ -49,6 +49,13 @@ impl Dates {
 enum Command {
     /// Создать каталоги raw/{tbank,ozon,fns,portfolio} и файл `rules.toml`.
     Init,
+    /// Выгрузить фискальные документы в raw/fns после входа в Firefox.
+    #[cfg(feature = "fns-export")]
+    FnsExport {
+        /// Первый день включительно (ГГГГ-ММ-ДД). Без фильтра — вся история.
+        #[arg(long)]
+        from: Option<NaiveDate>,
+    },
     /// Пересобрать снимок Parquet из всех выгрузок в raw.
     #[command(alias = "rebuild")]
     Import,
@@ -158,6 +165,27 @@ fn execute(args: Cli) -> Result<Output> {
             Ok(Output::Other(
                 json!({"raw":directory.join("raw"), "rules":directory.join("rules.toml")}),
             ))
+        }
+        #[cfg(feature = "fns-export")]
+        Command::FnsExport { from } => {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            let result = runtime.block_on(async {
+                let cancel = tokio_util::sync::CancellationToken::new();
+                let export = store.export_fns(from, &cancel);
+                tokio::pin!(export);
+                tokio::select! {
+                    result = &mut export => result,
+                    signal = tokio::signal::ctrl_c() => {
+                        cancel.cancel();
+                        let result = export.await;
+                        signal?;
+                        result
+                    }
+                }
+            })?;
+            Ok(Output::Other(serde_json::to_value(result)?))
         }
         Command::Mcc(dates) => Ok(Output::Mcc(store.by_mcc(dates.period()?)?)),
         Command::Cashflow(dates) => Ok(Output::Cashflow(store.cashflow(dates.period()?)?)),

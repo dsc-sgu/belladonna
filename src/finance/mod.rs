@@ -1,6 +1,8 @@
 //! Локальный снимок банковских операций и аналитика без постоянной БД.
 mod analytics;
 mod decimal;
+#[cfg(feature = "fns-export")]
+mod fns_export;
 mod input;
 mod model;
 mod portfolio;
@@ -10,6 +12,8 @@ mod snapshot;
 mod types;
 
 pub use analytics::{CashFlow, MccSummary, Period, Purchase};
+#[cfg(feature = "fns-export")]
+pub use fns_export::FnsExport;
 pub use model::{Movement, MovementKind, Operation, OperationKind, Trade};
 pub use portfolio::{Account, AccountKind, Asset, AssetKind, Portfolio, Price};
 pub use positions::{Position, Valuation};

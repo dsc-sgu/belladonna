@@ -1,6 +1,7 @@
 //! «Мои чеки онлайн»: чтение HTTP API и фискальных документов без зависимости от хранилища.
 //! Для HTTP клиенту нужна уже подтверждённая [`Session`].
 
+mod export;
 #[cfg(feature = "firefox")]
 pub mod firefox;
 mod header;
@@ -8,6 +9,7 @@ mod http;
 mod receipt;
 mod session;
 
+pub use export::Download;
 pub use header::receipt_key;
 pub use http::Client;
 pub use receipt::{Code, Correction, Item, ProductCode, Provider, Receipt, parse};
