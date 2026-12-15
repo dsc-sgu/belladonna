@@ -1,0 +1,10 @@
+[package]
+name = "bank-statement"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Общая строка денежной операции из банковских выписок"
+license-file = "../../LICENSE"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }

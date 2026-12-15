@@ -4,6 +4,8 @@ use chrono::{FixedOffset, NaiveDate, NaiveDateTime};
 
 pub mod pdf;
 
+pub use bank_statement::{BankOperation, Money, OperationKind};
+
 #[derive(Debug)]
 pub struct Statement {
     pub document_number: Option<String>,
@@ -108,22 +110,6 @@ pub struct Operation {
     pub card: Option<String>,
     pub reference: Option<String>,
     pub channel: Option<String>,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum OperationKind {
-    Card,
-    CardRefund,
-    OzonOrder,
-    Cashback,
-    Atm,
-    CreditRepay,
-    Fee,
-    Interest,
-    OwnTransfer,
-    AccountClose,
-    Transfer,
-    Other,
 }
 
 /// Сведения о закрытии счёта, не банковская проводка.
