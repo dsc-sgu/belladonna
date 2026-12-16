@@ -2,7 +2,7 @@ name: Проверка парсеров
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, develop]
 
 permissions:
   contents: read

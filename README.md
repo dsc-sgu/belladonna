@@ -185,7 +185,7 @@ cargo test --workspace --locked --features cli
 
 ### Эталоны парсеров
 
-При каждом push в `main` или `master` [GitHub Actions](.github/workflows/parser-snapshots.yml) запускает тесты с `INSTA_UPDATE=no`. Отсутствие эталона или несовпадение с ним приводит к ошибке, а не к перезаписи ожидаемого результата.
+При каждом push в `main` или `develop` [GitHub Actions](.github/workflows/parser-snapshots.yml) запускает тесты с `INSTA_UPDATE=no`. Отсутствие эталона или несовпадение с ним приводит к ошибке, а не к перезаписи ожидаемого результата.
 
 [Тесты](tests/parser_snapshots.rs) сравнивают полные результаты разбора синтетических OFX, CSV, PDF, чеков ФНС и JSON портфеля с [эталонами](tests/snapshots). Для банков проверяются и исходные отчёты, и результат `Builder`. Отдельно проверяется отчёт после импорта в Parquet с MCC, категориями и классами покупок. Для локального запуска без обновления эталонов:
 
