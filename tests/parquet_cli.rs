@@ -14,7 +14,7 @@ fn cli_reports_from_parquet_only() {
             .unwrap();
         assert!(result.status.success(), "{result:?}");
         let json: Value = serde_json::from_slice(&result.stdout).unwrap();
-        assert_eq!(json["schema_version"], 2);
+        assert_eq!(json["schema_version"], 3);
         json["data"].clone()
     };
     run("init");
@@ -66,8 +66,8 @@ fn period_commands_count_a_receipt_once_and_validate_filters() {
     let purchases = run(&["purchases", "--mcc", "0742"], end, true);
     assert_eq!(purchases.as_array().unwrap().len(), 1);
     assert_eq!(purchases[0]["has_receipt"], true);
-    assert_eq!(purchases[0]["receipt_id"], "001:1:003");
-    assert_eq!(purchases[0]["receipt_delta_seconds"], 38);
+    assert_eq!(purchases[0]["receipts"][0]["receipt_id"], "001:1:003");
+    assert_eq!(purchases[0]["receipts"][0]["delta_seconds"], 38);
     assert_eq!(purchases[0]["amount"], groups[0]["spent"]);
     let flow = run(&["cashflow"], end, true);
     assert_eq!(flow[0]["income"], "10");

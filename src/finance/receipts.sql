@@ -1,6 +1,7 @@
 COPY (
     SELECT r.* FROM UNNEST(from_json_strict($1, '[{
-        "id":"VARCHAR", "local_date":"DATE", "local_time":"TIME",
+        "id":"VARCHAR", "operation_id":"VARCHAR", "prepayment_id":"VARCHAR",
+        "local_date":"DATE", "local_time":"TIME",
         "time_zone":"VARCHAR", "occurred_at":"TIMESTAMPTZ", "operation_type":"UTINYINT",
         "fiscal_drive_number":"VARCHAR", "fiscal_document_number":"UBIGINT",
         "correction_type":"UTINYINT", "correction_document_date":"VARCHAR",

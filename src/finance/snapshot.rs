@@ -1,4 +1,4 @@
-use super::{Error, Operation, ReceiptId, Report, Result, database, input::Snapshot, report};
+use super::{Error, Operation, Report, Result, database, input::Snapshot, report};
 use duckdb::Connection;
 use serde::Serialize;
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SNAPSHOT_PREFIX: &str = "snapshot-v4-";
+const SNAPSHOT_PREFIX: &str = "snapshot-v6-";
 const FILES: [&str; 5] = ["accounts", "assets", "operations", "prices", "receipts"];
 
 #[derive(Serialize)]
@@ -16,7 +16,6 @@ struct StoredOperation<'a> {
     operation: &'a Operation,
     offset_seconds: i32,
     mcc_class: Option<&'a super::PurchaseClass>,
-    receipt_id: Option<&'a ReceiptId>,
 }
 
 pub(super) fn current(data: &Path) -> Result<PathBuf> {
@@ -76,7 +75,6 @@ fn write(dir: &Path, snapshot: &Snapshot) -> Result<()> {
         .map(|operation| StoredOperation {
             operation,
             mcc_class: operation.mcc_class.as_ref(),
-            receipt_id: operation.receipt_id.as_ref(),
             offset_seconds: operation.occurred_at.offset().local_minus_utc(),
         })
         .collect();

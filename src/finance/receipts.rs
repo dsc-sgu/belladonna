@@ -1,4 +1,9 @@
-use super::{Decimal, Error, Operation, PurchaseClass, ReceiptId, Result, model::Rules};
+mod advances;
+
+use super::{
+    Decimal, Error, MovementKind, Operation, OperationId, OperationKind, PurchaseClass, ReceiptId,
+    Result, model::Rules,
+};
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveTime, TimeDelta};
 use chrono_tz::{
     Europe::{Moscow, Samara, Saratov},
@@ -7,9 +12,43 @@ use chrono_tz::{
 use serde::Serialize;
 use std::{cmp::Ordering, collections::BTreeMap};
 
+const PAYMENT_HORIZON: TimeDelta = TimeDelta::hours(24);
+
+// Только свидетельства из выписки. Не меняют исходных полей или типа операции.
+pub(super) enum PaymentHint {
+    Merchant(String),
+    QrTransfer,
+}
+
+impl PaymentHint {
+    pub(super) fn from_bank(row: &bank_statement::BankOperation) -> Option<Self> {
+        if row.amount.minor >= 0 {
+            return None;
+        }
+        if row.kind == Some(bank_statement::OperationKind::Transfer)
+            && row.counterparty.is_none()
+            && row
+                .description
+                .as_deref()
+                .into_iter()
+                .chain(row.channel.as_deref())
+                .any(|text| {
+                    text.split(|c: char| !c.is_alphanumeric())
+                        .any(|word| word.eq_ignore_ascii_case("QR"))
+                })
+        {
+            return Some(Self::QrTransfer);
+        }
+        row.merchant.clone().map(Self::Merchant)
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Receipt {
     pub id: ReceiptId,
+    pub operation_id: Option<OperationId>,
+    /// Чек предоплаты, закрытый полным расчётом без доплаты.
+    pub prepayment_id: Option<ReceiptId>,
     pub local_date: NaiveDate,
     pub local_time: NaiveTime,
     pub time_zone: Option<Tz>,
@@ -139,6 +178,8 @@ impl Receipt {
             .collect::<Result<_>>()?;
         Ok(Self {
             id,
+            operation_id: None,
+            prepayment_id: None,
             local_date,
             local_time,
             time_zone,
@@ -162,6 +203,13 @@ impl Receipt {
             retail_place_address: source.retail_place_address,
             items,
         })
+    }
+
+    fn seller(&self) -> Option<&str> {
+        self.seller_inn
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
     }
 
     fn payment_time(&self) -> Option<DateTime<FixedOffset>> {
@@ -205,6 +253,28 @@ impl PaymentIndex {
             .or_insert(Some(index));
     }
 
+    fn unique(
+        &self,
+        amount: Decimal,
+        from: DateTime<FixedOffset>,
+        to: DateTime<FixedOffset>,
+    ) -> Option<usize> {
+        let mut candidates = self.by_amount.get(&amount)?.range(from..=to);
+        let (_, &index) = candidates.next()?;
+        if candidates.next().is_some() {
+            return None;
+        }
+        index
+    }
+
+    fn unique_within_day(&self, amount: Decimal, time: DateTime<FixedOffset>) -> Option<usize> {
+        self.unique(
+            amount,
+            time.checked_sub_signed(PAYMENT_HORIZON)?,
+            time.checked_add_signed(PAYMENT_HORIZON)?,
+        )
+    }
+
     fn nearest(&self, amount: Decimal, time: DateTime<FixedOffset>) -> Option<usize> {
         let times = self.by_amount.get(&amount)?;
         let before = times.range(..time).next_back();
@@ -218,7 +288,7 @@ impl PaymentIndex {
             (Some(one), None) | (None, Some(one)) => one,
             (None, None) => return None,
         };
-        candidate.filter(|_| (at - time).abs() <= TimeDelta::hours(24))
+        candidate.filter(|_| (at - time).abs() <= PAYMENT_HORIZON)
     }
 }
 
@@ -238,8 +308,12 @@ impl Receipts {
         Ok(())
     }
 
-    pub(super) fn attach(self, operations: &mut [Operation]) -> Vec<Receipt> {
-        let receipts: Vec<_> = self.0.into_values().collect();
+    pub(super) fn attach(
+        self,
+        operations: &mut [Operation],
+        hints: &BTreeMap<OperationId, PaymentHint>,
+    ) -> Vec<Receipt> {
+        let mut receipts: Vec<_> = self.0.into_values().collect();
         let mut receipt_index = PaymentIndex::default();
         for (i, receipt) in receipts.iter().enumerate() {
             if let Some(time) = receipt.payment_time() {
@@ -247,21 +321,128 @@ impl Receipts {
             }
         }
         let mut purchase_index = PaymentIndex::default();
-        for (i, op) in operations.iter_mut().enumerate() {
-            op.receipt_id = None;
+        for (i, op) in operations.iter().enumerate() {
             if let Some((_, amount)) = op.purchase().filter(|(id, _)| id.as_str() == "RUB") {
                 purchase_index.insert(amount, op.occurred_at, i);
             }
         }
         // Оба индекса неизменны: назначение одной пары не меняет выбор остальных.
-        for (i, receipt) in receipts.iter().enumerate() {
+        let mut matched = vec![false; operations.len()];
+        for (i, receipt) in receipts.iter_mut().enumerate() {
             if let Some(time) = receipt.payment_time()
                 && let Some(j) = purchase_index.nearest(receipt.total, time)
                 && receipt_index.nearest(receipt.total, operations[j].occurred_at) == Some(i)
             {
-                operations[j].receipt_id = Some(receipt.id.clone());
+                receipt.operation_id = Some(operations[j].id.clone());
+                matched[j] = true;
             }
         }
+        attach_groups(&mut receipts, operations, &purchase_index, &matched);
+        if hints
+            .values()
+            .any(|hint| matches!(hint, PaymentHint::QrTransfer))
+        {
+            attach_qr(&mut receipts, operations, hints, &receipt_index);
+        }
+        advances::attach(&mut receipts, operations, &purchase_index, hints);
         receipts
+    }
+}
+
+const GROUP_SPAN: TimeDelta = TimeDelta::minutes(2);
+const PAYMENT_WINDOW: TimeDelta = TimeDelta::minutes(5);
+type TimedReceipt = (DateTime<FixedOffset>, usize);
+
+// Не перебираем подмножества: складываем только всю серию одного продавца.
+fn group_purchase(
+    group: &[TimedReceipt],
+    receipts: &[Receipt],
+    purchases: &PaymentIndex,
+) -> Option<usize> {
+    let [(first, _), .., (last, _)] = group else {
+        return None;
+    };
+    if *last - *first > GROUP_SPAN {
+        return None;
+    }
+    let total = group.iter().try_fold(Decimal::ZERO, |sum, &(_, i)| {
+        sum.checked_add(receipts[i].total)
+    })?;
+    // Списание должно быть близко к каждому чеку, а не только к первому.
+    let from = last.checked_sub_signed(PAYMENT_WINDOW)?;
+    let to = first.checked_add_signed(PAYMENT_WINDOW)?;
+    purchases.unique(total, from, to)
+}
+
+fn attach_groups(
+    receipts: &mut [Receipt],
+    operations: &[Operation],
+    purchases: &PaymentIndex,
+    matched: &[bool],
+) {
+    let mut sellers = BTreeMap::<&str, Vec<TimedReceipt>>::new();
+    for (i, receipt) in receipts.iter().enumerate() {
+        if receipt.operation_id.is_none()
+            && let Some(time) = receipt.payment_time()
+            && let Some(inn) = receipt.seller()
+        {
+            sellers.entry(inn).or_default().push((time, i));
+        }
+    }
+    let mut claims = BTreeMap::new();
+    for mut series in sellers.into_values() {
+        series.sort_unstable();
+        for group in series.chunk_by(|a, b| b.0 - a.0 <= GROUP_SPAN) {
+            if let Some(j) = group_purchase(group, receipts, purchases)
+                && !matched[j]
+            {
+                // Две серии претендуют на одно списание — не выбираем по порядку обхода.
+                claims
+                    .entry(j)
+                    .and_modify(|claim| *claim = None)
+                    .or_insert_with(|| Some(group.to_vec()));
+            }
+        }
+    }
+    for (j, claim) in claims {
+        if let Some(group) = claim {
+            for (_, i) in group {
+                receipts[i].operation_id = Some(operations[j].id.clone());
+            }
+        }
+    }
+}
+
+// QR сам по себе не доказывает покупку. Сначала исключаем конкурирующие
+// списания, в том числе обычные переводы, и не пересматриваем уже найденные пары.
+fn attach_qr(
+    receipts: &mut [Receipt],
+    operations: &mut [Operation],
+    hints: &BTreeMap<OperationId, PaymentHint>,
+    receipt_index: &PaymentIndex,
+) {
+    let mut debits = PaymentIndex::default();
+    for (i, op) in operations.iter().enumerate() {
+        for leg in &op.movements {
+            if leg.kind == MovementKind::Principal
+                && leg.asset_id.as_str() == "RUB"
+                && leg.quantity < Decimal::ZERO
+            {
+                debits.insert(-leg.quantity, op.occurred_at, i);
+            }
+        }
+    }
+    for (i, receipt) in receipts.iter_mut().enumerate() {
+        if receipt.operation_id.is_none()
+            && receipt.electronic_amount == Some(receipt.total)
+            && let Some(time) = receipt.payment_time()
+            && let Some(j) = debits.unique_within_day(receipt.total, time)
+            && matches!(hints.get(&operations[j].id), Some(PaymentHint::QrTransfer))
+            && (operations[j].occurred_at - time).abs() <= TimeDelta::hours(1)
+            && receipt_index.unique_within_day(receipt.total, operations[j].occurred_at) == Some(i)
+        {
+            operations[j].kind = OperationKind::Purchase;
+            receipt.operation_id = Some(operations[j].id.clone());
+        }
     }
 }

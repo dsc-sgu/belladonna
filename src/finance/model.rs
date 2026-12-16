@@ -1,6 +1,6 @@
 use super::{
-    AccountId, AssetId, Category, Error, ExternalId, Mcc, OperationId, PurchaseClass, ReceiptId,
-    Result, TradeId, decimal,
+    AccountId, AssetId, Category, Error, ExternalId, Mcc, OperationId, PurchaseClass, Result,
+    TradeId, decimal,
 };
 use bank_statement::{BankOperation, OperationKind as BankKind};
 use chrono::{DateTime, FixedOffset, NaiveDate};
@@ -86,8 +86,6 @@ pub struct Operation {
     pub external_id: Option<ExternalId>,
     #[serde(skip)]
     pub mcc_class: Option<PurchaseClass>,
-    #[serde(skip)]
-    pub receipt_id: Option<ReceiptId>,
 }
 
 impl Operation {
@@ -133,7 +131,6 @@ impl Operation {
             external_id: Some(row.external_id.into()),
             mcc: row.mcc.map(Mcc::from),
             mcc_class: None,
-            receipt_id: None,
         })
     }
 

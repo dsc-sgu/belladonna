@@ -11,7 +11,7 @@ mod receipts;
 mod snapshot;
 mod types;
 
-pub use analytics::{CashFlow, MccSummary, Period, Purchase};
+pub use analytics::{CashFlow, MccSummary, Period, Purchase, ReceiptLink};
 #[cfg(feature = "fns-export")]
 pub use fns_export::FnsExport;
 pub use model::{Movement, MovementKind, Operation, OperationKind, Trade};
@@ -181,7 +181,7 @@ fn totals<G: From<String>>(db: &Connection, sql: &str) -> Result<Vec<Total<G>>> 
 
 fn report(db: &Connection) -> Result<Report> {
     let (operations, receipts) = db.query_row(
-        "SELECT count(*), count(receipt_id) FROM operations",
+        "SELECT (SELECT count(*) FROM operations), count(operation_id) FROM receipts",
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;

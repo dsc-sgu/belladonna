@@ -1,8 +1,9 @@
 use super::model::Rules;
 use super::portfolio::{Catalog, Portfolio};
-use super::receipts::{Receipt, Receipts};
+use super::receipts::{PaymentHint, Receipt, Receipts};
 use super::{Error, Result};
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
 };
@@ -73,8 +74,13 @@ pub(super) fn load(root: &Path, extra: Portfolio) -> Result<Snapshot> {
     for path in files(&root.join("raw/portfolio"), "json")? {
         catalog.merge(serde_json::from_reader(fs::File::open(path)?)?)?;
     }
+    let mut hints = BTreeMap::new();
     for row in tbank.build().into_iter().chain(ozon.build()) {
-        catalog.bank(row)?;
+        let hint = PaymentHint::from_bank(&row);
+        let id = catalog.bank(row)?;
+        if let Some(hint) = hint {
+            hints.insert(id, hint);
+        }
     }
     let mut portfolio = catalog.finish()?;
     for op in &mut portfolio.operations {
@@ -86,7 +92,7 @@ pub(super) fn load(root: &Path, extra: Portfolio) -> Result<Snapshot> {
             receipts.add(receipt, &rules)?;
         }
     }
-    let receipts = receipts.attach(&mut portfolio.operations);
+    let receipts = receipts.attach(&mut portfolio.operations, &hints);
     if portfolio.operations.is_empty() && receipts.is_empty() {
         return Err(Error::Invalid("Нет движений или чеков для импорта"));
     }

@@ -81,7 +81,6 @@ Portfolio {
             bank_category: None,
             external_id: None,
             mcc_class: None,
-            receipt_id: None,
         },
         Operation {
             id: OperationId(
@@ -118,7 +117,6 @@ Portfolio {
             bank_category: None,
             external_id: None,
             mcc_class: None,
-            receipt_id: None,
         },
         Operation {
             id: OperationId(
@@ -178,7 +176,6 @@ Portfolio {
             bank_category: None,
             external_id: None,
             mcc_class: None,
-            receipt_id: None,
         },
         Operation {
             id: OperationId(
@@ -215,7 +212,6 @@ Portfolio {
             bank_category: None,
             external_id: None,
             mcc_class: None,
-            receipt_id: None,
         },
         Operation {
             id: OperationId(
@@ -242,7 +238,6 @@ Portfolio {
             bank_category: None,
             external_id: None,
             mcc_class: None,
-            receipt_id: None,
         },
     ],
     prices: [

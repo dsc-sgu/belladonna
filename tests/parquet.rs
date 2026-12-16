@@ -70,7 +70,7 @@ fn late_receipt_replaces_the_mcc_fallback_without_changing_spending() {
         .connection()
         .unwrap()
         .query_row(
-            "SELECT offset_seconds FROM movements WHERE receipt_id IS NOT NULL",
+            "SELECT offset_seconds FROM movements JOIN purchase_receipts USING (operation_id)",
             [],
             |row| row.get(0),
         )

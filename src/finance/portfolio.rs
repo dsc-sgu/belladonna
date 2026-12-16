@@ -93,7 +93,7 @@ fn insert<K: Ord, V: Eq>(
 }
 
 impl Catalog {
-    pub(super) fn bank(&mut self, row: BankOperation) -> Result<()> {
+    pub(super) fn bank(&mut self, row: BankOperation) -> Result<OperationId> {
         let id = AccountId::from(format!(
             "bank:{}:{}",
             component(&row.bank_id),
@@ -123,12 +123,14 @@ impl Catalog {
             ));
         }
         let op = Operation::bank(row, id)?;
+        let operation_id = op.id.clone();
         insert(
             &mut self.operations,
-            op.id.clone(),
+            operation_id.clone(),
             op,
             "Конфликт банковских операций",
-        )
+        )?;
+        Ok(operation_id)
     }
 
     pub(super) fn merge(&mut self, other: Portfolio) -> Result<()> {

@@ -3,7 +3,7 @@ use super::{
     decimal::{self, PRECISION},
 };
 use chrono::{DateTime, FixedOffset, NaiveDate};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Обе даты включены. Используется календарный день в исходном смещении операции.
 #[derive(Debug, Clone, Copy)]
@@ -47,9 +47,15 @@ pub struct Purchase {
     pub currency: AssetId,
     pub amount: Decimal,
     pub has_receipt: bool,
-    pub receipt_id: Option<ReceiptId>,
+    pub receipts: Vec<ReceiptLink>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ReceiptLink {
+    pub receipt_id: ReceiptId,
+    pub prepayment_id: Option<ReceiptId>,
     /// Время кассы минус банковское время, в целых секундах.
-    pub receipt_delta_seconds: Option<i64>,
+    pub delta_seconds: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -116,8 +122,14 @@ impl Store {
         let db = self.connection()?;
         let mut query = db.prepare(
             "SELECT operation_id, epoch_us(occurred_at), offset_seconds,
-                bank_id, description, category, currency, amount::VARCHAR, receipt_id, receipt_delta_seconds
-            FROM purchase_debits WHERE local_date BETWEEN $1::DATE AND $2::DATE
+                bank_id, description, category, currency, amount::VARCHAR,
+                coalesce(links, '[]')
+            FROM purchase_debits LEFT JOIN (
+                SELECT operation_id, to_json(list(struct_pack(receipt_id, prepayment_id, delta_seconds)
+                    ORDER BY delta_seconds, receipt_id))::VARCHAR AS links
+                FROM purchase_receipts GROUP BY operation_id
+            ) USING (operation_id)
+            WHERE local_date BETWEEN $1::DATE AND $2::DATE
             AND mcc IS NOT DISTINCT FROM $3::VARCHAR ORDER BY occurred_at, operation_id",
         )?;
         let [from, to] = period.dates();
@@ -129,7 +141,7 @@ impl Store {
             let occurred_at = DateTime::from_timestamp_micros(row.get(1)?)
                 .ok_or(Error::Invalid("Дата операции вне диапазона"))?
                 .with_timezone(&offset);
-            let receipt_id = row.get::<_, Option<String>>(8)?.map(ReceiptId::from);
+            let receipts: Vec<ReceiptLink> = serde_json::from_str(&row.get::<_, String>(8)?)?;
             result.push(Purchase {
                 id: row.get::<_, String>(0)?.into(),
                 occurred_at,
@@ -139,9 +151,8 @@ impl Store {
                 mcc: mcc.cloned(),
                 currency: row.get::<_, String>(6)?.into(),
                 amount: decimal::from_sql(&row.get::<_, String>(7)?)?,
-                has_receipt: receipt_id.is_some(),
-                receipt_id,
-                receipt_delta_seconds: row.get(9)?,
+                has_receipt: !receipts.is_empty(),
+                receipts,
             });
         }
         Ok(result)
