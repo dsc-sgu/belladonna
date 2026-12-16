@@ -1,11 +1,11 @@
 use super::{Decimal, Error, Operation, PurchaseClass, ReceiptId, Result, model::Rules};
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveTime};
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveTime, TimeDelta};
 use chrono_tz::{
     Europe::{Moscow, Samara, Saratov},
     Tz,
 };
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::{cmp::Ordering, collections::BTreeMap};
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Receipt {
@@ -164,7 +164,7 @@ impl Receipt {
         })
     }
 
-    fn payment_minute(&self) -> Option<i64> {
+    fn payment_time(&self) -> Option<DateTime<FixedOffset>> {
         if self.operation_type != 1
             || self.total <= Decimal::ZERO
             || self
@@ -183,7 +183,42 @@ impl Receipt {
         {
             return None;
         }
-        Some(self.occurred_at?.timestamp().div_euclid(60))
+        self.occurred_at
+    }
+}
+
+// Время сравнивается по абсолютному моменту, независимо от часового смещения.
+#[derive(Default)]
+struct PaymentIndex {
+    by_amount: BTreeMap<Decimal, BTreeMap<DateTime<FixedOffset>, Option<usize>>>,
+}
+
+impl PaymentIndex {
+    fn insert(&mut self, amount: Decimal, time: DateTime<FixedOffset>, index: usize) {
+        // Несколько записей в один момент неразличимы. Сохраняем этот момент,
+        // чтобы при поиске не выбрать вместо него более далёкую запись.
+        self.by_amount
+            .entry(amount)
+            .or_default()
+            .entry(time)
+            .and_modify(|candidate| *candidate = None)
+            .or_insert(Some(index));
+    }
+
+    fn nearest(&self, amount: Decimal, time: DateTime<FixedOffset>) -> Option<usize> {
+        let times = self.by_amount.get(&amount)?;
+        let before = times.range(..time).next_back();
+        let after = times.range(time..).next();
+        let (&at, &candidate) = match (before, after) {
+            (Some(left), Some(right)) => match (time - *left.0).cmp(&(*right.0 - time)) {
+                Ordering::Less => left,
+                Ordering::Greater => right,
+                Ordering::Equal => return None,
+            },
+            (Some(one), None) | (None, Some(one)) => one,
+            (None, None) => return None,
+        };
+        candidate.filter(|_| (at - time).abs() <= TimeDelta::hours(24))
     }
 }
 
@@ -204,40 +239,27 @@ impl Receipts {
     }
 
     pub(super) fn attach(self, operations: &mut [Operation]) -> Vec<Receipt> {
-        // ФНС часто передаёт только минуту. Сравниваем минуты UTC, в том числе через полночь.
-        const WINDOW: i64 = 2;
         let receipts: Vec<_> = self.0.into_values().collect();
-        let mut index = BTreeSet::new();
+        let mut receipt_index = PaymentIndex::default();
         for (i, receipt) in receipts.iter().enumerate() {
-            if let Some(minute) = receipt.payment_minute() {
-                index.insert((receipt.total, minute, i));
+            if let Some(time) = receipt.payment_time() {
+                receipt_index.insert(receipt.total, time, i);
             }
         }
-        // Сначала считаем все связи в обе стороны: чек с двумя кандидатами не
-        // становится однозначным из-за того, что один из них уже занят.
-        let mut counts = vec![0_usize; receipts.len()];
-        let mut pairs = Vec::new();
-        for op in operations {
+        let mut purchase_index = PaymentIndex::default();
+        for (i, op) in operations.iter_mut().enumerate() {
             op.receipt_id = None;
-            let Some((_, amount)) = op.purchase().filter(|(id, _)| id.as_str() == "RUB") else {
-                continue;
-            };
-            let minute = op.occurred_at.timestamp().div_euclid(60);
-            let range = (amount, minute - WINDOW, 0)..=(amount, minute + WINDOW, usize::MAX);
-            let mut matches = 0_usize;
-            let mut candidate = None;
-            for &(_, _, i) in index.range(range) {
-                counts[i] += 1;
-                matches += 1;
-                candidate = Some(i);
-            }
-            if let (1, Some(i)) = (matches, candidate) {
-                pairs.push((op, i));
+            if let Some((_, amount)) = op.purchase().filter(|(id, _)| id.as_str() == "RUB") {
+                purchase_index.insert(amount, op.occurred_at, i);
             }
         }
-        for (op, i) in pairs {
-            if counts[i] == 1 {
-                op.receipt_id = Some(receipts[i].id.clone());
+        // Оба индекса неизменны: назначение одной пары не меняет выбор остальных.
+        for (i, receipt) in receipts.iter().enumerate() {
+            if let Some(time) = receipt.payment_time()
+                && let Some(j) = purchase_index.nearest(receipt.total, time)
+                && receipt_index.nearest(receipt.total, operations[j].occurred_at) == Some(i)
+            {
+                operations[j].receipt_id = Some(receipt.id.clone());
             }
         }
         receipts

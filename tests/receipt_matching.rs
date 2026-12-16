@@ -61,7 +61,7 @@ fn register_and_bank_use_different_calendar_days_but_match_in_utc() {
             "2026-09-02T17:00:59+03:00",
         ]))
         .unwrap();
-    assert_eq!((r.total_receipts, r.receipts), (3, 2));
+    assert_eq!((r.total_receipts, r.receipts), (3, 3));
     let first = "2026-09-01".parse().unwrap();
     let rows = store
         .purchases_by_mcc(
@@ -74,7 +74,7 @@ fn register_and_bank_use_different_calendar_days_but_match_in_utc() {
         rows.iter()
             .map(|r| r.receipt_delta_seconds)
             .collect::<Vec<_>>(),
-        [Some(90), Some(-120), None]
+        [Some(90), Some(-120), Some(121)]
     );
     assert_eq!(
         store
@@ -91,36 +91,114 @@ fn register_and_bank_use_different_calendar_days_but_match_in_utc() {
 }
 
 #[test]
-fn an_hour_difference_is_not_a_match_without_the_correct_zone() {
+fn closest_purchase_uses_the_register_zone_and_ignores_unknown_or_conflicting_zones() {
     let (_dir, store) = fixture(&[
         ("2026-09-02T13:00:00", "Саратовская область, г Саратов"),
         ("2026-09-02T13:00:00", "ул. Московская, 1"),
         ("2026-09-02T13:00:00", "г. Саратов, г. Москва"),
     ]);
     let r = store
-        .rebuild_with(purchases(&["2026-09-02T13:00:00+03:00"]))
+        .rebuild_with(purchases(&[
+            "2026-09-02T13:00:00+03:00",
+            "2026-09-02T12:04:39+03:00",
+        ]))
         .unwrap();
-    assert_eq!((r.total_receipts, r.receipts), (3, 0));
-    let r = store
-        .rebuild_with(purchases(&["2026-09-02T12:00:00+03:00"]))
+    assert_eq!((r.total_receipts, r.receipts), (3, 1));
+    assert_eq!(linked_deltas(&store), [-279]);
+}
+
+fn linked_deltas(store: &Store) -> Vec<i64> {
+    let db = store.connection().unwrap();
+    let mut query = db
+        .prepare(
+            "SELECT receipt_delta_seconds FROM purchase_debits
+         WHERE receipt_id IS NOT NULL ORDER BY occurred_at",
+        )
         .unwrap();
-    assert_eq!(r.receipts, 1);
+    query
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
 }
 
 #[test]
-fn overlapping_windows_require_uniqueness_in_both_directions() {
+fn only_mutual_nearest_neighbors_match_without_reassigning_leftovers() {
     let (_dir, store) = fixture(&[
         ("2026-09-02T12:00:00", "г. Москва"),
-        ("2026-09-02T12:03:00", "г. Москва"),
+        ("2026-09-02T12:00:30", "г. Москва"),
     ]);
-    // У первого списания только один кандидат, но у этого чека два списания.
+    // Оба чека ближе к 12:00:20. Второе списание не получает оставшийся чек.
     for times in [
-        ["2026-09-02T11:59:00+03:00", "2026-09-02T12:01:00+03:00"],
-        ["2026-09-02T12:01:00+03:00", "2026-09-02T11:59:00+03:00"],
+        ["2026-09-02T12:00:20+03:00", "2026-09-02T13:00:00+03:00"],
+        ["2026-09-02T13:00:00+03:00", "2026-09-02T12:00:20+03:00"],
     ] {
-        let r = store.rebuild_with(purchases(&times)).unwrap();
-        assert_eq!((r.total_receipts, r.receipts), (2, 0));
+        store.rebuild_with(purchases(&times)).unwrap();
+        assert_eq!(linked_deltas(&store), [10]);
     }
+}
+
+#[test]
+fn equal_distances_on_either_side_prevent_matching() {
+    let (_dir, store) = fixture(&[("2026-09-02T12:00:00", "г. Москва")]);
+    let report = store
+        .rebuild_with(purchases(&[
+            "2026-09-02T11:59:00+03:00",
+            "2026-09-02T12:01:00+03:00",
+        ]))
+        .unwrap();
+    assert_eq!(report.receipts, 0);
+
+    let (_dir, store) = fixture(&[
+        ("2026-09-02T11:59:00", "г. Москва"),
+        ("2026-09-02T12:01:00", "г. Москва"),
+    ]);
+    let report = store
+        .rebuild_with(purchases(&["2026-09-02T12:00:00+03:00"]))
+        .unwrap();
+    assert_eq!(report.receipts, 0);
+}
+
+#[test]
+fn duplicate_nearest_instant_does_not_fall_back_to_a_more_distant_purchase() {
+    let (_dir, store) = fixture(&[("2026-09-02T12:00:00", "г. Москва")]);
+    let report = store
+        .rebuild_with(purchases(&[
+            "2026-09-02T12:00:00+03:00",
+            "2026-09-02T09:00:00Z",
+            "2026-09-02T12:05:00+03:00",
+        ]))
+        .unwrap();
+    assert_eq!(report.receipts, 0);
+}
+
+#[test]
+fn time_window_includes_exactly_24_hours_in_both_directions() {
+    let (_dir, store) = fixture(&[("2026-09-02T12:00:00", "г. Москва")]);
+    for (time, expected) in [
+        ("2026-09-01T08:59:59.999Z", 0),
+        ("2026-09-01T09:00:00Z", 1),
+        ("2026-09-03T09:00:00Z", 1),
+        ("2026-09-03T09:00:00.001Z", 0),
+    ] {
+        let report = store.rebuild_with(purchases(&[time])).unwrap();
+        assert_eq!(report.receipts, expected, "{time}");
+    }
+}
+
+#[test]
+fn repeated_amounts_can_produce_two_independent_pairs() {
+    let (_dir, store) = fixture(&[
+        ("2026-09-02T08:00:00", "г. Москва"),
+        ("2026-09-02T16:00:00", "г. Москва"),
+    ]);
+    store
+        .rebuild_with(purchases(&[
+            "2026-09-02T15:30:00+03:00",
+            "2026-09-02T08:05:00+03:00",
+        ]))
+        .unwrap();
+    assert_eq!(linked_deltas(&store), [-300, 1800]);
 }
 
 #[test]
