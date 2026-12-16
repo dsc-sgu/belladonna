@@ -119,3 +119,27 @@ fn rejects_incomplete_statements_and_broken_running_balance() {
         BuildError::IncompleteStatement
     );
 }
+
+#[test]
+fn explicit_order_takes_precedence_over_inferred_card_purchase() {
+    let old = parse_text(
+        &CREDIT
+            .replace("TEST-01", "TEST-02")
+            .replace("10:11:12 0007", "23:59:59 00000000102")
+            .replace(
+                "Перевод №test-1\nПолучатель: Анна Алексеевна Т.",
+                "Оплата на Платформе Ozon, заказ № TEST-01.",
+            ),
+    )
+    .unwrap();
+    let new = parse_text(
+        &EXTENDED
+            .replace("Перевод     -", "Ozon     -")
+            .replace("02    №test-2\nПолучатель: Анна Т.", "02"),
+    )
+    .unwrap();
+    let rows = Builder::new().pdf(&new).unwrap().pdf(&old).unwrap().build();
+    let debit = rows.iter().find(|row| row.amount.minor < 0).unwrap();
+    assert_eq!(debit.kind, Some(OperationKind::OzonOrder));
+    assert_eq!(debit.reference.as_deref(), Some("TEST-01"));
+}

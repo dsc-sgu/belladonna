@@ -238,3 +238,39 @@ fn removes_only_the_page_footer_and_preserves_line_numbers() {
 }
 
 mod builder;
+
+fn extended_debit(purpose: &str) -> crate::Operation {
+    super::extended::operation(&format!(
+        "02.03.2026 10:11:12    00000000001    {purpose}    - 1.00 ₽    - 1.00 ₽    0.00 ₽\n02.03.2026 10:11:13"
+    )).unwrap()
+}
+
+#[test]
+fn extended_merchant_names_are_purchases_only_for_debits() {
+    for name in ["Магазин у дома", "Ozon"] {
+        let op = extended_debit(name);
+        assert_eq!(op.kind, OperationKind::Card);
+        assert_eq!(op.description, name);
+        assert_eq!(op.merchant.as_deref(), Some(name));
+        assert!(op.card.is_none());
+    }
+    let incoming = parse_text(&EXTENDED.replace("Пополнение", "Магазин у дома")).unwrap();
+    assert_eq!(incoming.parsed[1].kind, OperationKind::Other);
+    assert!(incoming.parsed[1].merchant.is_none());
+}
+
+#[test]
+fn extended_bank_operations_are_not_merchant_names() {
+    for (purpose, kind) in [
+        ("Перевод №test-1 по QR (СБЕР)", OperationKind::Transfer),
+        ("Перевод по СБП", OperationKind::Transfer),
+        ("Перевод собственных средств", OperationKind::OwnTransfer),
+        ("Комиссия за обслуживание", OperationKind::Fee),
+        ("Погашение кредита", OperationKind::CreditRepay),
+        ("Снятие наличных", OperationKind::Atm),
+    ] {
+        let op = extended_debit(purpose);
+        assert_eq!(op.kind, kind, "{purpose}");
+        assert!(op.merchant.is_none());
+    }
+}

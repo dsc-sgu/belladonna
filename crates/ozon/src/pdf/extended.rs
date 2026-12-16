@@ -3,7 +3,7 @@
 use chrono::NaiveDateTime;
 use regex::Regex;
 
-use super::{Operation, base_operation, kopecks};
+use super::{Operation, OperationKind, base_operation, kopecks};
 
 fn columns(line: &str) -> impl Iterator<Item = &str> {
     regex!(r"[ \t]{2,}").split(line.trim())
@@ -68,7 +68,35 @@ pub(super) fn operation(source: &str) -> Result<Operation, &'static str> {
     op.processed_at = Some(processed);
     op.balance_after = Some(balance);
     op.original_amount = Some((original, original_currency.to_owned()));
+    if op.kind == OperationKind::Other && amount < 0 {
+        classify_debit(&mut op);
+    }
     Ok(op)
+}
+
+// В расширенной форме вместо полного назначения покупки бывает только название магазина.
+fn classify_debit(op: &mut Operation) {
+    let purpose = op.description.to_lowercase();
+    op.kind = if purpose.starts_with("перевод") {
+        OperationKind::Transfer
+    } else if purpose.starts_with("снятие наличных") || purpose.starts_with("выдача наличных")
+    {
+        OperationKind::Atm
+    } else if purpose.starts_with("комиссия") {
+        OperationKind::Fee
+    } else if purpose.starts_with("погашение") {
+        OperationKind::CreditRepay
+    } else if op.counterparty.is_some()
+        || purpose.is_empty()
+        || ["возврат", "пополнение", "отмена", "корректировка"]
+            .iter()
+            .any(|prefix| purpose.starts_with(prefix))
+    {
+        OperationKind::Other
+    } else {
+        op.merchant = Some(op.description.clone());
+        OperationKind::Card
+    };
 }
 
 fn money(cell: &str, signed: bool) -> Result<(i64, &str), &'static str> {

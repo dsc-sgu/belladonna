@@ -152,7 +152,14 @@ impl<'a> Group<'a> {
         row.description = self
             .field(|o| (!o.description.is_empty()).then_some(&o.description))
             .cloned();
-        row.kind = self.field(|o| (o.kind != OperationKind::Other).then_some(o.kind));
+        // Явный тип из классической выписки точнее предположения по имени магазина.
+        row.kind = self
+            .field(|o| {
+                let inferred =
+                    o.processed_at.is_some() && o.kind == OperationKind::Card && o.card.is_none();
+                (o.kind != OperationKind::Other && !inferred).then_some(o.kind)
+            })
+            .or_else(|| self.field(|o| (o.kind != OperationKind::Other).then_some(o.kind)));
         row.original_amount = self
             .field(|o| o.original_amount.as_ref())
             .map(|(minor, unit)| Money {
