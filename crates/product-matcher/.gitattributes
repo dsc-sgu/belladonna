@@ -1,0 +1,2 @@
+data/catalog.json -text -diff linguist-generated=true
+data/postings.bin binary linguist-generated=true
