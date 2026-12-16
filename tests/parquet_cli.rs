@@ -69,6 +69,12 @@ fn period_commands_count_a_receipt_once_and_validate_filters() {
     assert_eq!(purchases[0]["receipts"][0]["receipt_id"], "001:1:003");
     assert_eq!(purchases[0]["receipts"][0]["delta_seconds"], 38);
     assert_eq!(purchases[0]["amount"], groups[0]["spent"]);
+    assert_eq!(
+        run(&["products"], end, true),
+        serde_json::json!([{
+            "currency":"RUB", "group":{"unrecognized":null}, "lines":2, "spent":"250.5"
+        }])
+    );
     let flow = run(&["cashflow"], end, true);
     assert_eq!(flow[0]["income"], "10");
     assert_eq!(flow[0]["expenses"], "250.5");

@@ -7,6 +7,8 @@ mod input;
 mod model;
 mod portfolio;
 mod positions;
+#[cfg(feature = "products")]
+mod products;
 mod receipts;
 mod snapshot;
 mod types;
@@ -17,6 +19,8 @@ pub use fns_export::FnsExport;
 pub use model::{Movement, MovementKind, Operation, OperationKind, Trade};
 pub use portfolio::{Account, AccountKind, Asset, AssetKind, Portfolio, Price};
 pub use positions::{Position, Valuation};
+#[cfg(feature = "products")]
+pub use products::{ProductGroup, ProductKey, ProductSummary};
 pub use receipts::{Item, Receipt};
 pub use rust_decimal::Decimal;
 pub use types::{

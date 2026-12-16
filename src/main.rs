@@ -1,5 +1,6 @@
 use belladonna::finance::{
-    CashFlow, Category, Error, Mcc, MccSummary, Period, Purchase, Result, Store,
+    CashFlow, Category, Error, Mcc, MccSummary, Period, ProductGroup, ProductSummary, Purchase,
+    Result, Store,
 };
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand, ValueEnum};
@@ -66,6 +67,8 @@ enum Command {
     /// Доходы, расходы, сбережения и их доля в доходах по валютам.
     #[command(visible_alias = "savings")]
     Cashflow(Dates),
+    /// Расходы по видам товаров из сверенных чеков до возвратов.
+    Products(Dates),
     /// Список покупок одного MCC в хронологическом порядке.
     Purchases {
         #[command(flatten)]
@@ -91,6 +94,7 @@ enum Output {
     Mcc(Vec<MccSummary>),
     Cashflow(Vec<CashFlow>),
     Purchases(Vec<Purchase>),
+    Products(Vec<ProductSummary>),
     Other(Value),
 }
 
@@ -129,6 +133,27 @@ impl Output {
                         "  Не учтены: переводы на счёт {} и со счёта {}, прочие списания {}",
                         r.transfers_in, r.transfers_out, r.unclassified_out
                     );
+                }
+            }
+            Self::Products(rows) if !rows.is_empty() => {
+                println!("Позиций           Сумма      Вид товара");
+                for r in rows {
+                    let label = match &r.group {
+                        ProductGroup::Matched(key) if key.dictionary == key.retrieval => {
+                            key.dictionary.to_owned()
+                        }
+                        ProductGroup::Matched(key) => {
+                            format!("{} / {}", key.dictionary, key.retrieval)
+                        }
+                        ProductGroup::Unrecognized(title) => {
+                            let name = title.as_deref().unwrap_or("без названия");
+                            format!(
+                                "? {}",
+                                name.chars().filter(|c| !c.is_control()).collect::<String>()
+                            )
+                        }
+                    };
+                    println!("{:>7}  {:>14} {}  {label}", r.lines, r.spent, r.currency);
                 }
             }
             Self::Purchases(rows) if !rows.is_empty() => {
@@ -189,6 +214,7 @@ fn execute(args: Cli) -> Result<Output> {
         }
         Command::Mcc(dates) => Ok(Output::Mcc(store.by_mcc(dates.period()?)?)),
         Command::Cashflow(dates) => Ok(Output::Cashflow(store.cashflow(dates.period()?)?)),
+        Command::Products(dates) => Ok(Output::Products(store.by_product(dates.period()?)?)),
         Command::Purchases { dates, mcc } => {
             let code = (mcc != "none").then(|| Mcc::from(mcc));
             Ok(Output::Purchases(

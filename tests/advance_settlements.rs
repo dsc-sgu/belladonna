@@ -258,3 +258,53 @@ fn full_settlement_without_prepayment_uses_the_same_rule_for_another_bank() {
         assert_eq!(store.rebuild().unwrap().receipts, expected);
     }
 }
+
+#[cfg(feature = "products")]
+#[test]
+fn product_groups_use_final_lines_once_on_the_local_payment_date() {
+    use belladonna::finance::{Decimal, ProductGroup, ProductKey};
+
+    let mut advance = receipt(1, "2026-03-02T00:12:00", 250, true);
+    advance["items"][0]["paymentType"] = json!(3);
+    advance["items"][0]["name"] = json!("Аванс");
+    let mut settled = receipt(2, "2026-03-09T12:00:00", 250, false);
+    let cream =
+        json!({"name":"Сметана 20% 200г", "sum":60, "quantity":1, "price":60, "paymentType":4});
+    settled["items"] = json!([
+        cream, cream,
+        {"name":"СМЕТ.ПРОСТОКВ.15% 300Г", "sum":80.50, "quantity":1, "price":80.50, "paymentType":4},
+        {"name":"Доставка", "sum":30, "quantity":1, "price":30, "paymentType":4},
+        {"name":"Гель для стирки", "sum":19.50, "quantity":1, "price":19.50, "paymentType":4}
+    ]);
+    let (dir, store) = fixture(&[advance, settled], false);
+    import_card(&dir);
+    store.rebuild().unwrap();
+    let day = |s: &str| {
+        let d = s.parse().unwrap();
+        Period::new(d, d).unwrap()
+    };
+    let rows = store.by_product(day("2026-03-02")).unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(
+        rows[0].group,
+        ProductGroup::Matched(ProductKey {
+            dictionary: "сметана",
+            retrieval: "сметана"
+        })
+    );
+    assert_eq!(rows[0].currency.as_str(), "RUB");
+    assert_eq!((rows[0].lines, rows[0].spent), (3, Decimal::new(2005, 1)));
+    assert_eq!(
+        rows[1].group,
+        ProductGroup::Unrecognized(Some("Доставка".into()))
+    );
+    assert_eq!(
+        rows[2].group,
+        ProductGroup::Unrecognized(Some("Гель для стирки".into()))
+    );
+    assert_eq!(
+        rows.iter().map(|r| r.spent).sum::<Decimal>(),
+        Decimal::from(250)
+    );
+    assert!(store.by_product(day("2026-03-09")).unwrap().is_empty());
+}

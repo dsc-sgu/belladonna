@@ -22,7 +22,7 @@ impl Period {
         Ok(Self { from, to })
     }
 
-    fn dates(self) -> [String; 2] {
+    pub(super) fn dates(self) -> [String; 2] {
         [self.from.to_string(), self.to.to_string()]
     }
 }

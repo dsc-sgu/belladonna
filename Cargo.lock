@@ -428,6 +428,7 @@ dependencies = [
  "insta",
  "libduckdb-sys",
  "ozon",
+ "product-matcher",
  "qtbridge",
  "rust_decimal",
  "serde",
