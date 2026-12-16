@@ -259,7 +259,6 @@ fn full_settlement_without_prepayment_uses_the_same_rule_for_another_bank() {
     }
 }
 
-#[cfg(feature = "products")]
 #[test]
 fn product_groups_use_final_lines_once_on_the_local_payment_date() {
     use belladonna::finance::{Decimal, ProductGroup, ProductKey};

@@ -99,12 +99,9 @@ fn mismatched_items_never_inflate_the_debit_and_ambiguous_receipts_are_not_attac
     fs::write(dir.path().join("raw/fns/a.json"), archive(1, 170.0)).unwrap();
     let mismatch = store.rebuild().unwrap();
     assert_eq!(mismatch.unreconciled, 1);
-    #[cfg(feature = "products")]
-    {
-        let day = "2026-03-02".parse().unwrap();
-        let period = belladonna::finance::Period::new(day, day).unwrap();
-        assert!(store.by_product(period).unwrap().is_empty());
-    }
+    let day = "2026-03-02".parse().unwrap();
+    let period = belladonna::finance::Period::new(day, day).unwrap();
+    assert!(store.by_product(period).unwrap().is_empty());
     assert_eq!(mismatch.by_class[0].spent, Decimal::new(2505, 1));
     fs::write(dir.path().join("raw/fns/b.json"), archive(2, 150.5)).unwrap();
     let ambiguous = store.rebuild().unwrap();

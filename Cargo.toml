@@ -13,8 +13,7 @@ rust-version.workspace = true
 
 [features]
 default = []
-cli = ["dep:clap", "products"]
-products = ["dep:product-matcher"]
+cli = ["dep:clap"]
 desktop = ["dep:clap", "dep:qtbridge"]
 fns-export = ["fns/firefox", "dep:tokio", "dep:tokio-util"]
 
@@ -33,7 +32,7 @@ name = "parquet_cli"
 required-features = ["cli"]
 
 [dependencies]
-product-matcher = { path = "crates/product-matcher", optional = true }
+product-matcher = { path = "crates/product-matcher" }
 bank-statement = { path = "crates/bank-statement" }
 ozon = { path = "crates/ozon" }
 toml = "1"
