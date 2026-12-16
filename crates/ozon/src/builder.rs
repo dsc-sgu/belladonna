@@ -87,11 +87,41 @@ impl<'a> Builder<'a> {
 
     /// Возвращает самостоятельные строки в порядке счёта и номера документа.
     #[must_use]
-    pub fn build(self) -> Vec<BankOperation> {
+    pub fn build(mut self) -> Vec<BankOperation> {
+        self.merge_overlapping_purchases();
         self.groups
             .into_iter()
             .map(|((account, document), group)| group.operation(account, document))
             .collect()
+    }
+
+    // При смене формы банк может сменить и номер документа. Сопоставляем только
+    // одиночные пары одной секунды и сохраняем идентификатор расширенной формы.
+    fn merge_overlapping_purchases(&mut self) {
+        let mut candidates = BTreeMap::new();
+        for (&key, group) in &self.groups {
+            if group.amount >= 0 {
+                continue;
+            }
+            candidates
+                .entry((key.0, group.time, group.amount))
+                .or_insert_with(Vec::new)
+                .push(key);
+        }
+        for keys in candidates.values() {
+            let &[a, b] = keys.as_slice() else { continue };
+            let (old, new) = if self.groups[&a].extended.is_empty() {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            if self.groups[&old].matches_short_purchase(&self.groups[&new])
+                && let Some(group) = self.groups.remove(&old)
+                && let Some(target) = self.groups.get_mut(&new)
+            {
+                target.classic = group.classic;
+            }
+        }
     }
 }
 
@@ -104,6 +134,22 @@ struct Group<'a> {
 }
 
 impl<'a> Group<'a> {
+    fn matches_short_purchase(&self, new: &Self) -> bool {
+        self.extended.is_empty()
+            && new.classic.is_empty()
+            && self
+                .classic
+                .iter()
+                .all(|o| matches!(o.kind, OperationKind::Card | OperationKind::OzonOrder))
+            && new
+                .extended
+                .iter()
+                .all(|o| o.kind == OperationKind::Card && o.card.is_none())
+            && self
+                .field(|o| o.original_amount.as_ref())
+                .is_some_and(|amount| new.field(|o| o.original_amount.as_ref()) == Some(amount))
+    }
+
     fn add(&mut self, op: &'a Operation, time: DateTime<FixedOffset>) -> Result<(), BuildError> {
         let extended = op.processed_at.is_some();
         let (same, other) = if extended {

@@ -120,8 +120,7 @@ fn rejects_incomplete_statements_and_broken_running_balance() {
     );
 }
 
-#[test]
-fn explicit_order_takes_precedence_over_inferred_card_purchase() {
+fn overlapping_purchases() -> (ParseReport<Operation>, ParseReport<Operation>) {
     let old = parse_text(
         &CREDIT
             .replace("TEST-01", "TEST-02")
@@ -135,11 +134,77 @@ fn explicit_order_takes_precedence_over_inferred_card_purchase() {
     let new = parse_text(
         &EXTENDED
             .replace("Перевод     -", "Ozon     -")
+            .replace("- 12.00 USD", "- 1 200.50 ₽")
             .replace("02    №test-2\nПолучатель: Анна Т.", "02"),
     )
     .unwrap();
+    (old, new)
+}
+
+#[test]
+fn explicit_order_takes_precedence_over_inferred_card_purchase() {
+    let (old, new) = overlapping_purchases();
     let rows = Builder::new().pdf(&new).unwrap().pdf(&old).unwrap().build();
     let debit = rows.iter().find(|row| row.amount.minor < 0).unwrap();
     assert_eq!(debit.kind, Some(OperationKind::OzonOrder));
     assert_eq!(debit.reference.as_deref(), Some("TEST-01"));
+}
+
+#[test]
+fn different_document_numbers_can_describe_one_purchase_in_two_forms() {
+    let (mut old, new) = overlapping_purchases();
+    old.parsed[0].document = "classic".into();
+    let rows = Builder::new().pdf(&old).unwrap().pdf(&new).unwrap().build();
+    assert_eq!(rows.len(), 2);
+    let debit = rows.iter().find(|row| row.amount.minor < 0).unwrap();
+    assert_eq!(debit.external_id, "00000000102");
+    assert_eq!(debit.kind, Some(OperationKind::OzonOrder));
+    assert_eq!(debit.reference.as_deref(), Some("TEST-01"));
+    assert_eq!(debit.merchant.as_deref(), Some("Ozon"));
+    assert_eq!(
+        rows,
+        Builder::new().pdf(&new).unwrap().pdf(&old).unwrap().build()
+    );
+}
+
+#[test]
+fn different_currencies_times_or_ambiguous_pairs_are_not_merged() {
+    let (mut old, new) = overlapping_purchases();
+    old.parsed[0].document = "classic".into();
+    let (mut another, _) = overlapping_purchases();
+    another.parsed[0].document = "another".into();
+    assert_eq!(
+        Builder::new()
+            .pdf(&new)
+            .unwrap()
+            .pdf(&old)
+            .unwrap()
+            .pdf(&another)
+            .unwrap()
+            .build()
+            .len(),
+        4
+    );
+    another.parsed[0].time += chrono::TimeDelta::seconds(1);
+    assert_eq!(
+        Builder::new()
+            .pdf(&new)
+            .unwrap()
+            .pdf(&another)
+            .unwrap()
+            .build()
+            .len(),
+        3
+    );
+    old.parsed[0].original_amount = Some((-1200, "USD".into()));
+    assert_eq!(
+        Builder::new()
+            .pdf(&new)
+            .unwrap()
+            .pdf(&old)
+            .unwrap()
+            .build()
+            .len(),
+        3
+    );
 }
