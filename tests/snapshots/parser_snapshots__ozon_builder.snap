@@ -1,0 +1,340 @@
+---
+source: tests/parser_snapshots.rs
+expression: rows
+---
+[
+    BankOperation {
+        bank_id: "OZON-BANK",
+        account_id: "TEST-02",
+        external_id: "00000000001",
+        occurred_at: 2026-03-02T08:00:00+03:00,
+        amount: Money {
+            minor: 100000,
+            currency: "RUB",
+        },
+        account_type: None,
+        account_name: None,
+        transaction_type: None,
+        status: None,
+        description: Some(
+            "Перевод собственных средств",
+        ),
+        bank_category: None,
+        user_category: None,
+        original_amount: Some(
+            Money {
+                minor: 100000,
+                currency: "RUB",
+            },
+        ),
+        currency_symbol: None,
+        exchange_rate: None,
+        posted_on: Some(
+            2026-03-02,
+        ),
+        posted_time: Some(
+            08:00:01,
+        ),
+        kind: Some(
+            OwnTransfer,
+        ),
+        card: None,
+        mcc: None,
+        message: None,
+        rounding: None,
+        rounded_amount: None,
+        bonuses: None,
+        analytics: None,
+        balance_after: Some(
+            Money {
+                minor: 100000,
+                currency: "RUB",
+            },
+        ),
+        purchased_at: None,
+        accrual_period: None,
+        merchant: None,
+        counterparty: None,
+        reference: None,
+        channel: None,
+    },
+    BankOperation {
+        bank_id: "OZON-BANK",
+        account_id: "TEST-02",
+        external_id: "00000000003",
+        occurred_at: 2026-03-02T12:00:00+03:00,
+        amount: Money {
+            minor: -5000,
+            currency: "RUB",
+        },
+        account_type: None,
+        account_name: None,
+        transaction_type: None,
+        status: None,
+        description: Some(
+            "Тестовая лавка",
+        ),
+        bank_category: None,
+        user_category: None,
+        original_amount: Some(
+            Money {
+                minor: -5000,
+                currency: "RUB",
+            },
+        ),
+        currency_symbol: None,
+        exchange_rate: None,
+        posted_on: Some(
+            2026-03-02,
+        ),
+        posted_time: Some(
+            12:01:00,
+        ),
+        kind: Some(
+            Card,
+        ),
+        card: None,
+        mcc: None,
+        message: None,
+        rounding: None,
+        rounded_amount: None,
+        bonuses: None,
+        analytics: None,
+        balance_after: Some(
+            Money {
+                minor: 80000,
+                currency: "RUB",
+            },
+        ),
+        purchased_at: None,
+        accrual_period: None,
+        merchant: Some(
+            "Тестовая лавка",
+        ),
+        counterparty: None,
+        reference: None,
+        channel: None,
+    },
+    BankOperation {
+        bank_id: "OZON-BANK",
+        account_id: "TEST-02",
+        external_id: "00000000004",
+        occurred_at: 2026-03-02T13:00:00+03:00,
+        amount: Money {
+            minor: -10000,
+            currency: "RUB",
+        },
+        account_type: None,
+        account_name: None,
+        transaction_type: None,
+        status: None,
+        description: Some(
+            "Перевод №test-4 по QR (СБЕР)",
+        ),
+        bank_category: None,
+        user_category: None,
+        original_amount: Some(
+            Money {
+                minor: -10000,
+                currency: "RUB",
+            },
+        ),
+        currency_symbol: None,
+        exchange_rate: None,
+        posted_on: Some(
+            2026-03-02,
+        ),
+        posted_time: Some(
+            13:00:05,
+        ),
+        kind: Some(
+            Transfer,
+        ),
+        card: None,
+        mcc: None,
+        message: None,
+        rounding: None,
+        rounded_amount: None,
+        bonuses: None,
+        analytics: None,
+        balance_after: Some(
+            Money {
+                minor: 70000,
+                currency: "RUB",
+            },
+        ),
+        purchased_at: None,
+        accrual_period: None,
+        merchant: None,
+        counterparty: None,
+        reference: Some(
+            "test-4",
+        ),
+        channel: Some(
+            "СБЕР",
+        ),
+    },
+    BankOperation {
+        bank_id: "OZON-BANK",
+        account_id: "TEST-02",
+        external_id: "0009",
+        occurred_at: 2026-03-02T09:00:00+03:00,
+        amount: Money {
+            minor: 2000,
+            currency: "RUB",
+        },
+        account_type: None,
+        account_name: None,
+        transaction_type: None,
+        status: None,
+        description: Some(
+            "Возврат оплаты по карте 0001 сумма 20,00 в TEST SHOP дата 2026-03-02 время 08:30:00",
+        ),
+        bank_category: None,
+        user_category: None,
+        original_amount: Some(
+            Money {
+                minor: 2000,
+                currency: "RUB",
+            },
+        ),
+        currency_symbol: None,
+        exchange_rate: None,
+        posted_on: None,
+        posted_time: None,
+        kind: Some(
+            CardRefund,
+        ),
+        card: Some(
+            "0001",
+        ),
+        mcc: None,
+        message: None,
+        rounding: None,
+        rounded_amount: None,
+        bonuses: None,
+        analytics: None,
+        balance_after: None,
+        purchased_at: Some(
+            2026-03-02T08:30:00,
+        ),
+        accrual_period: None,
+        merchant: Some(
+            "TEST SHOP",
+        ),
+        counterparty: None,
+        reference: None,
+        channel: None,
+    },
+    BankOperation {
+        bank_id: "OZON-BANK",
+        account_id: "TEST-02",
+        external_id: "0010",
+        occurred_at: 2026-03-02T10:11:12+03:00,
+        amount: Money {
+            minor: -1000,
+            currency: "RUB",
+        },
+        account_type: None,
+        account_name: None,
+        transaction_type: None,
+        status: None,
+        description: Some(
+            "Оплата товаров по карте 0001 сумма 10,00 в TEST SHOP дата 2026-03-02 время 10:11:00",
+        ),
+        bank_category: None,
+        user_category: None,
+        original_amount: Some(
+            Money {
+                minor: -1000,
+                currency: "RUB",
+            },
+        ),
+        currency_symbol: None,
+        exchange_rate: None,
+        posted_on: None,
+        posted_time: None,
+        kind: Some(
+            Card,
+        ),
+        card: Some(
+            "0001",
+        ),
+        mcc: None,
+        message: None,
+        rounding: None,
+        rounded_amount: None,
+        bonuses: None,
+        analytics: None,
+        balance_after: None,
+        purchased_at: Some(
+            2026-03-02T10:11:00,
+        ),
+        accrual_period: None,
+        merchant: Some(
+            "TEST SHOP",
+        ),
+        counterparty: None,
+        reference: None,
+        channel: None,
+    },
+    BankOperation {
+        bank_id: "OZON-BANK",
+        account_id: "TEST-02",
+        external_id: "abcdef01-1234-5678-9abc-000000000012",
+        occurred_at: 2026-03-02T11:00:00+03:00,
+        amount: Money {
+            minor: -15000,
+            currency: "RUB",
+        },
+        account_type: None,
+        account_name: None,
+        transaction_type: None,
+        status: None,
+        description: Some(
+            "Ozon",
+        ),
+        bank_category: None,
+        user_category: None,
+        original_amount: Some(
+            Money {
+                minor: -15000,
+                currency: "RUB",
+            },
+        ),
+        currency_symbol: None,
+        exchange_rate: None,
+        posted_on: Some(
+            2026-03-02,
+        ),
+        posted_time: Some(
+            11:00:03,
+        ),
+        kind: Some(
+            OzonOrder,
+        ),
+        card: None,
+        mcc: None,
+        message: None,
+        rounding: None,
+        rounded_amount: None,
+        bonuses: None,
+        analytics: None,
+        balance_after: Some(
+            Money {
+                minor: 85000,
+                currency: "RUB",
+            },
+        ),
+        purchased_at: None,
+        accrual_period: None,
+        merchant: Some(
+            "Ozon",
+        ),
+        counterparty: None,
+        reference: Some(
+            "TEST-ORDER",
+        ),
+        channel: None,
+    },
+]

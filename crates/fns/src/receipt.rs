@@ -13,7 +13,7 @@ pub fn parse(text: &str) -> Result<Vec<Receipt>> {
     Ok(serde_json::from_str(text)?)
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Receipt {
     #[serde(deserialize_with = "digits")]
@@ -54,13 +54,13 @@ impl Receipt {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Correction {
     pub correction_document_date: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
     pub name: Option<String>,
@@ -82,18 +82,18 @@ pub struct Item {
     pub nds_sum: Option<Decimal>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Provider {
     pub provider_name: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct ProductCode {
     pub code: Option<Code>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct Code {
     pub gtin: Option<String>,
 }

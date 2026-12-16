@@ -1,0 +1,50 @@
+---
+source: tests/parser_snapshots.rs
+expression: details
+---
+ParseReport {
+    parsed: [
+        Operation {
+            account: "Основной",
+            status: "Ок",
+            time: 2026-03-02T00:11:12,
+            time_precision: Second,
+            amount: Money {
+                minor: -25050,
+                currency: "RUB",
+            },
+            original_amount: Some(
+                Money {
+                    minor: -250,
+                    currency: "EUR",
+                },
+            ),
+            description: "Кофейня",
+            kind: Card,
+            bank_category: Some(
+                "Кафе",
+            ),
+            user_category: Some(
+                "Обеды",
+            ),
+            mcc: Some(
+                "5812",
+            ),
+            card: Some(
+                "*0123",
+            ),
+            message: Some(
+                "Пример",
+            ),
+            rounding: None,
+            rounded_amount: None,
+            bonuses: Some(
+                "3",
+            ),
+            analytics: Some(
+                false,
+            ),
+        },
+    ],
+    unparsed: [],
+}

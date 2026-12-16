@@ -1,0 +1,160 @@
+---
+source: tests/parser_snapshots.rs
+expression: ofx
+---
+Report {
+    statements: [
+        Statement {
+            account_tag: "BANKACCTFROM",
+            bank_id: Some(
+                "T-BANK",
+            ),
+            branch_id: None,
+            account_id: "test-credit",
+            account_type: Some(
+                "CREDITLINE",
+            ),
+            currency: "RUB",
+            start: Some(
+                Timestamp {
+                    date: 2026-02-28,
+                    time: Some(
+                        23:00:00,
+                    ),
+                    offset: Some(
+                        +03:00,
+                    ),
+                    raw: "20260228230000.000[+3:MSK]",
+                },
+            ),
+            end: Some(
+                Timestamp {
+                    date: 2026-03-28,
+                    time: Some(
+                        12:34:56.123,
+                    ),
+                    offset: Some(
+                        +03:00,
+                    ),
+                    raw: "20260328123456.123[+3:MSK]",
+                },
+            ),
+            entries: [
+                Entry {
+                    fitid: "op-1",
+                    transaction_type: Some(
+                        "DEBIT",
+                    ),
+                    posted: Timestamp {
+                        date: 2026-03-02,
+                        time: Some(
+                            00:11:12,
+                        ),
+                        offset: Some(
+                            +03:00,
+                        ),
+                        raw: "20260302001112.000[+3:MSK]",
+                    },
+                    amount_minor: -25050,
+                    name: Some(
+                        "Кафе & чай",
+                    ),
+                    memo: Some(
+                        "Рестораны",
+                    ),
+                    category: Some(
+                        "Рестораны",
+                    ),
+                    currency: Some(
+                        Currency {
+                            symbol: "RUB",
+                            rate: "1.0",
+                        },
+                    ),
+                    raw: "<STMTTRN>\n            <TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20260302001112.000[+3:MSK]</DTPOSTED>\n            <TRNAMT>-250.5000</TRNAMT><FITID>op-1</FITID>\n            <NAME>Кафе &amp; чай</NAME><MEMO>Рестораны</MEMO>\n            <CURRENCY><CURSYM>RUB</CURSYM><CURRATE>1.0</CURRATE></CURRENCY>\n          </STMTTRN>",
+                },
+            ],
+            bonuses: [
+                Entry {
+                    fitid: "points",
+                    transaction_type: Some(
+                        "CREDIT",
+                    ),
+                    posted: Timestamp {
+                        date: 2026-03-11,
+                        time: Some(
+                            00:00:00,
+                        ),
+                        offset: Some(
+                            +03:00,
+                        ),
+                        raw: "20260311000000.000[+3:MSK]",
+                    },
+                    amount_minor: 0,
+                    name: Some(
+                        "Зачисление кэшбэка",
+                    ),
+                    memo: Some(
+                        "Бонусы",
+                    ),
+                    category: Some(
+                        "Бонусы",
+                    ),
+                    currency: Some(
+                        Currency {
+                            symbol: "RUB",
+                            rate: "1.0",
+                        },
+                    ),
+                    raw: "<STMTTRN>\n            <TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>20260311000000.000[+3:MSK]</DTPOSTED>\n            <TRNAMT>0</TRNAMT><FITID>points</FITID>\n            <NAME>Зачисление кэшбэка</NAME><MEMO>Бонусы</MEMO>\n            <CURRENCY><CURSYM>RUB</CURSYM><CURRATE>1.0</CURRATE></CURRENCY>\n          </STMTTRN>",
+                },
+            ],
+        },
+        Statement {
+            account_tag: "BANKACCTFROM",
+            bank_id: Some(
+                "T-BANK",
+            ),
+            branch_id: None,
+            account_id: "test-debit",
+            account_type: Some(
+                "CHECKING",
+            ),
+            currency: "RUB",
+            start: None,
+            end: None,
+            entries: [
+                Entry {
+                    fitid: "op-1",
+                    transaction_type: Some(
+                        "CREDIT",
+                    ),
+                    posted: Timestamp {
+                        date: 2026-03-11,
+                        time: Some(
+                            12:13:14,
+                        ),
+                        offset: Some(
+                            +03:00,
+                        ),
+                        raw: "20260311121314.000[+3:MSK]",
+                    },
+                    amount_minor: 1000,
+                    name: Some(
+                        "Кэшбэк",
+                    ),
+                    memo: Some(
+                        "Бонусы",
+                    ),
+                    category: Some(
+                        "Бонусы",
+                    ),
+                    currency: None,
+                    raw: "<STMTTRN><TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>20260311121314.000[+3:MSK]</DTPOSTED>\n          <TRNAMT>10</TRNAMT><FITID>op-1</FITID><NAME>Кэшбэк</NAME><MEMO>Бонусы</MEMO>\n        </STMTTRN>",
+                },
+            ],
+            bonuses: [],
+        },
+    ],
+    unparsed: [],
+}

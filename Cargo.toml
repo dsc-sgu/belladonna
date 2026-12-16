@@ -54,5 +54,9 @@ tbank = { path = "crates/tbank" }
 tempfile = "3"
 thiserror = "2"
 
+[dev-dependencies]
+insta = { version = "1.49", default-features = false }
+statement-pdf = { path = "crates/statement-pdf" }
+
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0"

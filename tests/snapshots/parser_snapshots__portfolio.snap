@@ -1,0 +1,270 @@
+---
+source: tests/parser_snapshots.rs
+expression: portfolio
+---
+Portfolio {
+    accounts: [
+        Account {
+            id: AccountId(
+                "cash",
+            ),
+            kind: Cash,
+            name: None,
+            bank_id: None,
+            number: None,
+        },
+        Account {
+            id: AccountId(
+                "broker",
+            ),
+            kind: Brokerage,
+            name: Some(
+                "Инвестиции",
+            ),
+            bank_id: None,
+            number: None,
+        },
+    ],
+    assets: [
+        Asset {
+            id: AssetId(
+                "RUB",
+            ),
+            kind: Currency,
+            name: None,
+            ticker: None,
+        },
+        Asset {
+            id: AssetId(
+                "RU0009029540",
+            ),
+            kind: Stock,
+            name: None,
+            ticker: Some(
+                Ticker(
+                    "SBER",
+                ),
+            ),
+        },
+        Asset {
+            id: AssetId(
+                "ETH",
+            ),
+            kind: Crypto,
+            name: None,
+            ticker: None,
+        },
+    ],
+    operations: [
+        Operation {
+            id: OperationId(
+                "opening",
+            ),
+            occurred_at: 2026-02-01T10:00:00+03:00,
+            kind: Deposit,
+            movements: [
+                Movement {
+                    account_id: AccountId(
+                        "cash",
+                    ),
+                    asset_id: AssetId(
+                        "RUB",
+                    ),
+                    quantity: 50000,
+                    kind: Principal,
+                },
+            ],
+            trade: None,
+            description: None,
+            category: None,
+            mcc: None,
+            bank_category: None,
+            external_id: None,
+            mcc_class: None,
+            receipt_id: None,
+        },
+        Operation {
+            id: OperationId(
+                "fund",
+            ),
+            occurred_at: 2026-02-02T10:00:00+03:00,
+            kind: Transfer,
+            movements: [
+                Movement {
+                    account_id: AccountId(
+                        "cash",
+                    ),
+                    asset_id: AssetId(
+                        "RUB",
+                    ),
+                    quantity: -50000,
+                    kind: Principal,
+                },
+                Movement {
+                    account_id: AccountId(
+                        "broker",
+                    ),
+                    asset_id: AssetId(
+                        "RUB",
+                    ),
+                    quantity: 50000,
+                    kind: Principal,
+                },
+            ],
+            trade: None,
+            description: None,
+            category: None,
+            mcc: None,
+            bank_category: None,
+            external_id: None,
+            mcc_class: None,
+            receipt_id: None,
+        },
+        Operation {
+            id: OperationId(
+                "buy-1",
+            ),
+            occurred_at: 2026-02-03T10:00:00+03:00,
+            kind: Buy,
+            movements: [
+                Movement {
+                    account_id: AccountId(
+                        "broker",
+                    ),
+                    asset_id: AssetId(
+                        "RUB",
+                    ),
+                    quantity: -32000,
+                    kind: Principal,
+                },
+                Movement {
+                    account_id: AccountId(
+                        "broker",
+                    ),
+                    asset_id: AssetId(
+                        "RU0009029540",
+                    ),
+                    quantity: 100,
+                    kind: Principal,
+                },
+                Movement {
+                    account_id: AccountId(
+                        "broker",
+                    ),
+                    asset_id: AssetId(
+                        "RUB",
+                    ),
+                    quantity: -16,
+                    kind: Commission,
+                },
+            ],
+            trade: Some(
+                Trade {
+                    id: TradeId(
+                        "broker-001",
+                    ),
+                    execution_price: 320.00,
+                    currency: AssetId(
+                        "RUB",
+                    ),
+                    settlement_date: Some(
+                        2026-02-04,
+                    ),
+                },
+            ),
+            description: None,
+            category: None,
+            mcc: None,
+            bank_category: None,
+            external_id: None,
+            mcc_class: None,
+            receipt_id: None,
+        },
+        Operation {
+            id: OperationId(
+                "dividend-1",
+            ),
+            occurred_at: 2026-02-06T10:00:00+03:00,
+            kind: Dividend,
+            movements: [
+                Movement {
+                    account_id: AccountId(
+                        "broker",
+                    ),
+                    asset_id: AssetId(
+                        "RUB",
+                    ),
+                    quantity: 3500,
+                    kind: Principal,
+                },
+                Movement {
+                    account_id: AccountId(
+                        "broker",
+                    ),
+                    asset_id: AssetId(
+                        "RUB",
+                    ),
+                    quantity: -455,
+                    kind: Tax,
+                },
+            ],
+            trade: None,
+            description: None,
+            category: None,
+            mcc: None,
+            bank_category: None,
+            external_id: None,
+            mcc_class: None,
+            receipt_id: None,
+        },
+        Operation {
+            id: OperationId(
+                "crypto-1",
+            ),
+            occurred_at: 2026-02-07T10:00:00+03:00,
+            kind: Deposit,
+            movements: [
+                Movement {
+                    account_id: AccountId(
+                        "cash",
+                    ),
+                    asset_id: AssetId(
+                        "ETH",
+                    ),
+                    quantity: 0.123456789012345678,
+                    kind: Principal,
+                },
+            ],
+            trade: None,
+            description: None,
+            category: None,
+            mcc: None,
+            bank_category: None,
+            external_id: None,
+            mcc_class: None,
+            receipt_id: None,
+        },
+    ],
+    prices: [
+        Price {
+            asset_id: AssetId(
+                "RU0009029540",
+            ),
+            currency: AssetId(
+                "RUB",
+            ),
+            quoted_at: 2026-02-03T18:00:00+03:00,
+            price: 321.15,
+        },
+        Price {
+            asset_id: AssetId(
+                "RU0009029540",
+            ),
+            currency: AssetId(
+                "RUB",
+            ),
+            quoted_at: 2026-02-06T18:00:00+03:00,
+            price: 325.25,
+        },
+    ],
+}

@@ -1,0 +1,109 @@
+---
+source: tests/parser_snapshots.rs
+expression: csv
+---
+ParseReport {
+    parsed: [
+        Operation {
+            account: "Основной",
+            status: "Ок",
+            time: 2026-03-02T10:11:12,
+            time_precision: Second,
+            amount: Money {
+                minor: -125050,
+                currency: "RUB",
+            },
+            original_amount: Some(
+                Money {
+                    minor: -1250,
+                    currency: "EUR",
+                },
+            ),
+            description: "Кафе; у моря",
+            kind: Card,
+            bank_category: Some(
+                "Покупки",
+            ),
+            user_category: Some(
+                "Поездка",
+            ),
+            mcc: Some(
+                "0123",
+            ),
+            card: Some(
+                "*0001",
+            ),
+            message: None,
+            rounding: None,
+            rounded_amount: None,
+            bonuses: None,
+            analytics: None,
+        },
+        Operation {
+            account: "Запасной",
+            status: "OK",
+            time: 2026-03-02T10:12:00,
+            time_precision: Minute,
+            amount: Money {
+                minor: 10000,
+                currency: "RUB",
+            },
+            original_amount: None,
+            description: "Перевод между счетами",
+            kind: OwnTransfer,
+            bank_category: Some(
+                "Переводы",
+            ),
+            user_category: None,
+            mcc: None,
+            card: None,
+            message: None,
+            rounding: None,
+            rounded_amount: None,
+            bonuses: None,
+            analytics: None,
+        },
+        Operation {
+            account: "Основной",
+            status: "Ок",
+            time: 2026-03-02T10:11:12,
+            time_precision: Second,
+            amount: Money {
+                minor: -125050,
+                currency: "RUB",
+            },
+            original_amount: Some(
+                Money {
+                    minor: -1250,
+                    currency: "EUR",
+                },
+            ),
+            description: "Кафе; у моря",
+            kind: Card,
+            bank_category: Some(
+                "Покупки",
+            ),
+            user_category: Some(
+                "Поездка",
+            ),
+            mcc: Some(
+                "0123",
+            ),
+            card: Some(
+                "*0001",
+            ),
+            message: None,
+            rounding: None,
+            rounded_amount: None,
+            bonuses: None,
+            analytics: None,
+        },
+    ],
+    unparsed: [
+        RowError {
+            line: 3,
+            raw: "Основной;Отказ;02.03.2026 10:11:12;;RUB;-12.5;EUR;Покупки;Поездка;\"Кафе; у моря\";0123;*0001",
+            reason: "Некорректное поле «Сумма в валюте счёта»",
+        },
+    ],
+}

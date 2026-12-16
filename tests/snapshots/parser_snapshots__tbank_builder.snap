@@ -1,0 +1,129 @@
+---
+source: tests/parser_snapshots.rs
+expression: rows
+---
+[
+    BankOperation {
+        bank_id: "T-BANK",
+        account_id: "test-credit",
+        external_id: "op-1",
+        occurred_at: 2026-03-02T00:11:12+03:00,
+        amount: Money {
+            minor: -25050,
+            currency: "RUB",
+        },
+        account_type: Some(
+            "CREDITLINE",
+        ),
+        account_name: Some(
+            "Основной",
+        ),
+        transaction_type: Some(
+            "DEBIT",
+        ),
+        status: Some(
+            "Ок",
+        ),
+        description: Some(
+            "Кафе & чай",
+        ),
+        bank_category: Some(
+            "Рестораны",
+        ),
+        user_category: Some(
+            "Обеды",
+        ),
+        original_amount: Some(
+            Money {
+                minor: -250,
+                currency: "EUR",
+            },
+        ),
+        currency_symbol: Some(
+            "RUB",
+        ),
+        exchange_rate: Some(
+            "1.0",
+        ),
+        posted_on: Some(
+            2026-03-03,
+        ),
+        posted_time: Some(
+            10:40:00,
+        ),
+        kind: Some(
+            Card,
+        ),
+        card: Some(
+            "*0123",
+        ),
+        mcc: Some(
+            "5812",
+        ),
+        message: Some(
+            "Пример",
+        ),
+        rounding: None,
+        rounded_amount: None,
+        bonuses: Some(
+            "3",
+        ),
+        analytics: Some(
+            false,
+        ),
+        balance_after: None,
+        purchased_at: None,
+        accrual_period: None,
+        merchant: None,
+        counterparty: None,
+        reference: None,
+        channel: None,
+    },
+    BankOperation {
+        bank_id: "T-BANK",
+        account_id: "test-debit",
+        external_id: "op-1",
+        occurred_at: 2026-03-11T12:13:14+03:00,
+        amount: Money {
+            minor: 1000,
+            currency: "RUB",
+        },
+        account_type: Some(
+            "CHECKING",
+        ),
+        account_name: None,
+        transaction_type: Some(
+            "CREDIT",
+        ),
+        status: None,
+        description: Some(
+            "Кэшбэк",
+        ),
+        bank_category: Some(
+            "Бонусы",
+        ),
+        user_category: None,
+        original_amount: None,
+        currency_symbol: None,
+        exchange_rate: None,
+        posted_on: None,
+        posted_time: None,
+        kind: Some(
+            Cashback,
+        ),
+        card: None,
+        mcc: None,
+        message: None,
+        rounding: None,
+        rounded_amount: None,
+        bonuses: None,
+        analytics: None,
+        balance_after: None,
+        purchased_at: None,
+        accrual_period: None,
+        merchant: None,
+        counterparty: None,
+        reference: None,
+        channel: None,
+    },
+]

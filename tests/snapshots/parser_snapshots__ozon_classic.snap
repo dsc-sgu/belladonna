@@ -1,0 +1,116 @@
+---
+source: tests/parser_snapshots.rs
+expression: classic
+---
+ParseReport {
+    statement: Statement {
+        document_number: None,
+        generated_at: None,
+        currency_label: None,
+        account_opened_on: None,
+        contract_date: Some(
+            2026-02-01,
+        ),
+        account: None,
+        contract: Some(
+            "TEST-02",
+        ),
+        period: Some(
+            (
+                2026-03-01,
+                2026-03-03,
+            ),
+        ),
+        operation_offset: None,
+        opening_balance: None,
+        closing_balance: None,
+        incoming: 2000,
+        outgoing: 16000,
+    },
+    parsed: [
+        Operation {
+            document: "0011",
+            time: 2026-03-02T11:00:00,
+            processed_at: None,
+            balance_after: None,
+            amount: -15000,
+            original_amount: Some(
+                (
+                    -15000,
+                    "₽",
+                ),
+            ),
+            purchased_at: None,
+            accrual_period: None,
+            description: "Оплата на Платформе Ozon, заказ № TEST-ORDER.",
+            raw: "02.03.2026 11:00:00 0011 Оплата на Платформе Ozon, заказ № TEST-ORDER.\n- 150,00 ₽    - 150,00 ₽",
+            kind: OzonOrder,
+            counterparty: None,
+            merchant: None,
+            card: None,
+            reference: Some(
+                "TEST-ORDER",
+            ),
+            channel: None,
+        },
+        Operation {
+            document: "0010",
+            time: 2026-03-02T10:11:12,
+            processed_at: None,
+            balance_after: None,
+            amount: -1000,
+            original_amount: Some(
+                (
+                    -1000,
+                    "₽",
+                ),
+            ),
+            purchased_at: Some(
+                2026-03-02T10:11:00,
+            ),
+            accrual_period: None,
+            description: "Оплата товаров по карте 0001 сумма 10,00 в TEST SHOP дата 2026-03-02 время 10:11:00",
+            raw: "02.03.2026 10:11:12 0010 Оплата товаров по карте 0001 сумма 10,00 в TEST SHOP дата 2026-03-02 время 10:11:00\n- 10,00 ₽    - 10,00 ₽",
+            kind: Card,
+            counterparty: None,
+            merchant: Some(
+                "TEST SHOP",
+            ),
+            card: Some(
+                "0001",
+            ),
+            reference: None,
+            channel: None,
+        },
+        Operation {
+            document: "0009",
+            time: 2026-03-02T09:00:00,
+            processed_at: None,
+            balance_after: None,
+            amount: 2000,
+            original_amount: Some(
+                (
+                    2000,
+                    "₽",
+                ),
+            ),
+            purchased_at: Some(
+                2026-03-02T08:30:00,
+            ),
+            accrual_period: None,
+            description: "Возврат оплаты по карте 0001 сумма 20,00 в TEST SHOP дата 2026-03-02 время 08:30:00",
+            raw: "02.03.2026 09:00:00 0009 Возврат оплаты по карте 0001 сумма 20,00 в TEST SHOP дата 2026-03-02 время 08:30:00\n+ 20,00 ₽    + 20,00 ₽",
+            kind: CardRefund,
+            counterparty: None,
+            merchant: Some(
+                "TEST SHOP",
+            ),
+            card: Some(
+                "0001",
+            ),
+            reference: None,
+            channel: None,
+        },
+    ],
+    unparsed: [],
+}

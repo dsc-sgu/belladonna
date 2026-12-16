@@ -183,6 +183,18 @@ cargo clippy --all-targets -- -W clippy::pedantic -D warnings
 cargo test --workspace --locked --features cli
 ```
 
+### Эталоны парсеров
+
+При каждом push в `main` или `master` [GitHub Actions](.github/workflows/parser-snapshots.yml) запускает тесты с `INSTA_UPDATE=no`. Отсутствие эталона или несовпадение с ним приводит к ошибке, а не к перезаписи ожидаемого результата.
+
+[Тесты](tests/parser_snapshots.rs) сравнивают полные результаты разбора синтетических OFX, CSV, PDF, чеков ФНС и JSON портфеля с [эталонами](tests/snapshots). Для банков проверяются и исходные отчёты, и результат `Builder`. Отдельно проверяется отчёт после импорта в Parquet с MCC, категориями и классами покупок. Для локального запуска без обновления эталонов:
+
+```sh
+INSTA_UPDATE=no cargo test --locked --test parser_snapshots
+```
+
+Если формат изменён намеренно, запустите `cargo test --locked --test parser_snapshots` без переменной `INSTA_UPDATE`. Изучите разницу и примите только ожидаемые изменения через `cargo insta review` (установка: `cargo install cargo-insta --locked`). Повторите проверку и включите проверенные `.snap` в коммит. Используйте только вымышленные данные: в эталон попадают в том числе исходные строки документов.
+
 ## Лицензия
 
 Авторские права (C) 2026 Студенческие клубы разработки

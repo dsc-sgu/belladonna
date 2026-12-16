@@ -1,0 +1,161 @@
+---
+source: tests/parser_snapshots.rs
+expression: receipts
+---
+[
+    Receipt {
+        fiscal_drive_number: "00001",
+        fiscal_document_number: 7,
+        fiscal_sign: "00008",
+        date_time: 2026-03-02T00:12:00,
+        operation_type: 1,
+        total_sum: 250.5,
+        ecash_total_sum: Some(
+            250.5,
+        ),
+        cash_total_sum: Some(
+            0,
+        ),
+        prepaid_sum: Some(
+            0,
+        ),
+        credit_sum: Some(
+            0,
+        ),
+        provision_sum: Some(
+            0,
+        ),
+        user: Some(
+            "Тестовая кофейня",
+        ),
+        user_inn: Some(
+            "0000000000",
+        ),
+        retail_place: Some(
+            "Касса 1",
+        ),
+        retail_place_address: Some(
+            "г. Москва",
+        ),
+        correction_type: None,
+        correction_base: None,
+        items: [
+            Item {
+                name: Some(
+                    "Чай",
+                ),
+                sum: 100,
+                quantity: 1,
+                price: 100,
+                unit: Some(
+                    "шт",
+                ),
+                items_quantity_measure: Some(
+                    0,
+                ),
+                payment_type: Some(
+                    4,
+                ),
+                product_type: Some(
+                    1,
+                ),
+                provider_inn: Some(
+                    "0000000001",
+                ),
+                provider_data: Some(
+                    Provider {
+                        provider_name: Some(
+                            "Тестовый поставщик",
+                        ),
+                    },
+                ),
+                product_code_new: Some(
+                    ProductCode {
+                        code: Some(
+                            Code {
+                                gtin: Some(
+                                    "00000000000001",
+                                ),
+                            },
+                        ),
+                    },
+                ),
+                nds: Some(
+                    1,
+                ),
+                nds_sum: Some(
+                    16.67,
+                ),
+            },
+            Item {
+                name: Some(
+                    "Выпечка",
+                ),
+                sum: 150.5,
+                quantity: 0.5,
+                price: 301,
+                unit: Some(
+                    "кг",
+                ),
+                items_quantity_measure: None,
+                payment_type: None,
+                product_type: None,
+                provider_inn: None,
+                provider_data: None,
+                product_code_new: None,
+                nds: None,
+                nds_sum: None,
+            },
+        ],
+    },
+    Receipt {
+        fiscal_drive_number: "00001",
+        fiscal_document_number: 8,
+        fiscal_sign: "00009",
+        date_time: 2026-03-03T12:00:00,
+        operation_type: 2,
+        total_sum: 10,
+        ecash_total_sum: Some(
+            7,
+        ),
+        cash_total_sum: Some(
+            3,
+        ),
+        prepaid_sum: None,
+        credit_sum: None,
+        provision_sum: None,
+        user: None,
+        user_inn: None,
+        retail_place: None,
+        retail_place_address: None,
+        correction_type: Some(
+            0,
+        ),
+        correction_base: Some(
+            Correction {
+                correction_document_date: Some(
+                    "2026-03-02",
+                ),
+            },
+        ),
+        items: [
+            Item {
+                name: Some(
+                    "Пример",
+                ),
+                sum: 10,
+                quantity: 1,
+                price: 10,
+                unit: None,
+                items_quantity_measure: None,
+                payment_type: None,
+                product_type: None,
+                provider_inn: None,
+                provider_data: None,
+                product_code_new: None,
+                nds: None,
+                nds_sum: None,
+            },
+        ],
+    },
+]

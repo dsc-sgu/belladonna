@@ -1,0 +1,47 @@
+---
+source: tests/parser_snapshots.rs
+expression: movement
+---
+Report {
+    document: Movement(
+        Movement {
+            number: "TEST",
+            issued_on: 2026-03-04,
+            account: "TEST-ACCOUNT",
+            contract: "test-credit",
+            contract_date: 2026-01-01,
+            period: (
+                2026-03-01,
+                2026-03-03,
+            ),
+        },
+    ),
+    incoming_minor: 0,
+    outgoing_minor: 25050,
+    parsed: [
+        Entry {
+            date: 2026-03-02,
+            time: Some(
+                00:11:00,
+            ),
+            posted_on: 2026-03-03,
+            posted_time: Some(
+                10:40:00,
+            ),
+            amount: Money {
+                minor: -25050,
+                currency: "RUB",
+            },
+            original: Money {
+                minor: -250,
+                currency: "EUR",
+            },
+            description: "Кафе Пример",
+            card: Some(
+                "0123",
+            ),
+            raw: "02.03.2026    03.03.2026    -2.50 EUR    -250.50 ₽    Кафе    0123\n00:11    10:40    Пример",
+        },
+    ],
+    unparsed: [],
+}

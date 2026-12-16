@@ -1,0 +1,24 @@
+[
+  {
+    "fiscalDriveNumber": "00001", "fiscalDocumentNumber": 7, "fiscalSign": "00008",
+    "dateTime": "2026-03-02T00:12:00", "operationType": 1,
+    "totalSum": 250.50, "ecashTotalSum": 250.50, "cashTotalSum": 0,
+    "prepaidSum": 0, "creditSum": 0, "provisionSum": 0,
+    "user": "Тестовая кофейня", "userInn": "0000000000",
+    "retailPlace": "Касса 1", "retailPlaceAddress": "г. Москва",
+    "items": [
+      {"name": "Чай", "price": 100, "quantity": 1, "sum": 100, "unit": "шт",
+       "itemsQuantityMeasure": 0, "paymentType": 4, "productType": 1,
+       "providerInn": "0000000001", "providerData": {"providerName": "Тестовый поставщик"},
+       "productCodeNew": {"code": {"gtin": "00000000000001"}}, "nds": 1, "ndsSum": 16.67},
+      {"name": "Выпечка", "price": 301, "quantity": 0.5, "sum": 150.50, "unit": "кг"}
+    ]
+  },
+  {
+    "fiscalDriveNumber": "00001", "fiscalDocumentNumber": 8, "fiscalSign": "00009",
+    "dateTime": "2026-03-03T12:00:00", "operationType": 2,
+    "totalSum": 10, "cashTotalSum": 3, "ecashTotalSum": 7,
+    "correctionType": 0, "correctionBase": {"correctionDocumentDate": "2026-03-02"},
+    "items": [{"name": "Пример", "sum": 10, "price": 10, "quantity": 1}]
+  }
+]

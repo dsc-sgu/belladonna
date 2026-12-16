@@ -1,0 +1,53 @@
+---
+source: tests/parser_snapshots.rs
+expression: credit
+---
+Report {
+    document: Credit(
+        Credit {
+            contract: "TEST",
+            issued_on: 2026-02-03,
+            due_on: 2026-02-05,
+            minimum_payment_minor: 100,
+            limit_minor: 5000,
+            opening: (
+                2026-02-01,
+                -1000,
+            ),
+            closing: (
+                2026-02-02,
+                -1100,
+            ),
+            points: Points {
+                opening: 1000,
+                earned: 200,
+                spent: 100,
+                closing: 1100,
+            },
+        },
+    ),
+    incoming_minor: 0,
+    outgoing_minor: 100,
+    parsed: [
+        Entry {
+            date: 2026-02-01,
+            time: None,
+            posted_on: 2026-02-02,
+            posted_time: None,
+            amount: Money {
+                minor: -100,
+                currency: "RUB",
+            },
+            original: Money {
+                minor: -100,
+                currency: "RUB",
+            },
+            description: "Пример",
+            card: Some(
+                "000000******0001",
+            ),
+            raw: "01.02.26    02.02.26    Пример    1.00 ₽    1.00 ₽",
+        },
+    ],
+    unparsed: [],
+}

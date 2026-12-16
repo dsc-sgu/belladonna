@@ -1,0 +1,75 @@
+---
+source: tests/parser_snapshots.rs
+expression: report
+---
+Report {
+    operations: 8,
+    movements: 8,
+    receipts: 1,
+    total_receipts: 2,
+    unreconciled: 0,
+    by_mcc: [
+        Total {
+            currency: AssetId(
+                "RUB",
+            ),
+            group: Some(
+                Mcc(
+                    "5812",
+                ),
+            ),
+            spent: 250.5,
+        },
+        Total {
+            currency: AssetId(
+                "RUB",
+            ),
+            group: None,
+            spent: 210,
+        },
+    ],
+    by_category: [
+        Total {
+            currency: AssetId(
+                "RUB",
+            ),
+            group: Some(
+                Category(
+                    "Обеды",
+                ),
+            ),
+            spent: 250.5,
+        },
+        Total {
+            currency: AssetId(
+                "RUB",
+            ),
+            group: None,
+            spent: 210,
+        },
+    ],
+    by_class: [
+        Total {
+            currency: AssetId(
+                "RUB",
+            ),
+            group: Some(
+                PurchaseClass(
+                    "Без класса",
+                ),
+            ),
+            spent: 360.5,
+        },
+        Total {
+            currency: AssetId(
+                "RUB",
+            ),
+            group: Some(
+                PurchaseClass(
+                    "Напитки",
+                ),
+            ),
+            spent: 100,
+        },
+    ],
+}

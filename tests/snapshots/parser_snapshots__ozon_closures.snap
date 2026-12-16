@@ -1,0 +1,18 @@
+---
+source: tests/parser_snapshots.rs
+expression: closures
+---
+ClosureReport {
+    parsed: [
+        ClosedAccount {
+            account: "TEST",
+            product: "Тестовый",
+            opened_on: 2026-01-01,
+            closed_on: 2026-03-02,
+            interest_paid_minor: 123,
+            currency_label: "руб.",
+            reason: "заявление",
+        },
+    ],
+    unparsed: [],
+}

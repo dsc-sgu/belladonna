@@ -1,0 +1,161 @@
+---
+source: tests/parser_snapshots.rs
+expression: extended
+---
+ParseReport {
+    statement: Statement {
+        document_number: Some(
+            "TEST-EXT",
+        ),
+        generated_at: Some(
+            2026-03-04T10:12:00,
+        ),
+        currency_label: Some(
+            "RUB",
+        ),
+        account_opened_on: None,
+        contract_date: Some(
+            2026-02-01,
+        ),
+        account: None,
+        contract: Some(
+            "TEST-02",
+        ),
+        period: Some(
+            (
+                2026-03-01,
+                2026-03-03,
+            ),
+        ),
+        operation_offset: Some(
+            +03:00,
+        ),
+        opening_balance: Some(
+            0,
+        ),
+        closing_balance: Some(
+            70000,
+        ),
+        incoming: 100000,
+        outgoing: 30000,
+    },
+    parsed: [
+        Operation {
+            document: "00000000004",
+            time: 2026-03-02T13:00:00,
+            processed_at: Some(
+                2026-03-02T13:00:05,
+            ),
+            balance_after: Some(
+                70000,
+            ),
+            amount: -10000,
+            original_amount: Some(
+                (
+                    -10000,
+                    "₽",
+                ),
+            ),
+            purchased_at: None,
+            accrual_period: None,
+            description: "Перевод №test-4 по QR (СБЕР)",
+            raw: "02.03.2026 13:00:00    00000000004    Перевод №test-4 по QR (СБЕР)    - 100.00 ₽    - 100.00 ₽    700.00 ₽\n02.03.2026 13:00:05",
+            kind: Transfer,
+            counterparty: None,
+            merchant: None,
+            card: None,
+            reference: Some(
+                "test-4",
+            ),
+            channel: Some(
+                "СБЕР",
+            ),
+        },
+        Operation {
+            document: "00000000003",
+            time: 2026-03-02T12:00:00,
+            processed_at: Some(
+                2026-03-02T12:01:00,
+            ),
+            balance_after: Some(
+                80000,
+            ),
+            amount: -5000,
+            original_amount: Some(
+                (
+                    -5000,
+                    "₽",
+                ),
+            ),
+            purchased_at: None,
+            accrual_period: None,
+            description: "Тестовая лавка",
+            raw: "02.03.2026 12:00:00    00000000003    Тестовая лавка    - 50.00 ₽    - 50.00 ₽    800.00 ₽\n02.03.2026 12:01:00",
+            kind: Card,
+            counterparty: None,
+            merchant: Some(
+                "Тестовая лавка",
+            ),
+            card: None,
+            reference: None,
+            channel: None,
+        },
+        Operation {
+            document: "abcdef01-1234-5678-9abc-000000000012",
+            time: 2026-03-02T11:00:00,
+            processed_at: Some(
+                2026-03-02T11:00:03,
+            ),
+            balance_after: Some(
+                85000,
+            ),
+            amount: -15000,
+            original_amount: Some(
+                (
+                    -15000,
+                    "₽",
+                ),
+            ),
+            purchased_at: None,
+            accrual_period: None,
+            description: "Ozon",
+            raw: "02.03.2026 11:00:00    abcdef01-    Ozon    - 150.00 ₽    - 150.00 ₽    850.00 ₽\n02.03.2026 11:00:03    1234-\n5678-\n9abc-00000\n0000012",
+            kind: Card,
+            counterparty: None,
+            merchant: Some(
+                "Ozon",
+            ),
+            card: None,
+            reference: None,
+            channel: None,
+        },
+        Operation {
+            document: "00000000001",
+            time: 2026-03-02T08:00:00,
+            processed_at: Some(
+                2026-03-02T08:00:01,
+            ),
+            balance_after: Some(
+                100000,
+            ),
+            amount: 100000,
+            original_amount: Some(
+                (
+                    100000,
+                    "₽",
+                ),
+            ),
+            purchased_at: None,
+            accrual_period: None,
+            description: "Перевод собственных средств",
+            raw: "02.03.2026 08:00:00    00000000001    Перевод собственных средств    + 1 000.00 ₽    + 1 000.00 ₽    1 000.00 ₽\n02.03.2026 08:00:01",
+            kind: OwnTransfer,
+            counterparty: None,
+            merchant: None,
+            card: None,
+            reference: None,
+            channel: None,
+        },
+    ],
+    unparsed: [],
+}
