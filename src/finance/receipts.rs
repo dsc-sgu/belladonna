@@ -1,4 +1,5 @@
 mod advances;
+mod refunds;
 
 use super::{
     Decimal, Error, MovementKind, Operation, OperationId, OperationKind, PurchaseClass, ReceiptId,
@@ -18,14 +19,21 @@ const PAYMENT_HORIZON: TimeDelta = TimeDelta::hours(24);
 pub(super) enum PaymentHint {
     Merchant(String),
     QrTransfer,
+    PossibleRefund,
 }
 
 impl PaymentHint {
     pub(super) fn from_bank(row: &bank_statement::BankOperation) -> Option<Self> {
-        if row.amount.minor >= 0 {
-            return None;
+        use bank_statement::OperationKind as BankKind;
+        if row.amount.minor > 0 {
+            return (row.user_category.is_none()
+                && matches!(
+                    row.kind,
+                    None | Some(BankKind::Other | BankKind::Card | BankKind::CreditRepay)
+                ))
+            .then_some(Self::PossibleRefund);
         }
-        if row.kind == Some(bank_statement::OperationKind::Transfer)
+        if row.kind == Some(BankKind::Transfer)
             && row.counterparty.is_none()
             && row
                 .description
@@ -49,6 +57,8 @@ pub struct Receipt {
     pub operation_id: Option<OperationId>,
     /// Чек предоплаты, закрытый полным расчётом без доплаты.
     pub prepayment_id: Option<ReceiptId>,
+    /// Исходный чек прихода для полного возврата, независимо от наличия выписки.
+    pub refund_of_id: Option<ReceiptId>,
     pub local_date: NaiveDate,
     pub local_time: NaiveTime,
     pub time_zone: Option<Tz>,
@@ -180,6 +190,7 @@ impl Receipt {
             id,
             operation_id: None,
             prepayment_id: None,
+            refund_of_id: None,
             local_date,
             local_time,
             time_zone,
@@ -210,6 +221,15 @@ impl Receipt {
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
+    }
+
+    fn items_total_matches(&self) -> bool {
+        self.items.iter().all(|i| i.amount >= Decimal::ZERO)
+            && self
+                .items
+                .iter()
+                .try_fold(Decimal::ZERO, |sum, i| sum.checked_add(i.amount))
+                == Some(self.total)
     }
 
     fn payment_time(&self) -> Option<DateTime<FixedOffset>> {
@@ -345,6 +365,7 @@ impl Receipts {
             attach_qr(&mut receipts, operations, hints, &receipt_index);
         }
         advances::attach(&mut receipts, operations, &purchase_index, hints);
+        refunds::attach(&mut receipts, operations, hints);
         receipts
     }
 }

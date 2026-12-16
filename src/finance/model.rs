@@ -147,16 +147,18 @@ impl Operation {
     }
 
     // С чеком сверяем только основную сумму, без налога и комиссии.
-    pub(super) fn purchase(&self) -> Option<(&AssetId, Decimal)> {
-        if self.kind != OperationKind::Purchase {
-            return None;
-        }
+    pub(super) fn principal(&self) -> Option<&Movement> {
         let mut legs = self
             .movements
             .iter()
             .filter(|m| m.kind == MovementKind::Principal);
         let leg = legs.next()?;
-        (legs.next().is_none() && leg.quantity < Decimal::ZERO)
+        legs.next().is_none().then_some(leg)
+    }
+
+    pub(super) fn purchase(&self) -> Option<(&AssetId, Decimal)> {
+        let leg = self.principal()?;
+        (self.kind == OperationKind::Purchase && leg.quantity < Decimal::ZERO)
             .then_some((&leg.asset_id, -leg.quantity))
     }
 }

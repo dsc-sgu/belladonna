@@ -5,15 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 const MAX_WAIT: TimeDelta = TimeDelta::days(30);
 
 impl Receipt {
-    fn items_total_matches(&self) -> bool {
-        self.items.iter().all(|i| i.amount >= Decimal::ZERO)
-            && self
-                .items
-                .iter()
-                .try_fold(Decimal::ZERO, |sum, i| sum.checked_add(i.amount))
-                == Some(self.total)
-    }
-
     fn prepayment_time(&self) -> Option<DateTime<FixedOffset>> {
         // ФФД: полная предоплата, частичная предоплата или аванс.
         if self.electronic_amount != Some(self.total)

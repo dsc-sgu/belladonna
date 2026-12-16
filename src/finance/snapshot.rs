@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SNAPSHOT_PREFIX: &str = "snapshot-v6-";
+const SNAPSHOT_PREFIX: &str = "snapshot-v7-";
 const FILES: [&str; 5] = ["accounts", "assets", "operations", "prices", "receipts"];
 
 #[derive(Serialize)]

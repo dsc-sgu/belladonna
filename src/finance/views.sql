@@ -34,15 +34,18 @@ WHERE m.kind = 'purchase' AND m.movement_kind = 'principal' AND m.quantity < 0;
 
 CREATE TEMP VIEW purchase_receipts AS
 SELECT r.operation_id, r.id AS receipt_id, r.prepayment_id,
+       ret.id AS refund_receipt_id, ret.operation_id AS refund_operation_id,
        (epoch_us(r.occurred_at) - epoch_us(op.occurred_at)) // 1000000 AS delta_seconds
-FROM receipts r JOIN operations op ON op.id = r.operation_id;
+FROM receipts r JOIN operations op ON op.id = r.operation_id
+LEFT JOIN receipts ret ON ret.refund_of_id = r.id
+WHERE r.operation_type = 1;
 
 CREATE TEMP VIEW purchases AS
 WITH details AS (
     -- Оба документа видны в purchase_receipts, но детали берём только из окончательного.
     SELECT r.operation_id, r.total, r.items, list_transform(r.items, lambda i: i.amount) AS amounts
     FROM receipts r ANTI JOIN receipts final ON final.prepayment_id = r.id
-    WHERE r.operation_id IS NOT NULL
+    WHERE r.operation_type = 1 AND r.operation_id IS NOT NULL
 ), groups AS (
     -- Ошибки детализации в разных чеках не должны компенсировать друг друга.
     SELECT operation_id, sum(total) AS total, flatten(list(items)) AS items,

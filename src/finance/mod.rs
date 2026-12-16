@@ -69,7 +69,7 @@ pub struct Total<G> {
 pub struct Report {
     pub operations: i64,
     pub movements: i64,
-    /// Чеки, прикреплённые к банковским покупкам.
+    /// Чеки, прикреплённые к банковским покупкам и возвратам.
     pub receipts: i64,
     /// Все уникальные чеки ФНС, в том числе без операции.
     pub total_receipts: i64,

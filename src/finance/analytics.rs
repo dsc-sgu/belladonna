@@ -54,6 +54,8 @@ pub struct Purchase {
 pub struct ReceiptLink {
     pub receipt_id: ReceiptId,
     pub prepayment_id: Option<ReceiptId>,
+    pub refund_receipt_id: Option<ReceiptId>,
+    pub refund_operation_id: Option<OperationId>,
     /// Время кассы минус банковское время, в целых секундах.
     pub delta_seconds: i64,
 }
@@ -125,7 +127,8 @@ impl Store {
                 bank_id, description, category, currency, amount::VARCHAR,
                 coalesce(links, '[]')
             FROM purchase_debits LEFT JOIN (
-                SELECT operation_id, to_json(list(struct_pack(receipt_id, prepayment_id, delta_seconds)
+                SELECT operation_id, to_json(list(struct_pack(receipt_id, prepayment_id,
+                    refund_receipt_id, refund_operation_id, delta_seconds)
                     ORDER BY delta_seconds, receipt_id))::VARCHAR AS links
                 FROM purchase_receipts GROUP BY operation_id
             ) USING (operation_id)
